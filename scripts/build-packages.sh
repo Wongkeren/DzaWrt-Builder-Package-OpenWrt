@@ -28,7 +28,7 @@ test -n "$file"
 echo "SDK: $file"
 curl -fL "$base$file" -o /tmp/sdk.tar
 rm -rf sdk && mkdir sdk
-tar -xf /tmp/sdk.tar -C sdk --strip-components=1
+tar --no-same-owner -xf /tmp/sdk.tar -C sdk --strip-components=1
 
 cp -a openwrt/package-builder/dzaparental sdk/package/
 cp -a openwrt/package-builder/luci-app-dzaparental sdk/package/
@@ -36,15 +36,17 @@ cp -a openwrt/package-builder/jarviswrt sdk/package/
 cp -a openwrt/package-builder/dzawrt sdk/package/
 
 cd sdk
-./scripts/feeds update luci packages
+./scripts/feeds update base luci packages
 # Semua dependensi feed yang dinyatakan Makefile DzaWrt.
+# SDK segar hanya berisi kernel/toolchain: dependensi base
+# (dnsmasq-full, nftables, iptables-*, ca-bundle, ip, jsonfilter, ...)
+# ada di feed base, jadi feed base wajib ikut di-update dan di-install.
 ./scripts/feeds install \
   luci-base https-dns-proxy curl conntrack \
   coreutils-sha256sum coreutils-base64 coreutils-mkfifo \
-  coreutils-timeout flock || true
-# Jaring pengaman: pasang sisa feed packages/luci bila ada yang terlewat.
-./scripts/feeds install -a -p packages >/dev/null 2>&1 || true
-./scripts/feeds install -a -p luci >/dev/null 2>&1 || true
+  coreutils-timeout flock \
+  dnsmasq-full nftables iptables-nft ip6tables-nft iptables-mod-filter \
+  ca-bundle libustream-mbedtls ip jsonfilter
 
 case "$SELECT" in
   semua) pkgs='dzaparental luci-app-dzaparental jarviswrt dzawrt';;
@@ -54,7 +56,9 @@ case "$SELECT" in
   *) echo "Pilihan paket tidak dikenal: $SELECT"; exit 1;;
 esac
 for p in $pkgs; do echo "CONFIG_PACKAGE_${p}=m" >> .config; done
+umask 022
 make defconfig
+for p in $pkgs; do grep -q "^CONFIG_PACKAGE_${p}=m" .config || { echo "Paket $p tidak terpilih di .config, dependensi belum lengkap"; exit 1; }; done
 for p in $pkgs; do
   echo "=== compile $p ==="
   make "package/$p/compile" V=s
