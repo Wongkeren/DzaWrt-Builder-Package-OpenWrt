@@ -1,0 +1,8 @@
+#!/bin/sh
+# jarviswrt 2.2: boot pertama paket saja (berkas ini menghapus
+# dirinya sendiri sesudah jalan) — buat kunci bila belum ada
+# (sysupgrade mempertahankan kunci lama lewat keep.d). TIDAK ada
+# layanan yang diaktifkan: sejak 2.0 tanpa daemon/init/rc.d, jadi tidak
+# ada aktivasi JarvisWrt di jalur boot sama sekali.
+[ -x /usr/bin/jarviswrt ] && /usr/bin/jarviswrt ensure-key
+exit 0

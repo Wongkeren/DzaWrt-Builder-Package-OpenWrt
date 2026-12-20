@@ -1,0 +1,47 @@
+# whatsapp.yaml — WhatsApp (chat, panggilan, WhatsApp Business, media)
+# Letakkan di : /etc/nikki/run/providers/rule/whatsapp.yaml
+# Provider    : WhatsApp (type: file, behavior: classical) → aksi 📶 Direct
+# Posisi rule : SETELAH Reject & AdsAll, SEBELUM Adult (lihat profil)
+# Diperbarui  : 2026-12-12 (dipisah dari sosmed.yaml; ditambah wl.co, IP Meta untuk call/media)
+# Catatan     : server WhatsApp memakai blok IP Meta, jadi IP-CIDR Meta ikut di sini agar file mandiri
+# Baris bertanda #noblock: tetap Direct di Nikki, tidak ikut diblokir dzaparental.sh
+payload:
+  # Domain inti
+  - DOMAIN-SUFFIX,whatsapp.com
+  - DOMAIN-SUFFIX,whatsapp.net
+  - DOMAIN-SUFFIX,wa.me
+  - DOMAIN-SUFFIX,wl.co
+  - DOMAIN-SUFFIX,whatsappbrand.com
+  - DOMAIN-SUFFIX,whatsapp.cc
+  - DOMAIN-SUFFIX,whatsapp.info
+  - DOMAIN-SUFFIX,whatsapp.org
+  - DOMAIN-SUFFIX,whatsapp.tv
+  # WhatsApp Web & layanan terkait (eksplisit; suffix di atas sudah
+  # mencakupnya, entri ini memastikan tidak hilang bila suffix berubah)
+  - DOMAIN,web.whatsapp.com
+  - DOMAIN,static.whatsapp.net
+  - DOMAIN,mmg.whatsapp.net
+  - DOMAIN,graph.whatsapp.com
+  - DOMAIN-SUFFIX,cdn.whatsapp.net
+
+  # Domain WhatsApp Plus / mod
+  - DOMAIN-SUFFIX,whatsapp-plus.info
+  - DOMAIN-SUFFIX,whatsapp-plus.me
+  - DOMAIN-SUFFIX,whatsapp-plus.net
+
+  # CDN media & backup (dipakai WhatsApp, milik Meta)
+  - DOMAIN-SUFFIX,fbcdn.net #noblock
+
+  # IP Meta (voice/video call & media langsung ke IP)
+  - IP-CIDR,31.13.64.0/18,no-resolve
+  - IP-CIDR,102.132.96.0/20,no-resolve
+  - IP-CIDR,129.134.0.0/17,no-resolve
+  - IP-CIDR,157.240.0.0/16,no-resolve
+  - IP-CIDR,179.60.192.0/22,no-resolve
+  - IP-CIDR,185.60.216.0/22,no-resolve
+  - IP-CIDR,57.144.0.0/14,no-resolve
+  - IP-CIDR,163.70.128.0/17,no-resolve
+  - IP-CIDR6,2a03:2880::/32,no-resolve
+
+  # Port opsional (tidak dipakai di profil DIRECT-only):
+  # WhatsApp: 3478, 4244, 5222, 5223, 5228, 5288, 5242, 5349, 34784, 45395, 50318, 59234, 12222, 11112, 25566

@@ -1,0 +1,361 @@
+# jarviswrt 2.9-r1 — CLI lokal mesin saja, remot lokal + jauh.
+# Ketik "jarviswrt" saja
+# (huruf kecil semua, tanpa argumen) = menu pilihan bernomor.
+# Argumen lama tetap: on|off|status|key|regen-key|webui on|off|
+# mode webui|termfile|diag|cleanup-old.
+# Tanpa menu LuCI; saklar manual default OFF, fitur lengkap di
+# aplikasi HP/PC. Dua cara konek: LOKAL via alamat LAN (mis.
+# 192.168.1.1, tanpa Tailscale) atau JAUH via alamat Tailscale.
+#!/bin/sh
+# jarviswrt 2.5 — CLI lokal: jarviswrt on|off|status|key|regen-key|
+# webui on|off|mode webui|termfile|diag (status-json/log/ensure-key/migrate-v2/
+# cleanup-old manual saja; luci-* JSON dipakai halaman LuCI via
+# ubus file exec bawaan, tanpa plugin rpcd khusus sejak 2.5).
+# Tanpa daemon/port: saklar hanya izin config untuk perintah SSH
+# whitelist (jarviswrt-cmd) + Web UI LuCI utama port 80.
+
+case "$1" in
+
+esac
+. "${JARVISWRT_CORE:-/usr/lib/jarviswrt/core.sh}"
+
+# 2.7-r3: menu pilihan bernomor (permintaan Farid). Cukup ketik
+# "jarviswrt" huruf kecil semua tanpa argumen. Menu hanya memanggil
+# perintah lama yang sama ("$0" on/off/dst), jadi argumen lama
+# tetap jalan persis. EOF (Ctrl-D / bukan terminal) = keluar bersih,
+# tidak berputar tanpa akhir.
+jw_menu() {
+	while :; do
+		echo ""
+		echo "============================================================"
+		echo " JarvisWrt — Menu Perintah"
+		echo "============================================================"
+		if jw_enabled; then
+			echo " Saklar Remote : ON"
+		else
+			echo " Saklar Remote : OFF (manual, tidak menyala sendiri)"
+		fi
+		if jw_termfile; then
+			echo " Mode akses HP : Hanya Terminal+File"
+		else
+			echo " Mode akses HP : Web UI LuCI"
+		fi
+		_lan=$(jw_lan_ip); _ts=$(jw_tailscale_ip)
+		echo " Remot lokal   : ${_lan:-belum terdeteksi} (WiFi/LAN sama, tanpa Tailscale)"
+		if [ -n "$_ts" ]; then
+			echo " Remot jauh    : $_ts (Tailscale)"
+		elif jw_tailscale_present; then
+			echo " Remot jauh    : tailscale0 ada, IP belum dapat"
+		else
+			echo " Remot jauh    : belum ada (Tailscale belum terpasang/terhubung)"
+		fi
+		echo "------------------------------------------------------------"
+		echo "  1. Nyalakan Remote"
+		echo "  2. Matikan Remote"
+		echo "  3. Lihat kunci"
+		echo "  4. Status"
+		echo "  5. Mode Web UI LuCI"
+		echo "  6. Mode Hanya Terminal+File"
+		echo "  7. Diagnosa"
+		echo "  0. Keluar"
+		echo "------------------------------------------------------------"
+		printf "Pilih nomor (0-7): "
+		IFS= read -r _pilih || { echo ""; return 0; }
+		case "$_pilih" in
+		1) "$0" on ;;
+		2) "$0" off ;;
+		3) echo "Kunci agen: ******************************** (tersembunyi)"
+		   printf "Tampilkan kunci? Ketik ya untuk lihat: "
+		   IFS= read -r _lihat || _lihat=""
+		   case "$_lihat" in
+		   ya|YA|Ya) echo "Kunci untuk aplikasi HP:"; "$0" key ;;
+		   *) echo "Kunci tetap tersembunyi." ;;
+		   esac ;;
+		4) "$0" status ;;
+		5) "$0" mode webui ;;
+		6) "$0" mode termfile ;;
+		7) "$0" diag ;;
+		0) echo "Keluar. Saklar tidak berubah."; return 0 ;;
+		*) echo "Pilihan tidak dikenal: '$_pilih' — ketik nomor 0 sampai 7." ;;
+		esac
+		printf "Tekan Enter untuk kembali ke menu... "
+		IFS= read -r _jeda || { echo ""; return 0; }
+	done
+}
+
+if [ $# -eq 0 ]; then
+	jw_menu
+	exit 0
+fi
+
+case "$1" in
+on|off)
+	if [ "$1" = on ]; then want=1; else want=0; fi
+	if jw_remote_set "$want"; then
+		jw_log "remote_$1" ok
+		if [ "$want" = 1 ]; then
+			echo "Saklar Remote ON — aplikasi JarvisWrt boleh kirim perintah whitelist lewat SSH yang sudah ada (tanpa daemon, tanpa port baru)."
+			echo "Konek LOKAL (WiFi/LAN sama, tanpa Tailscale): $(jw_lan_ip)"
+			_ts=$(jw_tailscale_ip); if [ -n "$_ts" ]; then echo "Konek JAUH (Tailscale): $_ts"; else echo "Konek JAUH: Tailscale belum ada IP-nya — lokal tetap bisa."; fi
+			if jw_termfile; then
+				echo "Mode Hanya Terminal+File: Web UI LuCI via Tailscale tertutup, dari HP hanya Terminal dan File Manager."
+			elif jw_webui_enabled; then
+				echo "Web UI LuCI via Tailscale juga efektif: http://$(jw_tailscale_ip)/cgi-bin/luci/ (port 80, login LuCI tetap; perangkat lain di tailnet bisa melihat halaman login)."
+			fi
+		else
+			echo "Saklar Remote OFF — semua perintah remote ditolak, Web UI via Tailscale tertutup. Nyalakan lagi: jarviswrt on"
+		fi
+	else
+		echo "Gagal mengubah saklar Remote" >&2; exit 1
+	fi
+	;;
+status)
+	if jw_enabled; then
+		echo "Saklar   : Remote ON (manual) — perintah via SSH, tanpa daemon/port baru"
+	else
+		echo "Saklar   : Remote OFF (manual, bawaan) — nyalakan: jarviswrt on / aplikasi HP"
+	fi
+	if jw_termfile; then
+		echo "Mode     : Hanya Terminal+File (termfile) — Web UI LuCI via Tailscale tertutup"
+	else
+		echo "Mode     : Web UI LuCI (webui)"
+	fi
+	data=$(jw_status_json)
+	get() { printf '%s' "$data" | jsonfilter -e "@.$1" 2>/dev/null; }
+	echo "Hostname : $(get hostname)"
+	echo "Uptime   : $(get uptime_s) detik, load $(get load1)"
+	echo "RAM      : bebas $(get mem_avail_kb) KB dari $(get mem_total_kb) KB"
+	temp=$(get temp_c); [ -n "$temp" ] && echo "Suhu     : ${temp}°C"
+	echo "WAN      :"
+	jw_wans_tsv | while IFS="|" read -r _score _name _dev _proto _up _ip4 _ip6 _gw _gw6 _def _metric _prim; do
+		[ -n "$_name" ] || continue
+		echo "  - $_name ($_dev${_proto:+/$_proto}) $([ "$_up" = true ] && echo AKTIF || echo MATI)$([ "$_prim" = true ] && echo ' [jalur utama]' || { [ "$_def" = true ] && echo ' [cadangan default]'; }) metric=${_metric:-} ${_ip4:-} ${_ip6:-} gw=${_gw:-${_gw6:--}}"
+	done
+	echo "Remot lokal: $(get lan_ip) (alamat LAN, tanpa Tailscale — HP/PC di WiFi/LAN yang sama)"
+	_ts=$(get tailscale_ip)
+	if [ -n "$_ts" ]; then
+		echo "Remot jauh : $_ts (alamat Tailscale)"
+	elif [ "$(get tailscale_present)" = true ]; then
+		echo "Remot jauh : tailscale0 ada, IP belum dapat"
+	else
+		echo "Remot jauh : belum ada (Tailscale belum terpasang/terhubung; lokal tetap bisa)"
+	fi
+	echo "SSH        : port $(get ssh_port), $([ "$(get ssh_listening)" = true ] && echo mendengarkan || echo 'TIDAK mendengarkan (cek dropbear)')"
+	if jw_nikki_running; then echo "Nikki    : jalan"; else echo "Nikki    : tidak jalan / tidak terpasang"; fi
+	parental=$(get parental); [ -n "$parental" ] && echo "Parental : $parental"
+	echo "Perangkat: $(get devices_count) (DHCP leases)"
+	if jw_termfile; then
+		echo "Web UI   : TERTUTUP (mode Hanya Terminal+File; ganti: jarviswrt mode webui)"
+	elif jw_webui_listening; then
+		echo "Web UI   : AKTIF (LuCI utama port 80 terverifikasi mendengarkan) http://$(get tailscale_ip)/cgi-bin/luci/"
+	elif jw_webui_effective; then
+		echo "Web UI   : GAGAL — $(jw_webui_state) (jalankan: jarviswrt diag)"
+	elif jw_webui_enabled; then
+		echo "Web UI   : diizinkan, tapi saklar Remote OFF jadi tertutup"
+	else
+		echo "Web UI   : NONAKTIF (jarviswrt webui on untuk mengizinkan)"
+	fi
+	echo "Layanan  :"
+	for _k in openclash tomato nikki adguard firewall rpcd uhttpd; do
+		_i=$(printf '%s' "$data" | jsonfilter -e "@.services.$_k.installed" 2>/dev/null)
+		_r=$(printf '%s' "$data" | jsonfilter -e "@.services.$_k.running" 2>/dev/null)
+		_e=$(printf '%s' "$data" | jsonfilter -e "@.services.$_k.enabled" 2>/dev/null)
+		if [ "$_i" = true ]; then
+			echo "  - $_k: terpasang, $([ "$_r" = true ] && echo jalan || echo tidak-jalan), $([ "$_e" = true ] && echo enabled || echo disabled)"
+		else
+			echo "  - $_k: tidak terpasang"
+		fi
+	done
+	_tf=$(printf '%s' "$data" | jsonfilter -e '@.tinyfm.installed' 2>/dev/null)
+	if [ "$_tf" = true ]; then
+		echo "TinyFM   : terpasang, port $(printf '%s' "$data" | jsonfilter -e '@.tinyfm.port' 2>/dev/null), path $(printf '%s' "$data" | jsonfilter -e '@.tinyfm.path' 2>/dev/null), LuCI $(printf '%s' "$data" | jsonfilter -e '@.tinyfm.luci_path' 2>/dev/null) (detected=$(printf '%s' "$data" | jsonfilter -e '@.tinyfm.luci_detected' 2>/dev/null), auth=$(printf '%s' "$data" | jsonfilter -e '@.tinyfm.auth' 2>/dev/null))"
+	else
+		echo "TinyFM   : tidak terpasang"
+	fi
+	echo "Kunci    : jarviswrt key"
+	;;
+key)
+	jw_ensure_key
+	;;
+regen-key)
+	k=$(jw_regen_key) || { echo "Gagal membuat kunci baru" >&2; exit 1; }
+	jw_log regen-key ok
+	echo "$k"
+	echo "Kunci lama langsung tidak berlaku. Masukkan kunci baru ini ke aplikasi JarvisWrt." >&2
+	;;
+status-json)
+	jw_status_json; echo
+	;;
+log)
+	[ -f "$JW_LOG_FILE" ] && tail -n 30 "$JW_LOG_FILE"
+	;;
+mode)
+	case "$2" in
+	webui|termfile)
+		if jw_mode_set "$2"; then
+			jw_log "mode_$2" ok
+			if [ "$2" = termfile ]; then
+				echo "Mode Hanya Terminal+File aktif: Web UI LuCI via Tailscale dimatikan (rfc1918_filter=1), dari HP hanya Terminal dan File Manager. LuCI lokal tetap bisa dibuka dari LAN."
+			else
+				echo "Mode Web UI LuCI aktif: perilaku lama, Web UI mengikuti saklar Web UI (jarviswrt webui on|off)."
+			fi
+		else
+			echo "Gagal mengganti mode akses" >&2; exit 1
+		fi
+		;;
+	'')
+		if jw_termfile; then
+			echo "Mode: Hanya Terminal+File (termfile) — Web UI LuCI via Tailscale tertutup. Ganti: jarviswrt mode webui"
+		else
+			echo "Mode: Web UI LuCI (webui). Ganti: jarviswrt mode termfile"
+		fi
+		;;
+	*)
+		echo "Pakai: jarviswrt mode webui|termfile" >&2; exit 1
+		;;
+	esac
+	;;
+webui)
+	case "$2" in
+	on)
+		if jw_termfile; then
+			echo "Mode Hanya Terminal+File aktif: Web UI LuCI via Tailscale sengaja dimatikan. Ganti mode dulu: jarviswrt mode webui" >&2
+			exit 1
+		fi
+		if jw_webui_set 1; then
+			jw_log webui_on ok
+			if jw_enabled; then
+				echo "Web UI dinyalakan: LuCI utama http://$(jw_tailscale_ip)/cgi-bin/luci/ (port 80, login tetap). Cek: jarviswrt status"
+			else
+				echo "Web UI diizinkan, tapi saklar Remote masih OFF — nyalakan dulu: jarviswrt on"
+			fi
+		else
+			echo "Gagal menyalakan Web UI" >&2; exit 1
+		fi
+		;;
+	off)
+		if jw_webui_set 0; then
+			jw_log webui_off ok
+			echo "Web UI LuCI via Tailscale dimatikan."
+		else
+			echo "Gagal mematikan Web UI" >&2; exit 1
+		fi
+		;;
+	*)
+		if jw_webui_listening; then echo "Web UI AKTIF terverifikasi (LuCI utama port 80)"
+		elif jw_webui_effective; then echo "Web UI GAGAL: $(jw_webui_state)"
+		elif jw_webui_enabled; then echo "Web UI diizinkan, saklar Remote OFF"
+		else echo "Web UI NONAKTIF"; fi
+		;;
+	esac
+	;;
+diag)
+	# Bukti satu perintah (2.3 diperluas untuk telusur stuck boot
+	# di install FRESH): sisa lama + keadaan sistem yang menentukan
+	# boot (uci-defaults tersisa = first-boot belum selesai,
+	# layanan enabled, overlay/mount, pstore, uhttpd semua section,
+	# waktu/timezone). BERSIH hanya berarti nol sisa lama yang
+	# terdeteksi — bukan janji boot pasti aman.
+	echo "== JarvisWrt diag (agen $JW_AGENT_VERSION, tanpa daemon) =="
+	echo "versi agen: $JW_AGENT_VERSION"
+	echo "saklar Remote: $(jw_enabled && echo ON || echo OFF) (manual, bawaan OFF)"
+	echo "access_mode: $(jw_access_mode) (webui=Web UI LuCI, termfile=Hanya Terminal+File)"
+	echo "webui_enabled: $(jw_webui_enabled && echo 1 || echo 0), efektif: $(jw_webui_effective && echo 1 || echo 0) (LuCI utama port 80)"
+	echo "tailscale_ip: $(jw_tailscale_ip)"
+	echo "-- kesiapan remot lokal + jauh (2.8) --"
+	_lan=$(jw_lan_ip); _ts=$(jw_tailscale_ip)
+	echo "alamat LAN (lokal): ${_lan:-belum terdeteksi}"
+	echo "SSH/dropbear: init $(jw_dropbear_installed && echo ada || echo 'tidak ada'), port $(jw_ssh_port), mendengarkan: $(jw_ssh_listening && echo YA || echo TIDAK)"
+	if [ -n "$_lan" ] && jw_ssh_listening; then
+		echo "REMOT LOKAL: SIAP — aplikasi konek ke $_lan port $(jw_ssh_port) dari WiFi/LAN yang sama, tanpa Tailscale (saklar Remote tetap harus ON)"
+	else
+		echo "REMOT LOKAL: BELUM SIAP — periksa alamat LAN dan layanan SSH/dropbear di atas"
+	fi
+	if [ -n "$_ts" ]; then
+		echo "tailscale0: ada, IP $_ts"
+		echo "REMOT JAUH: SIAP — aplikasi konek ke $_ts port $(jw_ssh_port) via Tailscale (saklar Remote tetap harus ON)"
+	elif jw_tailscale_present; then
+		echo "tailscale0: ada tapi IP belum dapat — remot jauh BELUM SIAP, cek login/koneksi Tailscale; remot lokal tidak terpengaruh"
+	else
+		echo "tailscale0: TIDAK ADA — Tailscale belum terpasang/terhubung, remot jauh belum bisa; remot lokal tetap bisa"
+	fi
+	echo "rfc1918_filter uhttpd.main: $(jw_rfc1918_filter) (0=Web UI via Tailscale bisa, 1=bawaan tertutup)"
+	if jw_termfile && [ "$(jw_rfc1918_filter)" != 1 ]; then
+		echo "PERINGATAN: mode termfile tapi rfc1918_filter bukan 1 — LuCI masih bisa terbuka dari Tailscale, TIDAK sesuai mode. Terapkan ulang: jarviswrt mode termfile"
+	elif jw_termfile; then
+		echo "mode termfile + filter 1: benar, LuCI tertutup dari Tailscale (Terminal+File saja dari HP)"
+	elif jw_webui_effective && [ "$(jw_rfc1918_filter)" != 0 ]; then
+		echo "PERINGATAN: Web UI efektif tapi rfc1918_filter bukan 0 — LuCI via Tailscale akan ditolak. Terapkan ulang: jarviswrt webui on"
+	fi
+	echo "uhttpd.main.listen_http: $(uci -q get uhttpd.main.listen_http 2>/dev/null)"
+	echo "port 80 mendengarkan: $(jw_port80_listening && echo YA || echo TIDAK)"
+	echo "webui state: $(jw_webui_state)"
+	echo "waktu STB: $(date '+%Y-%m-%d %H:%M:%S %Z') timezone=$(uci -q get system.@system[0].timezone 2>/dev/null) zonename=$(uci -q get system.@system[0].zonename 2>/dev/null)"
+	echo "uptime: $(cat "$JW_PROC/uptime" 2>/dev/null)"
+	echo "-- config jarviswrt (tanpa kunci) --"
+	uci -q show jarviswrt 2>/dev/null || echo "  (tidak ada)"
+	echo "-- uci-defaults tersisa (kosong = first-boot selesai; berisi = first-boot BELUM selesai, jangan reboot dulu) --"
+	ls "$JW_UCI_DEFAULTS_D" 2>/dev/null || echo "  (direktori tidak ada)"
+	echo "-- layanan enabled (rc.d S*) --"
+	ls "$JW_RC_D" 2>/dev/null | grep '^S' | tr '\n' ' '; echo
+	echo "-- mount root/overlay --"
+	grep -E ' / | /overlay ' "$JW_PROC/mounts" 2>/dev/null || echo "  (tidak terbaca)"
+	echo "-- df / dan /overlay --"
+	df -h / /overlay 2>/dev/null
+	echo "-- pstore (jejak panic) --"
+	ls -la "$JW_PSTORE" 2>/dev/null || echo "  (tidak ada pstore)"
+	echo "-- semua section uhttpd --"
+	uci -q show uhttpd 2>/dev/null
+	echo "-- bagian paket 2.8 (mesin saja, tanpa menu LuCI) (bukan sisa lama) --"
+	echo "keep.d: $(ls "$JW_KEEP_D"/*jarviswrt* 2>/dev/null | tr '\n' ' ')"
+	echo "rpcd plugin: $([ -e "$JW_RPCD_D/jarviswrt" ] && echo 'ADA (sisa <=2.4, 2.7 tidak punya plugin rpcd!)' || echo 'tidak-ada (benar, 2.8 tanpa plugin rpcd/menu LuCI/ACL)'), uci-defaults 99: $([ -e "$JW_UCI_DEFAULTS_D/99-jarviswrt-key" ] && echo 'masih ada (jalan+terhapus di boot berikut)' || echo 'sudah jalan/terhapus')"
+	echo "-- sisa lama r5-r8 --"
+	echo "symlink/file rc.d jarviswrt: $(ls -d "$JW_RC_D"/*jarviswrt* 2>/dev/null | tr '\n' ' ' || true)"
+	ls -d "$JW_RC_D"/*jarviswrt* >/dev/null 2>&1 || echo "  tidak ada (benar)"
+	echo "init lama $JW_OLD_INIT: $([ -e "$JW_OLD_INIT" ] && echo 'MASIH ADA (sisa r5-r8!)' || echo 'tidak ada (benar)')"
+	echo "monitor/supervisor lama: $([ -e "$JW_OLD_MONITOR" ] && echo "$JW_OLD_MONITOR ADA "; [ -e "$JW_OLD_SUPERVISOR" ] && echo "$JW_OLD_SUPERVISOR ADA"; true)"
+	[ -e "$JW_OLD_MONITOR" ] || [ -e "$JW_OLD_SUPERVISOR" ] || echo "  tidak ada (benar)"
+	echo "proses lama jarviswrt/monitor/supervisor/uhttpd-tambahan:"
+	_old_procs=$(jw_old_procs)
+	if [ -n "$_old_procs" ]; then echo "$_old_procs"; else echo "  tidak ada (benar: nol proses saat idle)"; fi
+	echo "port 18080 mendengarkan: $(jw_port_listening 18080 && echo 'YA (periksa!)' || echo 'tidak (benar)')"
+	echo "port 18098 mendengarkan: $(jw_port_listening 18098 && echo 'YA (periksa!)' || echo 'tidak (benar)')"
+	echo "section uhttpd lama: $(jw_uhttpd_old_sections | tr '\n' ' ')"
+	[ -n "$(jw_uhttpd_old_sections)" ] || echo "  tidak ada (benar)"
+	_warn=$(jw_warnings)
+	if [ -n "$_warn" ]; then
+		echo "PERINGATAN periksa manual:"
+		echo "$_warn" | sed 's/^/  ! /'
+	fi
+	_left=$(jw_leftovers)
+	if [ -z "$_left" ]; then
+		echo "KESIMPULAN: BERSIH dari sisa lama yang terdeteksi (init/rc.d/hotplug/monitor/supervisor/uhttpd tambahan/state/port lama/rc.local/cron/sysctl/modules/preinit). Ini BUKAN janji boot pasti aman — bukti boot tetap uji reboot bertahap."
+	else
+		echo "SISA LAMA TERDETEKSI:"
+		echo "$_left" | sed 's/^/  - /'
+		echo "KESIMPULAN: KOTOR — jarviswrt cleanup-old untuk yang bisa dihapus otomatis; rc.local/crontab periksa manual (config/kunci tidak disentuh)"
+		exit 1
+	fi
+	;;
+cleanup-old)
+	jw_cleanup_old
+	if jw_boot_clean; then
+		echo "Pembersihan selesai: BERSIH (config/kunci dipertahankan)"
+	else
+		echo "Pembersihan selesai tapi masih KOTOR:" >&2
+		jw_leftovers | sed 's/^/  - /' >&2
+		exit 1
+	fi
+	;;
+ensure-key)
+	jw_ensure_key >/dev/null
+	;;
+migrate-v2)
+	jw_migrate_v2
+	;;
+*)
+	echo "Pakai: jarviswrt            (menu pilihan bernomor)" >&2
+	echo "   atau: jarviswrt on|off|status|key|regen-key|webui on|off|mode webui|termfile|diag|cleanup-old" >&2
+	exit 1
+	;;
+esac
