@@ -75,13 +75,41 @@ test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done
 cd dist && sha256sum * > SHA256SUMS.txt
 {
-  printf 'Package OpenWrt %s (.%s), DzaWrt.\n\n' "$VERSION" "$ext"
-  printf 'Kompatibilitas: package ini noarch (PKGARCH:=all), isinya script dan konfigurasi, '
-  printf 'sehingga dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi '
-  printf '(router, STB, mini PC, dan perangkat lain) selama versi OpenWrt-nya cocok '
-  printf 'dan dependensi resminya tersedia.\n\n'
-  printf 'Yang membedakan hanya versi OpenWrt dan format package-nya, bukan hardware-nya: '
-  printf 'OpenWrt 23.05.6 dan 24.10.8 memakai .ipk, OpenWrt 25.12.6 memakai .apk. '
-  printf 'Release ini khusus OpenWrt %s format .%s; jangan dipasang di versi OpenWrt lain.\n' "$VERSION" "$ext"
+  echo "## Hasil build"
+  echo
+  echo "- Package OpenWrt $VERSION format .$ext, dibangun dengan SDK resmi OpenWrt $VERSION."
+  for f in *.$ext; do echo "- File: \`$f\` ($(du -h "$f" | cut -f1))"; done
+  echo "- Tanggal build (UTC): $(date -u '+%Y-%m-%d %H:%M')"
+  echo
+  echo "## Update / isi"
+  echo
+  echo "- dzaparental 5.2-r4 + LuCI (kredit pembuat DzaWrt di dashboard dan metadata; aturan blocking sama seperti 5.2-r3), panel DzaWrt 1.2.9-r1, JarvisWrt 2.9-r2 engine-only."
+  echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 23.05.6/24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
+  echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
+  echo
+  echo "## Cara pakai"
+  echo
+  if [ "$ext" = ipk ]; then
+    echo '```'
+    echo "opkg install /tmp/*.ipk"
+    echo '```'
+  else
+    echo '```'
+    echo "apk add --allow-untrusted /tmp/*.apk"
+    echo '```'
+  fi
+  echo
+  echo "## Kelemahan / belum teruji"
+  echo
+  echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
+  echo "- dzaparental 5.2-r4 hanya berubah kredit/metadata dari 5.2-r3 yang terbukti di 24.10.8; r4 dan versi 23.05.6/25.12.6 belum uji hardware ulang."
+  echo "- Batasan dzaparental: aplikasi VPN, DoH tidak dikenal, dan ECH dapat melewati sebagian lapisan blokir."
+  echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
+  echo
+  echo "## SHA256"
+  echo
+  echo '```'
+  cat SHA256SUMS.txt
+  echo '```'
 } > notes.md
 echo "Selesai: dist berisi package $VERSION"
