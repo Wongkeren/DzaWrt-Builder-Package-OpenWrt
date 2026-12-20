@@ -52,7 +52,7 @@ aktifkan **Parallel requests**. Aturan dzaparental tidak diubah package ini.
 ## Pasang
 
 Pasang sepasang sesuai versi OpenWrt, jangan campur format
-(23.05.6/24.10.8 `.ipk`, 25.12.6 `.apk`):
+(24.10.8 `.ipk`, 25.12.6 `.apk`):
 
 ```
 opkg install /tmp/optimasi-starlink_*.ipk /tmp/luci-app-optimasi-starlink_*.ipk
@@ -62,7 +62,7 @@ opkg install /tmp/optimasi-starlink_*.ipk /tmp/luci-app-optimasi-starlink_*.ipk
 apk add --allow-untrusted /tmp/optimasi-starlink-*.apk /tmp/luci-app-optimasi-starlink-*.apk
 ```
 
-Syarat: OpenWrt resmi 23.05.6 / 24.10.8 / 25.12.6, dependensi resmi
+Syarat: OpenWrt resmi 24.10.8 / 25.12.6, dependensi resmi
 (sqm-scripts, luci-base) tersedia dari feed. Package `all`/`noarch`,
 bisa di hardware apa pun yang menjalankan OpenWrt versi itu.
 

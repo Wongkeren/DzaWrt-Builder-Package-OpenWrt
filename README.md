@@ -9,7 +9,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 - Pengembangan package OpenWrt gaya resmi (engine + aplikasi LuCI)
 - Parental control per perangkat: pemblokiran DNS, SNI, dan QUIC
 - Remote manajemen router lokal dan jarak jauh
-- Build multi-versi: OpenWrt 23.05.6, 24.10.8, dan 25.12.6
+- Build multi-versi: OpenWrt 24.10.8 (.ipk) dan 25.12.6 (.apk)
 - Otomasi build dan rilis yang rapi dan dapat diulang
 
 ## Package yang dibangun
@@ -24,7 +24,6 @@ Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, d
 
 | OpenWrt | Format | Release |
 |---|---|---|
-| 23.05.6 | .ipk | latest-package-23.05.6 |
 | 24.10.8 | .ipk | latest-package-24.10.8 |
 | 25.12.6 | .apk | latest-package-25.12.6 |
 
@@ -36,10 +35,10 @@ Package DzaWrt bersifat **noarch** (`PKGARCH:=all`): isinya script dan file konf
 
 Yang membedakan hanya **versi OpenWrt dan format package-nya**, bukan hardware-nya:
 
-- OpenWrt **23.05.6** dan **24.10.8** memakai format **.ipk**.
+- OpenWrt **24.10.8** memakai format **.ipk**.
 - OpenWrt **25.12.6** memakai format **.apk**.
 
-Jadi pilih Release sesuai versi OpenWrt perangkat Anda, bukan sesuai merek atau tipe hardware-nya. Jangan memasang .ipk di OpenWrt 25, dan jangan memasang .apk di OpenWrt 23/24.
+Jadi pilih Release sesuai versi OpenWrt perangkat Anda, bukan sesuai merek atau tipe hardware-nya. Jangan memasang .ipk di OpenWrt 25, dan jangan memasang .apk di OpenWrt 24.
 
 Release per versi ini terhubung ke **Builder STB HG680P**: saat firmware STB dibangun, package terbaru dari Release versi yang sama otomatis tertanam ke image dan terpasang saat boot pertama. Urutan yang benar: jalankan Builder Package dulu sampai Release terbit, baru jalankan Builder STB.
 
@@ -47,12 +46,12 @@ Release per versi ini terhubung ke **Builder STB HG680P**: saat firmware STB dib
 
 Syarat umum, urut dari awal:
 
-1. Router/STB sudah menjalankan OpenWrt resmi 23.05.6, 24.10.8, atau 25.12.6. Cek versi di LuCI halaman Status.
-2. Unduh package dari Release yang versinya sama persis dengan OpenWrt Anda (.ipk untuk 23/24, .apk untuk 25).
+1. Router/STB sudah menjalankan OpenWrt resmi 24.10.8 atau 25.12.6. Cek versi di LuCI halaman Status.
+2. Unduh package dari Release yang versinya sama persis dengan OpenWrt Anda (.ipk untuk 24.10.8, .apk untuk 25.12.6).
 3. Router terhubung internet saat pasang, supaya dependensi resmi ikut terunduh.
 4. Cadangkan konfigurasi dulu: LuCI → System → Backup / Flash Firmware → Generate archive.
 5. Unggah file package ke folder `/tmp` router (WinSCP, atau LuCI → System → Software → Upload Package).
-6. Pasang lewat terminal SSH. OpenWrt 23/24: `opkg update && opkg install /tmp/*.ipk`. OpenWrt 25: `apk update && apk add --allow-untrusted /tmp/*.apk`.
+6. Pasang lewat terminal SSH. OpenWrt 24.10.8: `opkg update && opkg install /tmp/*.ipk`. OpenWrt 25.12.6: `apk update && apk add --allow-untrusted /tmp/*.apk`.
 7. Segarkan halaman LuCI. Selesai.
 
 ### dzaparental (parental control)
@@ -107,4 +106,4 @@ Pertanyaan, laporan masalah, dan permintaan fitur silakan dibuka melalui tab **I
 
 ## Optimasi Starlink (dibuat oleh DzaWrt)
 
-Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r1, pilihan bawaan mati, master switch OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home/dzaparental aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.
+Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r2, pilihan bawaan mati, master switch OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home/dzaparental aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.

@@ -1,22 +1,25 @@
 #!/usr/bin/env bash
 # Build package DzaWrt dengan SDK resmi OpenWrt.
-# Usage: build-packages.sh <versi> <paket: semua|dzaparental|jarviswrt|dzawrt>
+# Usage: build-packages.sh <versi> <paket: semua|dzaparental|jarviswrt|dzawrt|optimasi-starlink>
 #
 # Perbaikan kegagalan run pertama (2026-12-20):
 # - Dependensi dari feed packages/luci (curl, conntrack, coreutils-*,
 #   https-dns-proxy, luci-base, ...) wajib di-feeds-install dulu;
 #   tanpa itu compile berhenti exit 2 karena dependensi tidak ada.
 # - Paket wajib dipilih di .config (CONFIG_PACKAGE_*=m) sebelum compile.
-# - Prasyarat host SDK (terutama 23.05 di Ubuntu baru) dipasang via apt.
+# - Prasyarat host SDK dipasang via apt.
 set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
+case "$VERSION" in
+  24.10.8|25.12.6) ;;
+  *) echo "Versi tidak didukung: $VERSION (hanya 24.10.8 .ipk dan 25.12.6 .apk)"; exit 1;;
+esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 umask 022
 
-# Ulangi tahap jaringan yang sesekali gagal sesaat (apt/unduhan/clone feed).
-# Run 3 versi 23.05.6 gagal dalam 2 menit sebelum compile, sedangkan
-# 24.10.8/25.12.6 hijau: kegagalan tahap awal, bukan compile package.
+# Ulangi tahap jaringan yang sesekali gagal sesaat (apt/unduhan/clone feed);
+# kegagalan tahap awal jaringan bukan kegagalan compile package.
 retry() {
   local n=1
   until "$@"; do
@@ -50,7 +53,7 @@ cp -a openwrt/package-builder/optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
 
 cd sdk
-# Feed base bawaan SDK 23.05 memakai src-git-full branch bergerak
+# Feed base bawaan SDK dapat memakai src-git-full branch bergerak
 # (clone penuh ratusan MB, lambat dan rawan putus). Pin ke tag rilis
 # persis versi SDK dan clone dangkal: bahan sama, jauh lebih ringan.
 if grep -q '^src-git-full base ' feeds.conf.default; then
@@ -83,12 +86,11 @@ for p in $pkgs; do echo "CONFIG_PACKAGE_${p}=m" >> .config; done
 umask 022
 make defconfig
 for p in $pkgs; do grep -q "^CONFIG_PACKAGE_${p}=m" .config || { echo "Paket $p tidak terpilih di .config, dependensi belum lengkap"; exit 1; }; done
-# Run 4 job 23.05.6 gagal exit 2 dalam 3 menit saat compile dependensi,
-# sedangkan 24/25 hijau. Unduhan sumber dependensi lama rapuh (sebagian
-# mirror sudah 404, tinggal CDN OpenWrt), jadi unduh dulu paralel
-# dengan pengulangan, lalu compile diulangi bila gagal sesaat.
-# Compile tetap satu thread: terbukti di sandbox SDK 23.05, compile
-# paralel menabrak race bzip2 (libbz2.so kehilangan objek huffman).
+# Unduhan sumber dependensi dapat rapuh (sebagian mirror sudah 404,
+# tinggal CDN OpenWrt), jadi unduh dulu paralel dengan pengulangan,
+# lalu compile diulangi bila gagal sesaat.
+# Compile tetap satu thread: compile paralel dapat menabrak race
+# bzip2 (libbz2.so kehilangan objek huffman).
 JOBS="$(nproc 2>/dev/null || echo 2)"
 echo "=== unduh sumber dependensi (paralel $JOBS) ==="
 retry make download -j"$JOBS" V=s
@@ -118,7 +120,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Update / isi"
   echo
   echo "- dzaparental 5.2-r5 + LuCI, panel DzaWrt 1.2.9-r2, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3)."
-  echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 23.05.6/24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
+  echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
   echo
   echo "## Syarat dan langkah pasang"
@@ -142,7 +144,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- dzaparental 5.2-r5 hanya berubah kredit/metadata dari 5.2-r3 yang terbukti di 24.10.8; r5 dan versi 23.05.6/25.12.6 belum uji hardware ulang."
+  echo "- dzaparental 5.2-r5 hanya berubah kredit/metadata dari 5.2-r3 yang terbukti di 24.10.8; r5 belum uji hardware ulang; 24.10.8 terbukti, 25.12.6 belum uji hardware."
   echo "- Batasan dzaparental: aplikasi VPN, DoH tidak dikenal, dan ECH dapat melewati sebagian lapisan blokir."
   echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
   echo
