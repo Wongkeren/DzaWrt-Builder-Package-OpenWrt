@@ -9,6 +9,13 @@
    indikator kesehatan SNI + DNS yang dipakai. Tema LuCI apa pun, termasuk
    Material: warna netral mengikuti tema, aksen saja yang berwarna. */
 
+const AUTHOR = { name: 'DzaWrt', url: 'https://t.me/IstanaSusu' };
+function creditEl(cls, txt) {
+	const a = el('a', cls);
+	a.href = AUTHOR.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+	a.textContent = txt + AUTHOR.name + ' ↗';
+	return a;
+}
 const callStatus = rpc.declare({ object: 'dzaparental', method: 'status' });
 const callApplyStatus = rpc.declare({ object: 'dzaparental', method: 'apply_status' });
 const callLog = rpc.declare({ object: 'dzaparental', method: 'log', expect: { log: [] } });
@@ -1369,6 +1376,7 @@ function tabSistem() {
 	const c = card(el('h3', null, 'Sistem'));
 	c.appendChild(el('p', null, 'dzaparental versi ' + S.version +
 		' — paket resmi OpenWrt (mesin + LuCI). Konfigurasi UCI /etc/config/parental.'));
+	c.appendChild(creditEl('dz-by-sys', 'Dibuat oleh '));
 	c.appendChild(el('p', 'dz-muted',
 		'Halaman ini dilindungi login LuCI; tidak ada PIN atau GUI HTTPS terpisah. ' +
 		'Daftar online terakhir diperbarui: ' + (S.upd || 'belum pernah') + '. ' +
@@ -1461,6 +1469,7 @@ function render() {
 	head.appendChild(el('h2', null, 'Parental Control'));
 	head.appendChild(el('div', 'dz-headsub',
 		'dzaparental ' + S.version + ' · dashboard & kontrol keluarga'));
+	head.appendChild(creditEl('dz-by-head', 'Dibuat oleh '));
 	root.appendChild(head);
 	root.appendChild(healthBadges());
 	const master = el('div', 'dz-master' + (S.parental ? ' on' : ' off'));
@@ -1517,6 +1526,7 @@ function render() {
 		err.appendChild(again);
 		root.appendChild(err);
 	}
+	root.appendChild(creditEl('dz-by-foot', 'dzaparental · dibuat oleh '));
 }
 const CSS = [
 	'@keyframes dz-in{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}',
@@ -1529,6 +1539,9 @@ const CSS = [
 	'@media (prefers-reduced-motion: reduce){.dz-spinner{animation-duration:2.4s}}',
 	'.dz-head{background:linear-gradient(120deg,#1e3a8a,#2563eb,#7c3aed,#db2777);background-size:200% 200%;animation:dz-shine 9s ease-in-out infinite alternate;color:#fff;border-radius:16px;padding:16px 18px;margin-bottom:10px;box-shadow:0 8px 24px rgba(37,99,235,.35)}',
 	'.dz-head h2{margin:0;color:#fff}.dz-headsub{opacity:.88}',
+	'.dz-by-head{display:inline-block;margin-top:6px;color:#fff;font-weight:800;text-decoration:none;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:3px 12px}',
+	'.dz-by-foot{display:block;text-align:center;margin:16px 0 6px;font-weight:800;text-decoration:none;opacity:.85}',
+	'.dz-by-sys{display:inline-block;font-weight:800;text-decoration:none;margin:2px 0 8px}',
 	'.dz-badges{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}',
 	'.dz-badge{border-radius:999px;padding:5px 13px;font-size:13px;font-weight:800;letter-spacing:.04em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45);background:linear-gradient(120deg,#64748b,#475569);transition:transform .18s}',
 	'.dz-badge:hover{transform:translateY(-1px) scale(1.04)}',
