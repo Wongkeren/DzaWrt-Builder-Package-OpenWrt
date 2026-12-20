@@ -1,1 +1,1 @@
-Builder package OpenWrt DzaWrt: dzaparental 5.2-r3 + LuCI, JarvisWrt 2.9-r2 engine-only, DzaWrt panel 1.2.9-r1 untuk 23.05.6/24.10.8 (.ipk) dan 25.12.6 (.apk) lewat GitHub Actions.
+Builder package OpenWrt profesional oleh DzaWrt, developer mandiri OpenWrt: dzaparental 5.2-r3 + LuCI, JarvisWrt 2.9-r2, panel DzaWrt 1.2.9-r1 untuk 23.05.6/24.10.8 (.ipk) dan 25.12.6 (.apk) via GitHub Actions.
