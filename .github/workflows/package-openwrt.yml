@@ -1,0 +1,69 @@
+name: Builder Package OpenWrt
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Paket
+        type: choice
+        default: semua
+        options: [semua, dzaparental, jarviswrt, dzawrt]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['23.05.6', '24.10.8', '25.12.6']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan SDK OpenWrt ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          base="https://downloads.openwrt.org/releases/${{ matrix.version }}/targets/armsr/armv8/"
+          file=$(curl -fsSL "$base" | grep -oE 'openwrt-sdk-[^" ]+\.tar\.(xz|zst|gz)' | head -1)
+          test -n "$file"
+          curl -fL "$base$file" -o /tmp/sdk.tar
+          mkdir sdk && tar -xf /tmp/sdk.tar -C sdk --strip-components=1
+      - name: Masukkan feed DzaWrt
+        run: |
+          cp -a openwrt/package-builder/dzaparental sdk/package/
+          cp -a openwrt/package-builder/luci-app-dzaparental sdk/package/
+          cp -a openwrt/package-builder/jarviswrt sdk/package/
+          cp -a openwrt/package-builder/dzawrt sdk/package/
+          cd sdk
+          ./scripts/feeds update luci packages
+          ./scripts/feeds install luci-base https-dns-proxy || true
+          make defconfig
+      - name: Build paket terpilih
+        run: |
+          set -euo pipefail
+          cd sdk
+          case "${{ inputs.package }}" in
+            semua) pkgs='dzaparental luci-app-dzaparental jarviswrt dzawrt';;
+            dzaparental) pkgs='dzaparental luci-app-dzaparental';;
+            jarviswrt) pkgs='jarviswrt';;
+            dzawrt) pkgs='dzawrt';;
+          esac
+          for p in $pkgs; do make "package/$p/compile" V=s; done
+      - name: Kumpulkan dan verifikasi format
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "${{ matrix.version }}" = '25.12.6' ]; then ext=apk; else ext=ipk; fi
+          find sdk/bin/packages -type f \( -name "dzaparental*.$ext" -o -name "luci-app-dzaparental*.$ext" -o -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" \) -exec cp -v {} dist/ \;
+          ls -lh dist
+          test "$(find dist -type f | wc -l)" -gt 0
+          if [ "${{ inputs.package }}" = semua ] || [ "${{ inputs.package }}" = dzaparental ]; then
+            ls dist/dzaparental*.$ext dist/luci-app-dzaparental*.$ext >/dev/null
+          fi
+          cd dist && sha256sum * > SHA256SUMS.txt
+          printf 'Package OpenWrt ${{ matrix.version }} (.%s), DzaWrt.\n' "$ext" > notes.md
+      - uses: actions/upload-artifact@v4
+        with: {name: 'package-openwrt-${{ matrix.version }}-latest', path: dist/*, retention-days: 7}
+      - name: Release terbaru saja
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: bash scripts/publish-latest.sh 'latest-package-${{ matrix.version }}' 'Package OpenWrt ${{ matrix.version }} Terbaru' dist/notes.md 'package-openwrt-${{ matrix.version }}-' dist/*.$([ "${{ matrix.version }}" = '25.12.6' ] && echo apk || echo ipk) dist/SHA256SUMS.txt
