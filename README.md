@@ -28,6 +28,17 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / dzaparental / jarviswrt / dzawrt.
 
+## Kompatibilitas hardware
+
+Package DzaWrt bersifat **noarch** (`PKGARCH:=all`): isinya script dan file konfigurasi, bukan binary khusus prosesor. Karena itu package yang sama dapat dipasang di **semua hardware/mesin yang didukung OpenWrt resmi** — router, STB, mini PC, maupun perangkat lain — selama versi OpenWrt-nya cocok dan dependensi resminya tersedia di perangkat tersebut.
+
+Yang membedakan hanya **versi OpenWrt dan format package-nya**, bukan hardware-nya:
+
+- OpenWrt **23.05.6** dan **24.10.8** memakai format **.ipk**.
+- OpenWrt **25.12.6** memakai format **.apk**.
+
+Jadi pilih Release sesuai versi OpenWrt perangkat Anda, bukan sesuai merek atau tipe hardware-nya. Jangan memasang .ipk di OpenWrt 25, dan jangan memasang .apk di OpenWrt 23/24.
+
 Release per versi ini terhubung ke **Builder STB HG680P**: saat firmware STB dibangun, package terbaru dari Release versi yang sama otomatis tertanam ke image dan terpasang saat boot pertama. Urutan yang benar: jalankan Builder Package dulu sampai Release terbit, baru jalankan Builder STB.
 
 ## Cara pakai
