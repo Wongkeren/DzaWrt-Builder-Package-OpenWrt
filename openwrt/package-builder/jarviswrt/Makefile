@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=jarviswrt
 PKG_VERSION:=2.9
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -27,7 +27,7 @@ include $(INCLUDE_DIR)/package.mk
 define Package/jarviswrt
   SECTION:=utils
   CATEGORY:=Utilities
-  TITLE:=JarvisWrt 2.9 mesin saja tanpa menu LuCI, remot lokal+jauh — kontrol OpenWrt + layanan via SSH whitelist, tanpa daemon
+  TITLE:=JarvisWrt 2.9 (dibuat oleh DzaWrt) mesin saja tanpa menu LuCI, remot lokal+jauh — kontrol OpenWrt + layanan via SSH whitelist, tanpa daemon
   # jsonfilter parse JSON perintah/status; ip (virtual: ip-tiny/
   # ip-full) untuk IP tailscale0 & WAN. uci/ubus/logger = base.
   # uhttpd TIDAK lagi dependensi (tidak ada instance khusus);
@@ -38,7 +38,7 @@ define Package/jarviswrt
 endef
 
 define Package/jarviswrt/description
-  Agen kontrol router untuk aplikasi JarvisWrt. 2.9 File Manager
+  Dibuat oleh DzaWrt. Agen kontrol router untuk aplikasi JarvisWrt. 2.9 File Manager
   ala Tiny File Manager (perms/owner/target symlink, rename,
   jalan di kedua mode akses) + 2.8 remot lokal
   + jauh: SSH/dropbear yang sudah ada mendengar semua antarmuka,
@@ -55,7 +55,7 @@ define Package/jarviswrt/description
   install minimal, saklar manual bawaan OFF.
   2.6 di atas rombak
   2.0/2.1 tanpa
-  proses menetap. 2.6 hasil isolasi hardware Farid di reyrey-wrt:
+  proses menetap. 2.6 hasil isolasi hardware di reyrey-wrt:
   varian minimaltest (mesin saja, tanpa LuCI app/plugin rpcd,
   install tidak menyentuh uhttpd/rpcd) BISA BOOT sesudah install +
   reboot, sedangkan 2.4 penuh install saklar OFF stuck sebelum
@@ -76,7 +76,7 @@ define Package/jarviswrt/description
   nol port baru, tidak ada aktivasi di jalur boot, reboot persis
   seperti tanpa JarvisWrt. STB boot bersih dulu sampai LuCI dan
   jaringan nyala; sesudah sistem siap saklar manual dihormati:
-  ON berarti izin perintah berlaku begitu Farid menekan perintah
+  ON berarti izin perintah berlaku begitu pengguna menekan perintah
   (tidak ada proses yang perlu dinyalakan saat boot), OFF berarti
   tetap mati dan semua perintah remote ditolak. Perintah
   whitelist (status, devices, restart_nikki, wifi_on, wifi_off,

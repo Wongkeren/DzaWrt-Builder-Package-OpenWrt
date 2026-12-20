@@ -6,6 +6,7 @@
 
 usage() {
 	cat <<'EOF'
+dzaparental — dibuat oleh DzaWrt (https://t.me/IstanaSusu)
 Pemakaian: dzaparental <perintah>
   status        ringkasan kesehatan (SNI, DNS yang dipakai, nft, DoH)
   status-json   status lengkap JSON (dipakai backend LuCI/rpcd)
@@ -275,7 +276,7 @@ backup_config() {
 }
 
 case "${1:-status}" in
-	version) echo "dzaparental $DZ_VERSION" ;;
+	version) echo "dzaparental $DZ_VERSION — dibuat oleh DzaWrt" ;;
 	status-json) status_json ;;
 	log-json) log_json ;;
 	apply) apply_async ;;

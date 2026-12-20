@@ -32,7 +32,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzawrt
 PKG_VERSION:=1.2.9
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -57,7 +57,7 @@ define Package/dzawrt
 endef
 
 define Package/dzawrt/description
-  Skrip DzaWrt v1.2.9 utuh sebagai /usr/bin/dzawrt: panel Web UI di
+  Dibuat oleh DzaWrt. Skrip DzaWrt v1.2.9 utuh sebagai /usr/bin/dzawrt: panel Web UI di
   LuCI > Status > DzaWrt, menu terminal Backup & Restore, Install,
   Uninstall, Firmware, LuCI + Web UI, Paket. Postinst memasang Web UI
   secara non-interaktif tanpa unduhan (dependensi dinyatakan di paket).
