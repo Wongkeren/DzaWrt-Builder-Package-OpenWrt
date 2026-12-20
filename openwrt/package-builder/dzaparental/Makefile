@@ -5,7 +5,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzaparental
 PKG_VERSION:=5.2
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -32,7 +32,7 @@ define Package/dzaparental
 endef
 
 define Package/dzaparental/description
-  Rombak resmi dari skrip satu file v3.58: dnsmasq per grup, nft inet
+  Dibuat oleh DzaWrt. Rombak resmi dari skrip satu file v3.58: dnsmasq per grup, nft inet
   parental, SNI iptables-nft, kategori/sub Games-Sosmed-Streaming,
   whitelist menang DNS+SNI, blocklist, anti-iklan, Web Porn, log query
   persisten dengan rotasi umur, jam malam, DoH. Konfigurasi UCI

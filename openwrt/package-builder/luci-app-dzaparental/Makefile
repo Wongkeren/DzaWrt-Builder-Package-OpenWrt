@@ -3,11 +3,11 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-dzaparental
 PKG_VERSION:=5.2
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 
-LUCI_TITLE:=LuCI app dzaparental — dashboard & kontrol
+LUCI_TITLE:=LuCI app dzaparental — dashboard & kontrol (dibuat oleh DzaWrt)
 LUCI_DEPENDS:=+luci-base +dzaparental
 LUCI_PKGARCH:=all
 
