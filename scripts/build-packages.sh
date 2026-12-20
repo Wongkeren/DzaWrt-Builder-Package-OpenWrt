@@ -64,7 +64,7 @@ retry ./scripts/feeds update base luci packages
 # SDK segar hanya berisi kernel/toolchain: dependensi base
 # (dnsmasq-full, nftables, iptables-*, ca-bundle, ip, jsonfilter, ...)
 # ada di feed base, jadi feed base wajib ikut di-update dan di-install.
-./scripts/feeds install \
+retry ./scripts/feeds install \
   luci-base https-dns-proxy curl conntrack sqm-scripts \
   coreutils-sha256sum coreutils-base64 coreutils-mkfifo \
   coreutils-timeout flock \
@@ -83,9 +83,18 @@ for p in $pkgs; do echo "CONFIG_PACKAGE_${p}=m" >> .config; done
 umask 022
 make defconfig
 for p in $pkgs; do grep -q "^CONFIG_PACKAGE_${p}=m" .config || { echo "Paket $p tidak terpilih di .config, dependensi belum lengkap"; exit 1; }; done
+# Run 4 job 23.05.6 gagal exit 2 dalam 3 menit saat compile dependensi,
+# sedangkan 24/25 hijau. Unduhan sumber dependensi lama rapuh (sebagian
+# mirror sudah 404, tinggal CDN OpenWrt), jadi unduh dulu paralel
+# dengan pengulangan, lalu compile diulangi bila gagal sesaat.
+# Compile tetap satu thread: terbukti di sandbox SDK 23.05, compile
+# paralel menabrak race bzip2 (libbz2.so kehilangan objek huffman).
+JOBS="$(nproc 2>/dev/null || echo 2)"
+echo "=== unduh sumber dependensi (paralel $JOBS) ==="
+retry make download -j"$JOBS" V=s
 for p in $pkgs; do
   echo "=== compile $p ==="
-  make "package/$p/compile" V=s
+  retry make "package/$p/compile" V=s
 done
 cd "$ROOT"
 
