@@ -29,6 +29,7 @@ jw_menu() {
 		echo ""
 		echo "============================================================"
 		echo " JarvisWrt — Menu Perintah"
+		echo " Dibuat oleh DzaWrt — https://t.me/IstanaSusu"
 		echo "============================================================"
 		if jw_enabled; then
 			echo " Saklar Remote : ON"
