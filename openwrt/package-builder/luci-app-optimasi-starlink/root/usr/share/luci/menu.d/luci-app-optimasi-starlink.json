@@ -1,0 +1,1 @@
+{"admin/services/optimasi-starlink":{"action":{"path":"optimasi-starlink/overview","type":"view"},"depends":{"acl":["luci-app-optimasi-starlink"],"uci":{"optimasi-starlink":true}},"order":91,"title":"Optimasi Starlink"}}
