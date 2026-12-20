@@ -1,6 +1,6 @@
 # DzaWrt Builder Package OpenWrt
 
-Repo khusus **Muse × Farid** untuk membangun package OpenWrt resmi-style langsung di GitHub Actions milik Farid (Wongkeren).
+Repo **DzaWrt** untuk membangun package OpenWrt resmi-style langsung di GitHub Actions milik Farid (Wongkeren).
 
 ## Tujuan
 Package selalu dibangun per versi OpenWrt yang benar, format tidak dicampur, hasil tinggal download dari Release terbaru per versi.

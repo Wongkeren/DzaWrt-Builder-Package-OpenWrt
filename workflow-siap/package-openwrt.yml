@@ -28,7 +28,7 @@ jobs:
           test -n "$file"
           curl -fL "$base$file" -o /tmp/sdk.tar
           mkdir sdk && tar -xf /tmp/sdk.tar -C sdk --strip-components=1
-      - name: Masukkan feed Muse x Farid
+      - name: Masukkan feed DzaWrt
         run: |
           cp -a openwrt/package-builder/dzaparental sdk/package/
           cp -a openwrt/package-builder/luci-app-dzaparental sdk/package/
@@ -61,7 +61,7 @@ jobs:
             ls dist/dzaparental*.$ext dist/luci-app-dzaparental*.$ext >/dev/null
           fi
           cd dist && sha256sum * > SHA256SUMS.txt
-          printf 'Package OpenWrt ${{ matrix.version }} (.%s), Muse x Farid.\n' "$ext" > notes.md
+          printf 'Package OpenWrt ${{ matrix.version }} (.%s), DzaWrt.\n' "$ext" > notes.md
       - uses: actions/upload-artifact@v4
         with: {name: 'package-openwrt-${{ matrix.version }}-latest', path: dist/*, retention-days: 7}
       - name: Release terbaru saja
