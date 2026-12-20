@@ -74,5 +74,14 @@ ls -lh dist
 test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done
 cd dist && sha256sum * > SHA256SUMS.txt
-printf 'Package OpenWrt %s (.%s), DzaWrt.\n' "$VERSION" "$ext" > notes.md
+{
+  printf 'Package OpenWrt %s (.%s), DzaWrt.\n\n' "$VERSION" "$ext"
+  printf 'Kompatibilitas: package ini noarch (PKGARCH:=all), isinya script dan konfigurasi, '
+  printf 'sehingga dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi '
+  printf '(router, STB, mini PC, dan perangkat lain) selama versi OpenWrt-nya cocok '
+  printf 'dan dependensi resminya tersedia.\n\n'
+  printf 'Yang membedakan hanya versi OpenWrt dan format package-nya, bukan hardware-nya: '
+  printf 'OpenWrt 23.05.6 dan 24.10.8 memakai .ipk, OpenWrt 25.12.6 memakai .apk. '
+  printf 'Release ini khusus OpenWrt %s format .%s; jangan dipasang di versi OpenWrt lain.\n' "$VERSION" "$ext"
+} > notes.md
 echo "Selesai: dist berisi package $VERSION"
