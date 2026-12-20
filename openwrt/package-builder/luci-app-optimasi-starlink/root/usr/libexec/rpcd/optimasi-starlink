@@ -1,0 +1,40 @@
+#!/bin/sh
+# Backend ubus Optimasi Starlink — dibuat oleh DzaWrt.
+. /usr/share/libubox/jshn.sh
+CFG="optimasi-starlink"
+case "$1" in
+list)
+	json_init
+	json_add_object status; json_close_object
+	json_add_object set
+		json_add_string option ""; json_add_string value ""
+	json_close_object
+	json_dump
+	;;
+call)
+	case "$2" in
+	status)
+		/usr/bin/optimasi-starlink status
+		;;
+	set)
+		read -r input
+		json_load "$input"
+		json_get_var opt option; json_get_var val value
+		case "$opt" in
+			enabled|sqm|dns|bypass|mtu|dish)
+				case "$val" in 1|true) val=1;; *) val=0;; esac ;;
+			sqm_download|sqm_upload)
+				case "$val" in ''|*[!0-9]*) echo '{"result":false,"error":"angka saja"}'; exit 0;; esac ;;
+			*) echo '{"result":false,"error":"pilihan tidak dikenal"}'; exit 0 ;;
+		esac
+		uci -q get "$CFG.main" >/dev/null || uci set "$CFG.main=optimasi-starlink"
+		uci set "$CFG.main.$opt=$val"
+		uci commit "$CFG"
+		/usr/bin/optimasi-starlink apply >/dev/null 2>&1
+		printf '{"result":true,"status":'
+		/usr/bin/optimasi-starlink status
+		echo '}'
+		;;
+	esac
+	;;
+esac

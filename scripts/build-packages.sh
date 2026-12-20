@@ -46,6 +46,8 @@ cp -a openwrt/package-builder/dzaparental sdk/package/
 cp -a openwrt/package-builder/luci-app-dzaparental sdk/package/
 cp -a openwrt/package-builder/jarviswrt sdk/package/
 cp -a openwrt/package-builder/dzawrt sdk/package/
+cp -a openwrt/package-builder/optimasi-starlink sdk/package/
+cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
 
 cd sdk
 # Feed base bawaan SDK 23.05 memakai src-git-full branch bergerak
@@ -63,17 +65,18 @@ retry ./scripts/feeds update base luci packages
 # (dnsmasq-full, nftables, iptables-*, ca-bundle, ip, jsonfilter, ...)
 # ada di feed base, jadi feed base wajib ikut di-update dan di-install.
 ./scripts/feeds install \
-  luci-base https-dns-proxy curl conntrack \
+  luci-base https-dns-proxy curl conntrack sqm-scripts \
   coreutils-sha256sum coreutils-base64 coreutils-mkfifo \
   coreutils-timeout flock \
   dnsmasq-full nftables iptables-nft ip6tables-nft iptables-mod-filter \
   ca-bundle libustream-mbedtls ip jsonfilter
 
 case "$SELECT" in
-  semua) pkgs='dzaparental luci-app-dzaparental jarviswrt dzawrt';;
+  semua) pkgs='dzaparental luci-app-dzaparental jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink';;
   dzaparental) pkgs='dzaparental luci-app-dzaparental';;
   jarviswrt) pkgs='jarviswrt';;
   dzawrt) pkgs='dzawrt';;
+  optimasi-starlink) pkgs='optimasi-starlink luci-app-optimasi-starlink';;
   *) echo "Pilihan paket tidak dikenal: $SELECT"; exit 1;;
 esac
 for p in $pkgs; do echo "CONFIG_PACKAGE_${p}=m" >> .config; done
@@ -90,7 +93,8 @@ mkdir -p dist
 if [ "$VERSION" = '25.12.6' ]; then ext=apk; else ext=ipk; fi
 find sdk/bin/packages -type f \( \
   -name "dzaparental*.$ext" -o -name "luci-app-dzaparental*.$ext" -o \
-  -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" \) -exec cp -v {} dist/ \;
+  -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" -o \
+  -name "optimasi-starlink*.$ext" -o -name "luci-app-optimasi-starlink*.$ext" \) -exec cp -v {} dist/ \;
 ls -lh dist
 test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done
