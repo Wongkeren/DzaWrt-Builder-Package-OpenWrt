@@ -12,21 +12,33 @@ set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+umask 022
+
+# Ulangi tahap jaringan yang sesekali gagal sesaat (apt/unduhan/clone feed).
+# Run 3 versi 23.05.6 gagal dalam 2 menit sebelum compile, sedangkan
+# 24.10.8/25.12.6 hijau: kegagalan tahap awal, bukan compile package.
+retry() {
+  local n=1
+  until "$@"; do
+    if [ "$n" -ge 3 ]; then echo "GAGAL sesudah 3x coba: $*"; return 1; fi
+    echo "Coba lagi ($n): $*"; n=$((n+1)); sleep 10
+  done
+}
 
 if command -v sudo >/dev/null && command -v apt-get >/dev/null; then
-  sudo apt-get update -qq
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+  echo "=== prasyarat host ==="
+  retry sudo apt-get update -qq
+  retry sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
     build-essential clang flex bison g++ gawk gettext git \
     libncurses-dev libssl-dev libelf-dev python3 python3-setuptools \
-    rsync swig unzip zlib1g-dev file wget curl zstd xz-utils \
-    >/dev/null
+    rsync swig unzip zlib1g-dev file wget curl zstd xz-utils
 fi
 
 base="https://downloads.openwrt.org/releases/${VERSION}/targets/armsr/armv8/"
-file=$(curl -fsSL "$base" | grep -oE 'openwrt-sdk-[^" ]+\.tar\.(xz|zst|gz)' | head -1)
+file=$(retry curl -fsSL "$base" | grep -oE 'openwrt-sdk-[^" ]+\.tar\.(xz|zst|gz)' | head -1)
 test -n "$file"
 echo "SDK: $file"
-curl -fL "$base$file" -o /tmp/sdk.tar
+retry curl -fL "$base$file" -o /tmp/sdk.tar
 rm -rf sdk && mkdir sdk
 tar --no-same-owner -xf /tmp/sdk.tar -C sdk --strip-components=1
 
@@ -36,7 +48,16 @@ cp -a openwrt/package-builder/jarviswrt sdk/package/
 cp -a openwrt/package-builder/dzawrt sdk/package/
 
 cd sdk
-./scripts/feeds update base luci packages
+# Feed base bawaan SDK 23.05 memakai src-git-full branch bergerak
+# (clone penuh ratusan MB, lambat dan rawan putus). Pin ke tag rilis
+# persis versi SDK dan clone dangkal: bahan sama, jauh lebih ringan.
+if grep -q '^src-git-full base ' feeds.conf.default; then
+  sed -i "s|^src-git-full base .*|src-git base https://git.openwrt.org/openwrt/openwrt.git;v${VERSION}|" feeds.conf.default
+  echo "Feed base dipin ke tag v${VERSION} (clone dangkal)"
+fi
+grep '^src-git.* base ' feeds.conf.default || true
+echo "=== feeds update ==="
+retry ./scripts/feeds update base luci packages
 # Semua dependensi feed yang dinyatakan Makefile DzaWrt.
 # SDK segar hanya berisi kernel/toolchain: dependensi base
 # (dnsmasq-full, nftables, iptables-*, ca-bundle, ip, jsonfilter, ...)
@@ -83,7 +104,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- dzaparental 5.2-r4 + LuCI (kredit pembuat DzaWrt di dashboard dan metadata; aturan blocking sama seperti 5.2-r3), panel DzaWrt 1.2.9-r1, JarvisWrt 2.9-r2 engine-only."
+  echo "- dzaparental 5.2-r5 + LuCI, panel DzaWrt 1.2.9-r2, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3)."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 23.05.6/24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
   echo
@@ -108,7 +129,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- dzaparental 5.2-r4 hanya berubah kredit/metadata dari 5.2-r3 yang terbukti di 24.10.8; r4 dan versi 23.05.6/25.12.6 belum uji hardware ulang."
+  echo "- dzaparental 5.2-r5 hanya berubah kredit/metadata dari 5.2-r3 yang terbukti di 24.10.8; r5 dan versi 23.05.6/25.12.6 belum uji hardware ulang."
   echo "- Batasan dzaparental: aplikasi VPN, DoH tidak dikenal, dan ECH dapat melewati sebagian lapisan blokir."
   echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
   echo
