@@ -28,6 +28,8 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / dzaparental / jarviswrt / dzawrt.
 
+Release per versi ini terhubung ke **Builder STB HG680P**: saat firmware STB dibangun, package terbaru dari Release versi yang sama otomatis tertanam ke image dan terpasang saat boot pertama. Urutan yang benar: jalankan Builder Package dulu sampai Release terbit, baru jalankan Builder STB.
+
 ## Cara pakai
 
 1. Buka tab **Actions** → **Builder Package OpenWrt** → **Run workflow**.
