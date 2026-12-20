@@ -1,0 +1,111 @@
+# ewallet.yaml — E-wallet, bank, pembayaran & belanja (DANA, ShopeePay, GoPay, OVO, LinkAja, Flip, bank besar & digital, Tokopedia, Shopee, Lazada, dll)
+# Letakkan di : /etc/nikki/run/providers/rule/ewallet.yaml
+# Provider    : Ewallet (type: file, behavior: classical) → aksi 📶 Direct
+# Posisi rule : SETELAH Reject & AdsAll, SEBELUM Adult (lihat profil)
+# Diperbarui  : 2026-12-12 (tambah GoPay/Gojek, OVO, LinkAja, bank, payment gateway, marketplace, transport/travel)
+# Catatan     : tanpa DOMAIN-KEYWORD luas & tanpa DST-PORT/IP raksasa (opsional, hanya perisai)
+# Baris bertanda #noblock: tetap Direct di Nikki, tidak ikut diblokir dzaparental.sh
+payload:
+  # Keyword spesifik (dipertahankan)
+  - DOMAIN-KEYWORD,klikbca
+  - DOMAIN-KEYWORD,ebuckler
+  - DOMAIN-KEYWORD,threatcast
+  - DOMAIN-KEYWORD,shopee
+  - DOMAIN-KEYWORD,airpay
+  - DOMAIN-KEYWORD,scredit
+  - DOMAIN-KEYWORD,tokopedia
+  - DOMAIN-KEYWORD,lazada
+
+  # Layanan pihak ketiga yang dipakai aplikasi e-wallet
+  - DOMAIN,danaindonesia.app.link
+  - DOMAIN,events.split.io #noblock
+  - DOMAIN,sdk.split.io #noblock
+  - DOMAIN,auth.split.io #noblock
+  - DOMAIN,streaming.split.io #noblock
+  - DOMAIN,cdn.branch.io #noblock
+  - DOMAIN,api2.branch.io #noblock
+  - DOMAIN,nexus-websocket-a.intercom.io #noblock
+  - DOMAIN,mobile-sdk-api.intercom.io #noblock
+
+  # DANA
+  - DOMAIN-SUFFIX,dana.id
+  - DOMAIN-SUFFIX,alipay.com
+  - DOMAIN-SUFFIX,aliapp.org
+
+  # ShopeePay / SeaMoney / Shopee
+  - DOMAIN-SUFFIX,shopee.co.id
+  - DOMAIN-SUFFIX,shopee.com
+  - DOMAIN-SUFFIX,shopeemobile.com
+  - DOMAIN-SUFFIX,shopeepay.co.id
+  - DOMAIN-SUFFIX,shp.ee
+  - DOMAIN-SUFFIX,susercontent.com
+  - DOMAIN-SUFFIX,seamoney.com
+
+  # GoPay / Gojek / GoTo
+  - DOMAIN-SUFFIX,gopay.co.id
+  - DOMAIN-SUFFIX,gopayapi.com
+  - DOMAIN-SUFFIX,gojek.com
+  - DOMAIN-SUFFIX,gojek.io
+  - DOMAIN-SUFFIX,go-jek.com
+  - DOMAIN-SUFFIX,gotocompany.com
+
+  # OVO, LinkAja, Flip, Grab
+  - DOMAIN-SUFFIX,ovo.id
+  - DOMAIN-SUFFIX,linkaja.id
+  - DOMAIN-SUFFIX,flip.id
+  - DOMAIN-SUFFIX,cmf.co.id
+  - DOMAIN-SUFFIX,grab.com
+  - DOMAIN-SUFFIX,grabtaxi.com
+  - DOMAIN-SUFFIX,grabpay.com
+
+  # Bank konvensional & syariah
+  - DOMAIN-SUFFIX,bca.co.id
+  - DOMAIN-SUFFIX,bri.co.id
+  - DOMAIN-SUFFIX,bni.co.id
+  - DOMAIN-SUFFIX,bankmandiri.co.id
+  - DOMAIN-SUFFIX,bsi.co.id
+  - DOMAIN-SUFFIX,cimbniaga.co.id
+  - DOMAIN-SUFFIX,permatabank.com
+  - DOMAIN-SUFFIX,danamon.co.id
+  - DOMAIN-SUFFIX,ocbc.id
+  - DOMAIN-SUFFIX,maybank.co.id
+  - DOMAIN-SUFFIX,bankmega.com
+  - DOMAIN-SUFFIX,btpn.com
+
+  # Bank digital
+  - DOMAIN-SUFFIX,jago.com
+  - DOMAIN-SUFFIX,jenius.com
+  - DOMAIN-SUFFIX,seabank.co.id
+  - DOMAIN-SUFFIX,blubybcadigital.id
+  - DOMAIN-SUFFIX,allobank.com
+  - DOMAIN-SUFFIX,bnc.id
+  - DOMAIN-SUFFIX,superbank.id
+
+  # Payment gateway, QRIS, paylater
+  - DOMAIN-SUFFIX,midtrans.com
+  - DOMAIN-SUFFIX,xendit.co
+  - DOMAIN-SUFFIX,doku.com
+  - DOMAIN-SUFFIX,qris.id
+  - DOMAIN-SUFFIX,kredivo.com
+  - DOMAIN-SUFFIX,akulaku.com
+
+  # Marketplace
+  - DOMAIN-SUFFIX,tokopedia.com
+  - DOMAIN-SUFFIX,tokopedia.net
+  - DOMAIN-SUFFIX,tokopedia.link
+  - DOMAIN-SUFFIX,lazada.co.id
+  - DOMAIN-SUFFIX,lazada.com
+  - DOMAIN-SUFFIX,lazcdn.com
+  - DOMAIN-SUFFIX,slatic.net
+  - DOMAIN-SUFFIX,alicdn.com
+  - DOMAIN-SUFFIX,blibli.com
+  - DOMAIN-SUFFIX,bukalapak.com
+
+  # Travel & tagihan
+  - DOMAIN-SUFFIX,traveloka.com
+  - DOMAIN-SUFFIX,tiket.com
+  - DOMAIN-SUFFIX,kai.id
+  - DOMAIN-SUFFIX,pln.co.id
+
+  # Port opsional (tidak dipakai di profil DIRECT-only):
+  # E-WALLET & BELANJA: 33303

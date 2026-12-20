@@ -1,0 +1,4 @@
+#!/bin/sh
+# Migrasi sekali jalan v3.x -> UCI + pembersihan GUI lama (lihat migrate.sh).
+[ -x /usr/lib/dzaparental/migrate.sh ] && /usr/lib/dzaparental/migrate.sh
+exit 0

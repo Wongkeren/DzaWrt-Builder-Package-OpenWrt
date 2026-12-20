@@ -1,0 +1,13 @@
+#!/bin/sh
+# ipk: postrm dipanggil dengan remove|upgrade. apk: postrm menjadi
+# post-deinstall, hanya saat hapus, tanpa argumen. Upgrade tidak
+# membersihkan apa pun; remove hanya membuang berkas runtime /tmp,
+# konfigurasi (conffiles) dan log /etc/parental/log dipertahankan.
+case "$1" in
+	remove|deconfigure|"")
+		[ -n "$IPKG_INSTROOT" ] || rm -f /tmp/parental.autoupdate /tmp/parental.update.status /tmp/parental.sni.sig /tmp/parental.sni.reason /tmp/parental.sig /tmp/parental.jeda /tmp/parental.rev /tmp/parental.applied
+		;;
+	upgrade)
+		;;
+esac
+exit 0

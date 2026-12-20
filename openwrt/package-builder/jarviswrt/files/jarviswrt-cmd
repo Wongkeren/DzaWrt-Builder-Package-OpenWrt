@@ -1,0 +1,330 @@
+#!/bin/sh
+# jarviswrt 2.5 — perintah whitelist sekali jalan via SSH yang sudah
+# 2.4: mode_termfile/mode_webui + File Manager native file_list/
+# file_download/file_upload/file_mkdir/file_delete (hanya mode
+# termfile; di mode webui ditolak mode_webui, webui_on di termfile
+# ditolak mode_termfile). Body maks 131072, field hanya
+# key/cmd/confirm/path/offset/data bertipe tervalidasi.
+# Whitelist 2.1 menambah kontrol layanan tetap: svc_openclash_*,
+# svc_tomato_*, svc_nikki_*, svc_adguard_* (restart/enable/disable),
+# restart_firewall, restart_rpcd, restart_uhttpd — pemetaan kunci ->
+# init script tetap di core.sh, layanan absen = not_installed jujur.
+# ada (tanpa daemon, tanpa port baru). Aplikasi JarvisWrt menjalankan
+# "jarviswrt-cmd" lewat SSH exec dan mengirim satu JSON di STDIN:
+#   {"key":"...","cmd":"status"}  (maks 131072 byte)
+# STDOUT satu JSON: {ok,cmd,data,message} / {ok:false,error,message}
+# (+token untuk konfirmasi reboot/poweroff). Jalan sekali, keluar
+# bersih; tidak ada proses tertinggal. Tanpa shell bebas, field
+# bebas ditolak, kunci salah ditolak, kunci tidak pernah di-log.
+# Saklar Remote OFF = semua perintah remote ditolak (remote_off).
+
+. "${JARVISWRT_CORE:-/usr/lib/jarviswrt/core.sh}"
+
+reply() { printf '%s\n' "$1"; }
+
+fail() { # $1=error $2=message $3=cmd-untuk-log
+	jw_log "${3:-unknown}" "gagal:$1"
+	reply "{\"ok\":false,\"error\":\"$1\",\"message\":$(jw_json_str "$2")}"
+	exit 0
+}
+
+body=$(head -c 131073)
+[ "${#body}" -le 131072 ] && [ -n "$body" ] \
+	|| fail bad_request "Body kosong atau terlalu besar (maks 131072)" unknown
+
+# JSON harus valid dan key/cmd berupa string.
+printf '%s' "$body" | jsonfilter -e '@' >/dev/null 2>&1 \
+	|| fail bad_request "JSON tidak valid" unknown
+[ "$(printf '%s' "$body" | jsonfilter -t '@.key' 2>/dev/null)" = string ] \
+	&& [ "$(printf '%s' "$body" | jsonfilter -t '@.cmd' 2>/dev/null)" = string ] \
+	|| fail auth "Kunci salah" unknown
+key=$(printf '%s' "$body" | jsonfilter -e '@.key' 2>/dev/null)
+cmd=$(printf '%s' "$body" | jsonfilter -e '@.cmd' 2>/dev/null)
+confirm=$(printf '%s' "$body" | jsonfilter -e '@.confirm' 2>/dev/null)
+fpath=$(printf '%s' "$body" | jsonfilter -e '@.path' 2>/dev/null)
+foffset=$(printf '%s' "$body" | jsonfilter -e '@.offset' 2>/dev/null)
+fdata=$(printf '%s' "$body" | jsonfilter -e '@.data' 2>/dev/null)
+
+# Tolak field bebas: hanya key/cmd/confirm/path/offset/data,
+# masing-masing maks sekali (total maks 6). Nilai base64 tidak
+# mengandung kutip/titik-dua jadi hitungan tidak bisa dikelabui
+# lewat data; path berisi pola "field": hanya membuat ditolak.
+nkeys=$(printf '%s' "$body" \
+	| grep -o '"[A-Za-z_][A-Za-z0-9_]*"[[:space:]]*:' | wc -l)
+nallowed=$(printf '%s' "$body" \
+	| grep -o '"\(key\|cmd\|confirm\|path\|offset\|data\)"[[:space:]]*:' | wc -l)
+[ "$nkeys" = "$nallowed" ] && [ "$nallowed" -le 6 ] \
+	|| fail bad_request "Field tidak dikenal ditolak" "$cmd"
+
+# Tipe field opsional divalidasi bila hadir.
+for _f in confirm path data; do
+	_t=$(printf '%s' "$body" | jsonfilter -t "@.$_f" 2>/dev/null)
+	case "$_t" in ''|string) ;; *)
+		fail bad_request "Field $_f harus string" "$cmd" ;; esac
+done
+_t=$(printf '%s' "$body" | jsonfilter -t '@.offset' 2>/dev/null)
+case "$_t" in ''|int) ;; *)
+	fail bad_request "Field offset harus bilangan bulat" "$cmd" ;; esac
+
+# Autentikasi: kunci kosong/salah ditolak, tanpa membocorkan kunci.
+real_key=$(jw_key)
+[ -n "$real_key" ] && [ -n "$key" ] && [ "$key" = "$real_key" ] \
+	|| fail auth "Kunci salah" "$cmd"
+
+# Saklar manual OFF: izin config saja, semua perintah remote ditolak.
+jw_enabled || fail remote_off \
+	"Saklar Remote JarvisWrt di OpenWrt masih OFF. Nyalakan saklar Remote di LuCI JarvisWrt atau perintah lokal: jarviswrt on" \
+	"$cmd"
+
+# Kontrol layanan (2.1): pemetaan TETAP perintah -> kunci+aksi.
+# Aksi diambil dari sufiks perintah yang sudah cocok pola whitelist
+# persis di bawah — bukan input bebas, tidak ada shell bebas.
+svc_key=""; svc_action=""
+case "$cmd" in
+svc_openclash_restart|svc_openclash_enable|svc_openclash_disable)
+	svc_key=openclash; svc_action=${cmd##*_} ;;
+svc_tomato_restart|svc_tomato_enable|svc_tomato_disable)
+	svc_key=tomato; svc_action=${cmd##*_} ;;
+svc_nikki_restart|svc_nikki_enable|svc_nikki_disable)
+	svc_key=nikki; svc_action=${cmd##*_} ;;
+svc_adguard_restart|svc_adguard_enable|svc_adguard_disable)
+	svc_key=adguard; svc_action=${cmd##*_} ;;
+restart_firewall) svc_key=firewall; svc_action=restart ;;
+restart_rpcd) svc_key=rpcd; svc_action=restart ;;
+restart_uhttpd) svc_key=uhttpd; svc_action=restart ;;
+esac
+
+if [ -n "$svc_key" ]; then
+	label=$(jw_svc_label "$svc_key")
+	jw_svc_action "$svc_key" "$svc_action"
+	rc=$?
+	if [ "$rc" = 2 ]; then
+		fail not_installed "$label tidak terpasang di router ini" "$cmd"
+	elif [ "$rc" != 0 ]; then
+		fail failed "Perintah $svc_action $label gagal" "$cmd"
+	fi
+	case "$svc_action" in
+	restart) msg="$label direstart" ;;
+	enable) msg="$label diaktifkan dan dinyalakan" ;;
+	disable) msg="$label dimatikan dan dinonaktifkan" ;;
+	esac
+	# Peringatan jujur: jalur internet Farid bergantung tunnel Nikki.
+	if [ "$svc_key" = nikki ] && [ "$svc_action" = disable ]; then
+		msg="$msg — hati-hati, internet lewat modem bisa ikut putus tanpa tunnel Nikki"
+	fi
+	if [ "$svc_key" = uhttpd ]; then
+		msg="$msg — LuCI sempat terputus sesaat"
+	fi
+	jw_log "$cmd" ok
+	reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"service\":\"$svc_key\",\"action\":\"$svc_action\",\"init\":$(jw_json_str "$JW_SVC_INIT_NAME")},\"message\":$(jw_json_str "$msg")}"
+	exit 0
+fi
+
+case "$cmd" in
+status)
+	jw_log status ok
+	reply "{\"ok\":true,\"cmd\":\"status\",\"data\":$(jw_status_json),\"message\":\"Status router\"}"
+	;;
+devices)
+	jw_log devices ok
+	reply "{\"ok\":true,\"cmd\":\"devices\",\"data\":$(jw_devices_json),\"message\":\"Perangkat terhubung (DHCP)\"}"
+	;;
+restart_nikki)
+	if [ ! -x "$JW_NIKKI_INIT" ]; then
+		fail not_installed "Nikki tidak terpasang di router ini" restart_nikki
+	fi
+	if "$JW_NIKKI_INIT" restart >/dev/null 2>&1; then
+		jw_log restart_nikki ok
+		reply '{"ok":true,"cmd":"restart_nikki","data":{},"message":"Nikki direstart"}'
+	else
+		fail failed "Restart Nikki gagal" restart_nikki
+	fi
+	;;
+wifi_on|wifi_off)
+	if [ "$cmd" = wifi_on ]; then want=0; else want=1; fi
+	changed=0
+	for sec in $(uci -q show wireless 2>/dev/null \
+		| sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+		uci set "wireless.$sec.disabled=$want" && changed=1
+	done
+	if [ "$cmd" = wifi_on ]; then
+		# AP yang shipped disabled ikut dinyalakan (kasus Build #8).
+		for sec in $(uci -q show wireless 2>/dev/null \
+			| sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+			uci set "wireless.$sec.disabled=0" && changed=1
+		done
+	fi
+	[ "$changed" = 1 ] || fail failed "Tidak ada radio WiFi di konfigurasi" "$cmd"
+	uci commit wireless
+	if wifi reload >/dev/null 2>&1; then
+		jw_log "$cmd" ok
+		if [ "$cmd" = wifi_on ]; then msg="WiFi dinyalakan"; else msg="WiFi dimatikan"; fi
+		reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"wifi\":$(jw_wifi_json)},\"message\":$(jw_json_str "$msg")}"
+	else
+		fail failed "wifi reload gagal" "$cmd"
+	fi
+	;;
+mode_termfile|mode_webui)
+	# Ganti mode akses + terapkan filter seketika (core.sh):
+	# termfile memaksa rfc1918_filter=1 (LuCI tertutup dari
+	# Tailscale), webui kembali ke perilaku lama.
+	if [ "$cmd" = mode_termfile ]; then
+		newmode=termfile
+		msg="Mode Hanya Terminal+File aktif: Web UI LuCI via Tailscale dimatikan, dari HP hanya Terminal dan File Manager"
+	else
+		newmode=webui
+		msg="Mode Web UI LuCI aktif: perilaku lama (Web UI mengikuti saklar Web UI)"
+	fi
+	if jw_mode_set "$newmode"; then
+		jw_log "$cmd" ok
+		ts=$(jw_tailscale_ip)
+		url=""
+		if [ "$newmode" = webui ] && [ -n "$ts" ]; then
+			url="http://$ts/cgi-bin/luci/"
+		fi
+		reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"access_mode\":\"$newmode\",\"webui_enabled\":$(jw_webui_enabled && echo true || echo false),\"webui_url\":$([ -n "$url" ] && jw_json_str "$url" || echo null)},\"message\":$(jw_json_str "$msg")}"
+	else
+		fail failed "Gagal mengganti mode akses" "$cmd"
+	fi
+	;;
+file_list|file_download|file_upload|file_mkdir|file_delete|file_rename)
+	# File Manager native jalan di kedua mode (2.9): saklar ON +
+	# kunci + SSH tetap syaratnya, mode hanya mengatur LuCI jauh.
+	[ -n "$fpath" ] || fpath=/root
+	cpath=$(jw_file_path "$fpath") \
+		|| fail bad_path "Path tidak sah: harus absolut, tanpa .. dan karakter kontrol" "$cmd"
+	case "$cmd" in
+	file_list)
+		out=$(jw_file_list_json "$cpath"); rc=$?
+		case "$rc" in
+		0) jw_log "$cmd" ok
+			reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":$out,\"message\":\"Isi folder\"}" ;;
+		3) fail not_found "Folder tidak ditemukan: $cpath" "$cmd" ;;
+		4) fail not_dir "Bukan folder: $cpath" "$cmd" ;;
+		*) fail failed "Gagal membaca folder: $cpath" "$cmd" ;;
+		esac
+		;;
+	file_download)
+		case "$foffset" in '') foffset=0 ;;
+		*[!0-9]*) fail bad_request "offset harus bilangan bulat >= 0" "$cmd" ;;
+		esac
+		out=$(jw_file_download_json "$cpath" "$foffset"); rc=$?
+		case "$rc" in
+		0) jw_log "$cmd" ok
+			reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":$out,\"message\":\"Chunk berkas\"}" ;;
+		3) fail not_found "Berkas tidak ditemukan: $cpath" "$cmd" ;;
+		5) fail is_dir "Itu folder, bukan berkas: $cpath" "$cmd" ;;
+		6) fail no_base64 "Perintah base64 tidak ada di router ini, download/upload berkas tidak bisa" "$cmd" ;;
+		7) fail not_file "Bukan berkas biasa: $cpath" "$cmd" ;;
+		*) fail failed "Gagal membaca berkas: $cpath" "$cmd" ;;
+		esac
+		;;
+	file_upload)
+		case "$confirm" in truncate|append) ;;
+		*) fail bad_request "confirm upload harus truncate atau append" "$cmd" ;;
+		esac
+		[ "${#fdata}" -le 65536 ] \
+			|| fail bad_request "Chunk upload terlalu besar (maks 65536 karakter base64)" "$cmd"
+		case "$fdata" in *[!A-Za-z0-9+/=]*)
+			fail bad_request "data bukan base64 yang sah" "$cmd" ;;
+		esac
+		newsize=$(jw_file_upload "$cpath" "$fdata" "$confirm"); rc=$?
+		case "$rc" in
+		0) jw_log "$cmd" ok
+			reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"path\":$(jw_json_str "$cpath"),\"size\":$newsize},\"message\":\"Chunk tersimpan\"}" ;;
+		4) fail not_dir "Folder tujuan tidak ada: $(dirname "$cpath")" "$cmd" ;;
+		5) fail is_dir "Tujuan adalah folder: $cpath" "$cmd" ;;
+		6) fail no_base64 "Perintah base64 tidak ada di router ini, download/upload berkas tidak bisa" "$cmd" ;;
+		8) fail protected "Path sistem kritis tidak boleh ditimpa: $cpath" "$cmd" ;;
+		9) fail bad_request "data base64 rusak, berkas tujuan tidak diubah" "$cmd" ;;
+		*) fail failed "Gagal menulis berkas: $cpath" "$cmd" ;;
+		esac
+		;;
+	file_mkdir)
+		jw_file_mkdir "$cpath"; rc=$?
+		case "$rc" in
+		0) jw_log "$cmd" ok
+			reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"path\":$(jw_json_str "$cpath")},\"message\":\"Folder dibuat\"}" ;;
+		8) fail protected "Path sistem kritis: $cpath" "$cmd" ;;
+		10) fail exists "Sudah ada dan bukan folder: $cpath" "$cmd" ;;
+		*) fail failed "Gagal membuat folder (induknya ada?): $cpath" "$cmd" ;;
+		esac
+		;;
+	file_delete)
+		case "$confirm" in yes|yes-recursive) ;;
+		*) fail need_confirm "Hapus butuh confirm yes (atau yes-recursive untuk folder berisi)" "$cmd" ;;
+		esac
+		jw_file_delete "$cpath" "$confirm"; rc=$?
+		case "$rc" in
+		0) jw_log "$cmd" ok
+			reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"path\":$(jw_json_str "$cpath")},\"message\":\"Terhapus\"}" ;;
+		3) fail not_found "Tidak ditemukan: $cpath" "$cmd" ;;
+		8) fail protected "Path sistem kritis tidak boleh dihapus: $cpath" "$cmd" ;;
+		11) fail not_empty "Folder tidak kosong; hapus rekursif butuh confirm yes-recursive: $cpath" "$cmd" ;;
+		*) fail failed "Gagal menghapus: $cpath" "$cmd" ;;
+		esac
+		;;
+	file_rename)
+		# data = nama baru (basename saja, divalidasi core.sh).
+		newpath=$(jw_file_rename "$cpath" "$fdata"); rc=$?
+		case "$rc" in
+		0) jw_log "$cmd" ok
+			reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"path\":$(jw_json_str "$newpath")},\"message\":\"Nama diganti\"}" ;;
+		3) fail not_found "Tidak ditemukan: $cpath" "$cmd" ;;
+		8) fail protected "Path sistem kritis tidak boleh diganti namanya: $cpath" "$cmd" ;;
+		10) fail exists "Nama tujuan sudah ada di folder itu" "$cmd" ;;
+		12) fail bad_request "Nama baru tidak sah (tanpa slash, bukan . atau ..)" "$cmd" ;;
+		*) fail failed "Gagal mengganti nama: $cpath" "$cmd" ;;
+		esac
+		;;
+	esac
+	;;
+webui_on|webui_off)
+	# Web UI = LuCI utama port 80; toggle menerapkan rfc1918_filter
+	# + restart uhttpd utama hanya bila nilai berubah (core.sh).
+	if [ "$cmd" = webui_on ] && jw_termfile; then
+		fail mode_termfile \
+			"Mode Hanya Terminal+File aktif: Web UI LuCI via Tailscale sengaja dimatikan. Ganti mode ke Web UI dulu (mode_webui / LuCI JarvisWrt / jarviswrt mode webui)" \
+			"$cmd"
+	fi
+	if [ "$cmd" = webui_on ]; then
+		want=1; msg="Web UI LuCI via Tailscale dinyalakan (port 80, login LuCI tetap berlaku)"
+	else
+		want=0; msg="Web UI LuCI via Tailscale dimatikan"
+	fi
+	if jw_webui_set "$want"; then
+		jw_log "$cmd" ok
+		ts=$(jw_tailscale_ip)
+		url=""; [ -n "$ts" ] && url="http://$ts/cgi-bin/luci/"
+		reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{\"webui_enabled\":$([ "$want" = 1 ] && echo true || echo false),\"webui_port\":80,\"webui_url\":$([ -n "$url" ] && jw_json_str "$url" || echo null)},\"message\":$(jw_json_str "$msg")}"
+	else
+		fail failed "Gagal mengubah pengaturan Web UI" "$cmd"
+	fi
+	;;
+reboot|poweroff)
+	if [ -z "$confirm" ]; then
+		tok=$(jw_token_issue "$cmd") \
+			|| fail failed "Gagal membuat token konfirmasi" "$cmd"
+		jw_log "$cmd" need_confirm
+		reply "{\"ok\":false,\"error\":\"need_confirm\",\"token\":\"$tok\",\"expires_s\":60,\"message\":\"Konfirmasi diperlukan\"}"
+		exit 0
+	fi
+	jw_token_consume "$cmd" "$confirm" \
+		|| fail bad_confirm "Token konfirmasi salah, kedaluwarsa, atau sudah dipakai" "$cmd"
+	jw_log "$cmd" ok
+	if [ "$cmd" = reboot ]; then msg="Router restart sekarang"; else msg="Router mati sekarang"; fi
+	reply "{\"ok\":true,\"cmd\":\"$cmd\",\"data\":{},\"message\":\"$msg\"}"
+	# Respons terkirim dulu, eksekusi menyusul dengan jeda singkat.
+	# Tidak ada proses JarvisWrt yang menetap: sleep sesaat lalu
+	# exec reboot/poweroff (procd shutdown yang mengurus sisanya).
+	if command -v setsid >/dev/null 2>&1; then
+		setsid sh -c "sleep $JW_DELAY; exec $cmd" >/dev/null 2>&1 &
+	else
+		( sleep "$JW_DELAY"; exec "$cmd" ) >/dev/null 2>&1 &
+	fi
+	;;
+*)
+	fail unknown_cmd "Perintah tidak dikenal" unknown
+	;;
+esac
+exit 0

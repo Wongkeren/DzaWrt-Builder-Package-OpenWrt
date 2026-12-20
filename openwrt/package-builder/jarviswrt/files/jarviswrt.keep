@@ -1,0 +1,3 @@
+# jarviswrt 2.2 — dipertahankan saat sysupgrade (kunci + config).
+/etc/config/jarviswrt
+/etc/jarviswrt/
