@@ -14,7 +14,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 ## Package yang dibangun
 
-- **dzaparental 5.2-r3 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa.
+- **dzaparental 5.2-r4 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa.
 - **jarviswrt 2.9-r2** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r1** — panel DzaWrt.
 
@@ -40,6 +40,45 @@ Yang membedakan hanya **versi OpenWrt dan format package-nya**, bukan hardware-n
 Jadi pilih Release sesuai versi OpenWrt perangkat Anda, bukan sesuai merek atau tipe hardware-nya. Jangan memasang .ipk di OpenWrt 25, dan jangan memasang .apk di OpenWrt 23/24.
 
 Release per versi ini terhubung ke **Builder STB HG680P**: saat firmware STB dibangun, package terbaru dari Release versi yang sama otomatis tertanam ke image dan terpasang saat boot pertama. Urutan yang benar: jalankan Builder Package dulu sampai Release terbit, baru jalankan Builder STB.
+
+## Syarat dan langkah pasang (pemula)
+
+Syarat umum, urut dari awal:
+
+1. Router/STB sudah menjalankan OpenWrt resmi 23.05.6, 24.10.8, atau 25.12.6. Cek versi di LuCI halaman Status.
+2. Unduh package dari Release yang versinya sama persis dengan OpenWrt Anda (.ipk untuk 23/24, .apk untuk 25).
+3. Router terhubung internet saat pasang, supaya dependensi resmi ikut terunduh.
+4. Cadangkan konfigurasi dulu: LuCI → System → Backup / Flash Firmware → Generate archive.
+5. Unggah file package ke folder `/tmp` router (WinSCP, atau LuCI → System → Software → Upload Package).
+6. Pasang lewat terminal SSH. OpenWrt 23/24: `opkg update && opkg install /tmp/*.ipk`. OpenWrt 25: `apk update && apk add --allow-untrusted /tmp/*.apk`.
+7. Segarkan halaman LuCI. Selesai.
+
+### dzaparental (parental control)
+
+Syarat: pasang selalu sepasang `dzaparental` + `luci-app-dzaparental`. Dependensi resmi yang wajib ikut terpasang otomatis: dnsmasq-full, https-dns-proxy, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base. Bila dnsmasq biasa masih terpasang, ganti dengan dnsmasq-full (keduanya tidak bisa bersamaan).
+
+Langkah: pasang pasangan package seperti langkah umum di atas → buka LuCI → Services → dzaparental → nyalakan saklar utama → tunggu daftar blokir terunduh → atur aturan per perangkat. Saklar utama mati berarti dzaparental benar-benar mati.
+
+### JarvisWrt (remote lokal dan jauh)
+
+Syarat lokal (di rumah, tanpa Tailscale): HP/PC dan STB satu jaringan, alamat STB misalnya 192.168.1.1, login SSH root STB diketahui.
+
+Syarat jauh (dari luar rumah): wajib pasang **Tailscale** di STB dan di HP/PC, login akun Tailscale yang sama di keduanya, dan STB terlihat online di daftar perangkat Tailscale. Tanpa Tailscale, mode jauh tidak bisa dipakai; jangan membuka port router ke internet sebagai pengganti.
+
+Langkah berurutan:
+
+1. Pasang package `jarviswrt` seperti langkah umum. Switch Remote bawaan OFF, ini normal dan aman untuk boot.
+2. Di terminal STB ketik `jarviswrt`, pilih menu nyalakan Remote.
+3. Untuk jauh: pasang Tailscale di STB (`opkg install tailscale` atau `apk add tailscale`), jalankan `tailscale up`, buka link login yang muncul, setujui. Pasang aplikasi Tailscale di HP/PC, login akun yang sama, nyalakan.
+4. Catat alamat Tailscale STB (bentuknya 100.x.x.x) dari aplikasi Tailscale atau perintah `tailscale ip -4` di STB.
+5. Di aplikasi JarvisWrt HP/PC isi alamat Lokal 192.168.1.1 dan alamat Jauh 100.x.x.x STB, user root, password SSH STB. Kunci agen tersinkron otomatis.
+6. Uji lokal dulu di rumah, baru uji jauh dari jaringan lain. Reboot/poweroff selalu minta konfirmasi.
+
+### Panel DzaWrt
+
+Syarat: luci-base, coreutils-base64, coreutils-mkfifo, coreutils-timeout, jsonfilter, curl (terpasang otomatis sebagai dependensi).
+
+Langkah: pasang package `dzawrt` seperti langkah umum → segarkan LuCI → panel muncul di menu Status.
 
 ## Cara pakai
 

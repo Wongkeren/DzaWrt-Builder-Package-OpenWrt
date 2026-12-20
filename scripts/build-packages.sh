@@ -87,17 +87,23 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 23.05.6/24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
   echo
-  echo "## Cara pakai"
+  echo "## Syarat dan langkah pasang"
   echo
+  echo "Syarat umum: OpenWrt $VERSION persis, router terhubung internet (dependensi resmi ikut terunduh), konfigurasi sudah dicadangkan."
+  echo
+  echo "1. Unggah file .$ext ke folder /tmp router (WinSCP atau LuCI System > Software > Upload Package)."
   if [ "$ext" = ipk ]; then
-    echo '```'
-    echo "opkg install /tmp/*.ipk"
-    echo '```'
+    echo "2. Di terminal SSH: opkg update && opkg install /tmp/*.ipk"
   else
-    echo '```'
-    echo "apk add --allow-untrusted /tmp/*.apk"
-    echo '```'
+    echo "2. Di terminal SSH: apk update && apk add --allow-untrusted /tmp/*.apk"
   fi
+  echo "3. Segarkan LuCI."
+  echo
+  echo "dzaparental: pasang selalu sepasang dengan luci-app-dzaparental. Dependensi wajib: dnsmasq-full (ganti dnsmasq biasa), https-dns-proxy, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base; semua terpasang otomatis bila internet jalan. Lalu LuCI > Services > dzaparental > nyalakan saklar utama > tunggu daftar blokir terunduh > atur per perangkat."
+  echo
+  echo "JarvisWrt lokal: HP/PC satu jaringan dengan STB, alamat 192.168.1.1, tanpa Tailscale. JarvisWrt jauh: WAJIB Tailscale di STB dan HP/PC, login akun yang sama, STB online di daftar Tailscale; jangan buka port router ke internet. Langkah: pasang package (switch Remote bawaan OFF) > di terminal STB ketik jarviswrt > nyalakan Remote > untuk jauh pasang Tailscale di STB, jalankan tailscale up, setujui link login, pasang Tailscale di HP/PC akun sama > catat alamat 100.x.x.x STB (tailscale ip -4) > isi alamat Lokal dan Jauh plus login SSH root di aplikasi JarvisWrt > uji lokal dulu, baru jauh."
+  echo
+  echo "Panel DzaWrt: dependensi luci-base, coreutils-base64, coreutils-mkfifo, coreutils-timeout, jsonfilter, curl terpasang otomatis; sesudah pasang, panel ada di menu Status LuCI."
   echo
   echo "## Kelemahan / belum teruji"
   echo
