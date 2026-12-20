@@ -6,11 +6,20 @@
 var callStatus = rpc.declare({object:'optimasi-starlink', method:'status'});
 var callSet = rpc.declare({object:'optimasi-starlink', method:'set', params:['option','value']});
 var FITUR = [
- ['sqm','🍰 SQM Cake','Ping stabil saat download'],
- ['dns','🌐 DNS Cepat','Google + Quad9 paralel'],
- ['bypass','🛰️ Bypass Siap','Rute dish 192.168.100.1'],
- ['mtu','📏 MTU Aman','1500 + MSS clamp'],
- ['dish','📡 Pantau Dish','Status dish Starlink']
+ ['sqm','🍰 SQM Cake','Antrean adil: ping tetap stabil walau ada yang download besar'],
+ ['dns','🌐 DNS Cepat','Google + Quad9 ditanya paralel, jawaban tercepat dipakai'],
+ ['bypass','🛰️ Bypass Siap','Halaman dish 192.168.100.1 tetap bisa dibuka saat bypass mode'],
+ ['mtu','📏 MTU Aman','Ukuran paket 1500 + MSS clamp, cegah paket pecah/nyangkut'],
+ ['dish','📡 Pantau Dish','Cek dish Starlink terjangkau atau tidak']
+];
+var BANTUAN = [
+ ['🍰 SQM Cake','Mengatur antrean internet agar adil. Tanpa SQM, satu HP download besar membuat ping game/meeting melonjak. Isi kecepatan download/upload sesuai paket Starlink-mu (100 Mbps = 100000 kbit/s), sedikit di bawah hasil speedtest agar terasa.'],
+ ['🌐 DNS Cepat','DNS menerjemahkan nama situs jadi alamat. Google + Quad9 ditanya bersamaan, yang tercepat menjawab dipakai, jadi buka situs lebih sigap dan tidak macet bila satu DNS lambat. Bila AdGuard Home atau dzaparental aktif, fitur ini dilewati otomatis agar tidak bentrok — atur upstream Google + Quad9 di AdGuard Home (Settings → DNS → Upstream, aktifkan Parallel requests).'],
+ ['🛰️ Bypass Siap','Bypass mode = router bawaan Starlink dimatikan, dish langsung ke OpenWrt dan OpenWrt pegang semua. Fitur ini menyiapkan rute ke 192.168.100.1 supaya halaman dish tetap bisa dibuka sesudah bypass. Nyalakan sebelum/sesudah mengaktifkan bypass di aplikasi Starlink.'],
+ ['📏 MTU Aman','MTU adalah ukuran paket data. Nilai 1500 + MSS clamp mencegah paket terlalu besar pecah atau nyangkut di jalur Starlink, yang gejalanya situs tertentu lambat/gagal dibuka.'],
+ ['📡 Pantau Dish','Mengecek dish di 192.168.100.1 terjangkau dari router. Ini cek jangkauan sederhana, bukan telemetri resmi Starlink (sinyal/halangan tetap lihat aplikasi Starlink).'],
+ ['Langkah pakai','1) Nyalakan Saklar Utama. 2) Nyalakan fitur yang dibutuhkan satu-satu, tiap saklar tersimpan & diterapkan sendiri. 3) Sesuaikan kecepatan SQM. 4) Saklar Utama OFF = semua dikembalikan ke nilai lama persis.'],
+ ['Kelemahan','Kecepatan SQM wajib sesuai paket, terlalu tinggi efeknya kecil. Pantau dish bukan telemetri resmi. Belum terbukti di hardware Starlink asli, baru uji sandbox.']
 ];
 return view.extend({
  load: function(){ return callStatus(); },
@@ -39,6 +48,9 @@ return view.extend({
    '.os-note{margin-top:12px;padding:12px;border-radius:14px;background:#fff7e6;color:#7a4d00;font-size:13px;display:none}',
    '.os-speed{margin-top:12px;padding:14px;border-radius:16px;background:#eef4ff;color:#1e3a8a;font-size:13px}',
    '.os-speed input{width:96px;padding:7px;border-radius:9px;border:1px solid #b9cdf5;font-size:14px}',
+   '.os-help{margin-top:12px;padding:14px;border-radius:16px;background:#f3efff;color:#3b2a6b;font-size:13px}',
+   '.os-help summary{font-weight:800;cursor:pointer;font-size:14px}',
+   '.os-help b{display:block;margin-top:10px}.os-help p{margin:2px 0 0;line-height:1.45}',
    '.os-foot{text-align:center;margin:16px 0 4px;font-size:12px;opacity:.75}'
   ].join(''));
   root.appendChild(style);
@@ -89,6 +101,9 @@ return view.extend({
     E('div',{},'Contoh 100 Mbps = 100000. Terlalu tinggi = SQM kurang terasa.')
   ]));
   root.appendChild(note);
+  var help = E('details',{class:'os-help'},[E('summary',{},'📖 README — kegunaan tiap fitur')]);
+  BANTUAN.forEach(function(b){ help.appendChild(E('b',{},b[0])); help.appendChild(E('p',{},b[1])); });
+  root.appendChild(help);
   root.appendChild(E('div',{class:'os-foot'},'Optimasi Starlink v'+(st.version||'1.0')+' · Dibuat oleh DzaWrt'));
   return root;
  }
