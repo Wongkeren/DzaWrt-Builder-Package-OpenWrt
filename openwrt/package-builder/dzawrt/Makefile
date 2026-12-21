@@ -32,7 +32,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzawrt
 PKG_VERSION:=1.2.9
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -85,7 +85,11 @@ define Package/dzawrt/postinst
 # Pasang Web UI non-interaktif. Tidak ada opkg/apk, unduhan, pertanyaan,
 # atau reboot di sini: dependensi sudah dipenuhi Depends paket, stdin
 # ditutup, dibatasi timeout, dan kegagalan tidak menggagalkan install
-# paket (pengguna bisa menjalankan: dzawrt --install).
+# paket (pengguna bisa menjalankan: dzawrt --install). Jalur
+# --install hanya me-reload rpcd (SIGHUP, rpcd_reload di skrip),
+# TIDAK pernah me-restart rpcd: restart rpcd dari postinst terbukti
+# di hardware 24.10.8 (21-12-2026) mematikan ubus total sesudah
+# install sampai router di-reboot.
 [ -n "$$IPKG_INSTROOT" ] && exit 0
 [ -x /usr/bin/dzawrt ] || exit 0
 cp /usr/bin/dzawrt /tmp/.dzawrt-pkg-install.sh 2>/dev/null || exit 0
