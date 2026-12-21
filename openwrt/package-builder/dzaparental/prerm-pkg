@@ -8,9 +8,9 @@ case "$1" in
 			# seperti postinst: jangan cetak "Command failed"
 			# saat layanan memang sudah tidak jalan.
 			if ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
-				/usr/lib/dzaparental/dzaparental stop 2>/dev/null
+				/etc/init.d/dzaparental stop 2>/dev/null
 			fi
-			rm -f /etc/rc.d/S*dzaparental /etc/rc.d/K*dzaparental /etc/init.d/dzaparental
+			/etc/init.d/dzaparental disable
 			# SNI dibersihkan eksplisit juga, jangan hanya mengandalkan stop
 			# (init bisa gagal berhenti bila procd bermasalah).
 			[ -x /usr/lib/dzaparental/sni.sh ] && /usr/lib/dzaparental/sni.sh clear

@@ -7,12 +7,6 @@ trap 'rm -rf "$T"' EXIT
 R=$(cat /tmp/parental.rev 2>/dev/null)
 dz_sync_config
 . "$DZ_CONF"
-# r8: master mati jangan menyusun apa pun (dulu tetap resolve
-# whitelist, membangun grup, dan menyiapkan DoH walau mati).
-if [ "${PARENTAL:-0}" != 1 ]; then
-  dz_off_normal master-off
-  exit 0
-fi
 [ -n "$PORN" ] || case " $DEF " in *" dewasa "*) PORN=1;; *) PORN=0;; esac  # konfigurasi lama: Web Porn dulu bagian dari DEF
 ALL="ads dewasa games sosmed streaming tiktok youtube whatsapp ewallet kustom mlbb freefire pubg codm roblox hoyoverse supercell steam epic pcgame konsol facebook instagram telegram line twitter discord snapchat pinterest reddit netflix disney prime hbo vidio wetv vision asia spotify musik twitch meeting remote"
 # Susun di direktori staging. Penyaring lama tetap jalan sampai konfigurasi baru lolos validasi;
@@ -23,13 +17,12 @@ QD=$D/log; mkdir -p $QD; [ "${QLOG:-1}" = 1 ] || rm -f $QD/q*.log
 # (log lama dipertahankan, dashboard menampilkan keadaan mati).
 [ "${PARENTAL:-0}" = 1 ] || QLOG=0
 # DNS upstream (4.1 multi-pilih): preset yang dicentang (boleh >1) +
-# entri manual, masing-masing DoH lewat proxy DoH internal dzaparental
-# sendiri (127.0.0.1#55353, #55354, ...; 5.4, tanpa https-dns-proxy),
-# selain itu IP plain
+# entri manual, masing-masing DoH lewat instance https-dns-proxy sendiri
+# (127.0.0.1#55353, #55354, ...) bila proxy terpasang, selain itu IP plain
 # preset/manual. Tanpa preset & manual: perilaku lama 4.0 persis
 # (mode default/plain/doh dari dns_mode/dns_plain/dns_doh).
 UP=""; EFF=default; DOH_N=0; : > $T/doh.list
-P=""; command -v socat >/dev/null 2>&1 && [ -x /usr/lib/dzaparental/doh-proxy.sh ] && P=/usr/lib/dzaparental/doh-proxy.sh
+P=$(command -v https-dns-proxy || command -v https_dns_proxy)
 add_plain() { # $1 = daftar IP spasi
   local x
   for x in $1; do
@@ -49,14 +42,6 @@ $(cat $T/doh.list)
     UP="$UP
 server=127.0.0.1#$((55353+DOH_N))"
     DOH_N=$((DOH_N+1))
-    # r8 anti-DNS-nyangkut: IP plain penyedia yang sama ikut jadi
-    # upstream CADANGAN sesudah DoH. Dulu upstream hanya proxy
-    # port DoH internal; proxy hidup tetapi tidak mendengar = semua
-    # DNS timeout dan internet mati. Dengan strict-order di
-    # konfigurasi grup, DoH tetap dicoba dulu dan plain hanya
-    # dipakai bila DoH gagal/timeout. Penyaringan grup (local=)
-    # tidak berubah sama sekali.
-    [ -n "$3" ] && add_plain "$3"
   elif [ -n "$3" ]; then
     add_plain "$3"
   fi
@@ -72,59 +57,28 @@ if [ -n "${DNS_PRESETS:-}" ] || [ -n "${DNS_MANUAL_PLAIN:-}" ] || [ -n "${DNS_MA
     fi
   done
   [ -n "${DNS_MANUAL_PLAIN:-}" ] && add_plain "$DNS_MANUAL_PLAIN"
-  [ -n "${DNS_MANUAL_DOH:-}" ] && add_doh "$DNS_MANUAL_DOH" "${DNS_MANUAL_BOOT:-}" "$(echo "${DNS_MANUAL_BOOT:-}" | tr ',' ' ')"
+  [ -n "${DNS_MANUAL_DOH:-}" ] && add_doh "$DNS_MANUAL_DOH" "${DNS_MANUAL_BOOT:-}" ""
   UP=${UP#
 }
   if [ -n "$UP" ]; then
-    plain_n=$(echo "$UP" | grep -vc '^server=127\.0\.0\.1#553[5-7][0-9]$')
+    plain_n=$(echo "$UP" | grep -vc '^server=127\.0\.0\.1#53[0-9][0-9]$')
     if [ "$DOH_N" -gt 0 ] && [ "$plain_n" -gt 0 ]; then EFF=mix
     elif [ "$DOH_N" -gt 0 ]; then EFF=doh
     else EFF=plain; fi
-    [ "$DOH_N" -gt 0 ] && [ -z "$P" ] && logger -t parental "DoH dipilih tetapi proxy DoH internal belum siap (socat), memakai IP plain preset/manual"
+    [ "$DOH_N" -gt 0 ] && [ -z "$P" ] && logger -t parental "DoH dipilih tetapi https-dns-proxy belum terpasang, memakai IP plain preset/manual"
   fi
 else
   case "${DNS_MODE:-default}" in
     plain) add_plain "$DNS_PLAIN"; UP=${UP#
 }; [ -n "$UP" ] && EFF=plain;;
-    doh) add_doh "$DNS_DOH" "${DNS_BOOT:-}" "$(echo "${DNS_BOOT:-}" | tr ',' ' ')"; UP=${UP#
+    doh) add_doh "$DNS_DOH" "${DNS_BOOT:-}" ""; UP=${UP#
 }
-      if [ "$DOH_N" -gt 0 ]; then
-        # r8: cadangan plain ikut upstream -> status jujur mix.
-        if echo "$UP" | grep -qv '^server=127\.0\.0\.1#553[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
-      else logger -t parental "DoH dipilih tetapi proxy DoH internal belum siap (socat), memakai DNS bawaan router"; fi;;
+      if [ "$DOH_N" -gt 0 ]; then EFF=doh
+      else logger -t parental "DoH dipilih tetapi https-dns-proxy belum terpasang, memakai DNS bawaan router"; fi;;
   esac
 fi
 [ -n "$UP" ] || UP="server=127.0.0.1#53"
-# r9: deteksi loop/bentrok DNS SEBELUM resolve statis dan sebelum
-# aturan apa pun dimuat. Upstream yang menunjuk DNS lain lokal
-# (Nikki 1053/OpenClash 7874/proxy asing), dnsmasq grup sendiri
-# (5401+), atau DNS utama yang rantainya menunjuk balik dibatalkan
-# dulu agar query tidak muter sampai hang. Masih ada upstream aman
-# = filter lanjut; tidak ada = penerapan dibatalkan aman (off
-# normal, internet hidup, alasan tampil), bukan hang.
-if ! dz_dns_guard_upstream "$T/doh.list"; then
-  _loop_reason="DNS bentrok/loop terdeteksi, penerapan dibatalkan aman: $DZ_DNS_DROPPED. Perbaiki upstream DNS dzaparental/DNS utama (jangan arahkan ke Nikki/OpenClash/port grup parental), lalu nyalakan lagi."
-  logger -t parental "$_loop_reason"
-  dz_off_normal dns-loop
-  mkdir -p $FINAL
-  echo gagal > $FINAL/sni.state
-  echo "$_loop_reason" > $FINAL/sni.reason
-  echo "$_loop_reason" > /tmp/parental.apply.error
-  echo "$_loop_reason" > /tmp/parental.dnsloop
-  exit 1
-fi
-if [ -n "$DZ_DNS_DROPPED" ]; then
-  logger -t parental "upstream DNS bentrok dibatalkan, filter lanjut dengan upstream aman: $DZ_DNS_DROPPED"
-  echo "$DZ_DNS_DROPPED" > /tmp/parental.dnsloop
-else
-  rm -f /tmp/parental.dnsloop
-fi
-# EFF dihitung ulang dari upstream hasil guard (jujur untuk status).
-if [ "${DZ_DNS_FALLBACK:-0}" = 1 ]; then EFF=default
-elif [ "$DOH_N" -gt 0 ]; then
-  if echo "$UP" | grep -qv '^server=127\.0\.0\.1#553[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
-elif echo "$UP" | grep -qv '^server=127\.0\.0\.1#53$'; then EFF=plain
-else EFF=default; fi
+[ "$DOH_N" -gt 0 ] && echo "$P" > $T/doh.bin
 echo $EFF > /tmp/parental.dns
 # Whitelist harus menang di SEMUA lapisan, termasuk IP/nft: CIDR Meta
 # (meta.yaml) ikut men-drop IP muse.ai walau DNS+SNI sudah lolos
@@ -136,39 +90,26 @@ echo $EFF > /tmp/parental.dns
 # Set dicek (accept) sebelum semua drop CIDR di chain grup. IP bersama
 # CDN bisa ikut lolos di lapisan IP, tetapi DNS+SNI tetap memblokir
 # domain lain di IP yang sama.
-# r7: resolve statis WAJIB berbatas waktu keras. coreutils-timeout
-# tidak dinyatakan sebagai dependensi paket; tanpa timeout, nslookup
-# ke upstream yang sedang sakit menggantung lama di tengah restart
-# (dnsmasq grup belum jalan, internet mati). Watchdog membunuh
-# nslookup sesudah 2 detik bila timeout tidak tersedia.
-_nslookup() { # $1=domain $2=server; keluaran: daftar IP
-  if command -v timeout >/dev/null; then
-    timeout 2 nslookup "$1" "$2" 2>/dev/null
-  else
-    nslookup "$1" "$2" 2>/dev/null & _np=$!
-    ( sleep 2; kill $_np 2>/dev/null ) & _nk=$!
-    wait $_np 2>/dev/null; kill $_nk 2>/dev/null
-  fi | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}'
-}
 WHITE4=""; WHITE6=""
 if [ -s $DZ_WHITE_EFF ]; then
   _wsrv=$(echo "$UP" | sed -n 's/^server=\([0-9][0-9.]*\)$/\1/p' | head -n 1)
   [ -n "$_wsrv" ] || _wsrv=1.1.1.1
-  # Resolve whitelist PARALEL + cache 1 jam (r6/r7): jalur lama
+  # Resolve whitelist PARALEL + cache 10 menit (r6): jalur lama
   # serial timeout 5 dtk/domain (s.d. 50 domain) adalah penyumbang
   # terbesar apply lambat di STB. IP dinamis tetap dijaga nftset=.
   mkdir -p /tmp/parental-cache
   _wh=$( { cat $DZ_WHITE_EFF; echo "$_wsrv"; } | sha256sum | cut -d' ' -f1 )
   _wc=/tmp/parental-cache/white-ips.$_wh
-  if [ -f "$_wc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_wc" 2>/dev/null || echo 0) )) -lt 3600 ]; then
+  if [ -f "$_wc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_wc" 2>/dev/null || echo 0) )) -lt 600 ]; then
     . "$_wc"
   else
+    _wto=""; command -v timeout >/dev/null && _wto="timeout 3"
     _wd=$(mktemp -d /tmp/parental-white.XXXXXX)
     _wn=0
     for _w in $(head -n 50 $DZ_WHITE_EFF); do
       _wn=$((_wn+1))
-      ( _nslookup "$_w" "$_wsrv" > $_wd/$_wn ) &
-      [ $((_wn % 20)) = 0 ] && wait
+      ( $_wto nslookup "$_w" "$_wsrv" 2>/dev/null | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}' > $_wd/$_wn ) &
+      [ $((_wn % 10)) = 0 ] && wait
     done
     wait
     for _ip in $(cat $_wd/* 2>/dev/null); do
@@ -194,14 +135,15 @@ if [ -s $D/black ] && [ "${PARENTAL:-0}" = 1 ]; then
   mkdir -p /tmp/parental-cache
   _bh=$( { cat $D/black; echo "$_bsrv"; } | sha256sum | cut -d' ' -f1 )
   _bc=/tmp/parental-cache/black-ips.$_bh
-  if [ -f "$_bc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_bc" 2>/dev/null || echo 0) )) -lt 3600 ]; then
+  if [ -f "$_bc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_bc" 2>/dev/null || echo 0) )) -lt 600 ]; then
     . "$_bc"
   else
+    _bto=""; command -v timeout >/dev/null && _bto="timeout 3"
     _bd=$(mktemp -d /tmp/parental-black.XXXXXX); _bn=0
     for _b in $(head -n 50 $D/black); do
       _bn=$((_bn+1))
-      ( _nslookup "$_b" "$_bsrv" > $_bd/$_bn ) &
-      [ $((_bn % 20)) = 0 ] && wait
+      ( $_bto nslookup "$_b" "$_bsrv" 2>/dev/null | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}' > $_bd/$_bn ) &
+      [ $((_bn % 10)) = 0 ] && wait
     done
     wait
     for _ip in $(cat $_bd/* 2>/dev/null); do
@@ -280,14 +222,15 @@ if [ "${PARENTAL:-0}" = 1 ] && [ "${GAME_ENABLED:-0}" = 1 ] && [ -n "${GAME_APPS
     mkdir -p /tmp/parental-cache
     _gh=$( { cat $T/game.domains; echo "$_gsrv"; } | sha256sum | cut -d' ' -f1 )
     _gc=/tmp/parental-cache/game-ips.$_gh
-    if [ -f "$_gc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_gc" 2>/dev/null || echo 0) )) -lt 3600 ]; then
+    if [ -f "$_gc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_gc" 2>/dev/null || echo 0) )) -lt 600 ]; then
       . "$_gc"
     else
+      _gto=""; command -v timeout >/dev/null && _gto="timeout 3"
       _gd=$(mktemp -d /tmp/parental-game.XXXXXX); _gn=0
       for _g in $(head -n 60 $T/game.domains); do
         _gn=$((_gn+1))
-        ( _nslookup "$_g" "$_gsrv" > $_gd/$_gn ) &
-        [ $((_gn % 20)) = 0 ] && wait
+        ( $_gto nslookup "$_g" "$_gsrv" 2>/dev/null | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}' > $_gd/$_gn ) &
+        [ $((_gn % 10)) = 0 ] && wait
       done
       wait
       for _ip in $(cat $_gd/* 2>/dev/null); do
@@ -322,7 +265,7 @@ group() { # $1 = daftar kategori, $2 = 1 bila varian Performa Game; hasil di G
   G=$(($(wc -l < $T/groups)+1)); echo "$G:$1:$_gf" >> $T/groups
   # Cache konfigurasi grup: kombinasi kategori yang sama tidak disusun ulang.
   mkdir -p /tmp/parental-cache
-  GK=$( { echo "r9dns|$1|game=$_gf|${GAME_APPS:-}|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black $T/game.domains 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
+  GK=$( { echo "r4metaai|$1|game=$_gf|${GAME_APPS:-}|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black $T/game.domains 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
   if [ -f /tmp/parental-cache/g.$GK ]; then
     sed "s/^port=.*/port=$((5400+G))/; s|^pid-file=.*|pid-file=$FINAL/d$G.pid|; s|^log-facility=.*|log-facility=$QD/q$G.log|" /tmp/parental-cache/g.$GK > $T/d$G.conf
   else
@@ -336,7 +279,7 @@ group() { # $1 = daftar kategori, $2 = 1 bila varian Performa Game; hasil di G
     _gw=$T/gwhite.$G
   fi
   { echo "port=$((5400+G))"; echo "pid-file=$FINAL/d$G.pid"; for i in $LAN_IF; do echo "interface=$i"; done
-    printf 'bind-dynamic\nno-resolv\nstrict-order\n'; echo "$UP"; printf 'cache-size=1000\nmax-ttl=10\nmax-cache-ttl=10\nneg-ttl=1\n'
+    printf 'bind-dynamic\nno-resolv\n'; echo "$UP"; printf 'cache-size=1000\nmax-ttl=10\nmax-cache-ttl=10\nneg-ttl=1\n'
     [ "${QLOG:-1}" = 1 ] && { echo "log-queries=extra"; echo "log-facility=$QD/q$G.log"; }
     # DNS terenkripsi (DoH) & iCloud Private Relay dimatikan agar filter tidak bisa dilewati
     [ -n "$1" ] && for h in use-application-dns.net mask.icloud.com mask-h2.icloud.com dns.google dns64.dns.google cloudflare-dns.com chrome.cloudflare-dns.com mozilla.cloudflare-dns.com one.one.one.one family.cloudflare-dns.com security.cloudflare-dns.com dns.quad9.net dns10.quad9.net dns.adguard-dns.com family.adguard-dns.com dns.nextdns.io doh.opendns.com doh.familyshield.opendns.com doh.cleanbrowsing.org freedns.controld.com protective.joindns4.eu child.joindns4.eu noads.joindns4.eu child-noads.joindns4.eu dns.alidns.com doh.pub cloudflare-ech.com; do echo "local=/$h/"; done
@@ -537,30 +480,19 @@ for f in $QD/q*.log; do [ -f "$f" ] || continue; n=${f##*/q}; n=${n%.log}; grep 
   echo "iifname != { $IFS_Q } accept"; cat $T/nat; echo "}"; echo "}"
 } > $T/rules.nft
 nft_err=$(nft -c -f $T/rules.nft 2>&1) || { logger -t parental "Aturan nft tidak sah, aturan lama dipertahankan: $nft_err"; mkdir -p $FINAL; echo gagal > $FINAL/sni.state; echo "engine berhenti sebelum SNI: aturan nft tidak sah (cek logread -e parental)" > $FINAL/sni.reason; echo "Aturan nft tidak sah: $(echo "$nft_err" | head -n 1)" > /tmp/parental.apply.error; exit 1; }
-# r9: port dnsmasq grup (5401+) yang direbut layanan DNS lain
-# membuat instance grup gagal bind berputar dan redirect DNS
-# klien jatuh ke layanan asing. Batalkan aman sebelum swap/nft.
-if ! _badport=$(dz_group_port_conflict "$T/groups"); then
-  _loop_reason="Port DNS grup parental $_badport direbut layanan DNS lain, penerapan dibatalkan aman agar tidak bentrok/hang. Matikan layanan DNS lain di port itu atau ubah portnya, lalu nyalakan dzaparental lagi."
-  logger -t parental "$_loop_reason"
-  dz_off_normal dns-loop
-  mkdir -p $FINAL
-  echo gagal > $FINAL/sni.state
-  echo "$_loop_reason" > $FINAL/sni.reason
-  echo "$_loop_reason" > /tmp/parental.apply.error
-  echo "$_loop_reason" > /tmp/parental.dnsloop
-  exit 1
-fi
-# Tukar staging menjadi direktori aktif. r7: aturan nft dimuat
-# PALING AKHIR, sesudah SNI + flush. Dulu nft (termasuk redirect
-# DNS port 53 ke dnsmasq grup 5401+) dimuat sebelum SNI/flush,
-# padahal instance dnsmasq grup baru dijalankan procd sesudah
-# engine selesai — selama jeda itu DNS klien diarahkan ke port
-# yang belum ada pendengarnya dan internet terasa mati, apalagi
-# bila SNI/flush lambat karena CPU sibuk. Isi rules.nft tidak
-# berubah sama sekali, hanya urutan pemuatannya.
+# Tukar staging menjadi direktori aktif, baru terapkan nft + SNI.
 rm -rf $FINAL.old; [ -d $FINAL ] && mv $FINAL $FINAL.old
 mv $T $FINAL; trap - EXIT; T=$FINAL
+if ! nft_err=$(nft -f $T/rules.nft 2>&1); then
+  logger -t parental "Gagal memuat aturan nft: $nft_err"
+  echo "Gagal memuat aturan nft: $(echo "$nft_err" | head -n 1)" > /tmp/parental.apply.error
+  mkdir -p $FINAL; echo gagal > $FINAL/sni.state
+  echo "engine berhenti sebelum SNI: gagal memuat aturan nft (cek logread -e parental)" > $FINAL/sni.reason
+  rm -rf $FINAL; [ -d $FINAL.old ] && mv $FINAL.old $FINAL
+  exit 1
+fi
+rm -rf $FINAL.old
+/usr/lib/dzaparental/sched.sh force
 if [ "${SNI_ENABLED:-1}" = 1 ]; then
   /usr/lib/dzaparental/sni.sh apply || logger -t parental "Lapisan SNI tidak aktif; DNS + IP tetap jalan"
 else
@@ -568,18 +500,4 @@ else
 fi
 # putus koneksi lama agar aturan baru langsung berlaku (hanya perangkat yang diubah bila ada)
 /usr/lib/dzaparental/flush.sh $(cat /tmp/parental.flush-macs 2>/dev/null); rm -f /tmp/parental.flush-macs
-if ! nft_err=$(nft -f $T/rules.nft 2>&1); then
-  logger -t parental "Gagal memuat aturan nft: $nft_err"
-  echo "Gagal memuat aturan nft: $(echo "$nft_err" | head -n 1)" > /tmp/parental.apply.error
-  # Gagal = kembali ke DNS bawaan router tanpa filter, jangan
-  # tinggalkan redirect ke dnsmasq grup yang tidak jalan.
-  nft delete table inet parental 2>/dev/null
-  mkdir -p $FINAL; echo gagal > $FINAL/sni.state
-  echo "engine gagal memuat aturan nft; filter mati, DNS bawaan router dipakai (cek logread -e parental)" > $FINAL/sni.reason
-  rm -rf $FINAL; [ -d $FINAL.old ] && mv $FINAL.old $FINAL
-  exit 1
-fi
-rm -rf $FINAL.old
-# Jam malam sesudah tabel nft ada (sched menulis set jadwal).
-/usr/lib/dzaparental/sched.sh force
 exit 0

@@ -1,6 +1,6 @@
 Package: dzaparental
-Version: 5.7-1
-Depends: libc, dnsmasq-full, socat, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock
+Version: 6.4-r1
+Depends: libc, dnsmasq-full, https-dns-proxy, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock
 Source: /home/hatch/workspace/openwrt-package-feed/dzaparental
 SourceName: dzaparental
 License: GPL-2.0-or-later

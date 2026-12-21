@@ -53,8 +53,7 @@ fi
 # -> cara lama global, supaya blokir tetap langsung berlaku. Dicatat di log agar ketahuan.
 # Bila IP terpetakan tapi tidak ada entri conntrack (perangkat idle), jangan flush global:
 # itu akan memutus perangkat lain padahal perubahan hanya untuk satu perangkat.
-_up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)
-if [ $deleted = 0 ] && [ -z "$ips" ] && [ "${_up:-999999}" -ge 180 ]; then
+if [ $deleted = 0 ] && [ -z "$ips" ]; then
   logger -t parental "dzaparental-flush: IP perangkat tidak terpetakan, memakai flush conntrack global"
   if command -v conntrack >/dev/null; then conntrack -F >/dev/null 2>&1
   elif [ -w /proc/net/nf_conntrack ]; then echo f > /proc/net/nf_conntrack 2>/dev/null; fi
