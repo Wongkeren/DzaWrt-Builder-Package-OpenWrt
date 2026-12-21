@@ -111,6 +111,10 @@ test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done
 cd dist && sha256sum * > SHA256SUMS.txt
 {
+  echo "## Download"
+  echo
+  echo "[Download Package OpenWrt $VERSION di Release ini](https://github.com/Wongkeren/DzaWrt-Builder-Package-OpenWrt/releases/tag/latest-package-$VERSION)"
+  echo
   echo "## Hasil build"
   echo
   echo "- Package OpenWrt $VERSION format .$ext, dibangun dengan SDK resmi OpenWrt $VERSION."
