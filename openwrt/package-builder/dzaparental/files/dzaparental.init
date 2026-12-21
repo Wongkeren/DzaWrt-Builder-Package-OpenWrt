@@ -14,12 +14,23 @@ start_service() {
 	# dan service berhenti tanpa instance.
 	if [ "${PARENTAL:-0}" != 1 ]; then
 		dz_force_off master-off
+		date +%s > /tmp/parental.start.stamp
+		sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
 		[ -e /tmp/parental.applying ] || cp /tmp/parental.rev /tmp/parental.applied 2>/dev/null
 		return 0
 	fi
 	# 5.4: TIDAK menyentuh layanan https-dns-proxy sama sekali.
 	# DoH dilayani proxy internal dzaparental (port 55353+).
-	if ! /usr/lib/dzaparental/engine.sh; then
+	# 5.8: engine berbatas waktu keras di dalam start_service.
+	# Engine yang menggantung (resolve/iptables lock/list) tidak
+	# boleh menahan procd start tanpa batas saat boot; gagal =
+	# jalur aman di bawah (nft/SNI dibersihkan, DNS dikembalikan).
+	if command -v timeout >/dev/null 2>&1; then
+		timeout "${DZ_ENGINE_TIMEOUT:-120}" /usr/lib/dzaparental/engine.sh
+	else
+		/usr/lib/dzaparental/engine.sh
+	fi
+	if [ $? -ne 0 ]; then
 		# r7 restart-safety: engine gagal TIDAK BOLEH meninggalkan
 		# redirect DNS ke dnsmasq grup yang tidak jalan. Hapus
 		# tabel nft + SNI agar klien kembali ke DNS bawaan router
@@ -55,7 +66,7 @@ start_service() {
 			procd_open_instance "doh$n"
 			procd_set_param command /usr/lib/dzaparental/doh-proxy.sh \
 				serve "$port" "$url" "${boot:-1.1.1.1,8.8.8.8}"
-			procd_set_param respawn
+			procd_set_param respawn 3600 10 5
 			procd_set_param stderr 1
 			procd_close_instance
 		done < /tmp/parental/doh.list
@@ -64,7 +75,7 @@ start_service() {
 		[ -f "$f" ] || continue
 		procd_open_instance "$(basename "$f" .conf)"
 		procd_set_param command "$(command -v dnsmasq)" -C "$f" -k --user=root
-		procd_set_param respawn
+		procd_set_param respawn 3600 10 5
 		procd_set_param stderr 1
 		procd_close_instance
 	done
@@ -72,12 +83,16 @@ start_service() {
 	procd_open_instance sched
 	procd_set_param command /bin/sh -c \
 		'while sleep 60; do /usr/lib/dzaparental/sched.sh; done'
-	procd_set_param respawn
+	procd_set_param respawn 3600 10 5
 	procd_close_instance
 	# Restart di luar antrean apply (boot/reload trigger): tandai
 	# revisi terpasang. Saat worker apply berjalan, worker sendiri
 	# yang menandai sesudah restart selesai.
 	[ -e /tmp/parental.applying ] || cp /tmp/parental.rev /tmp/parental.applied 2>/dev/null
+	# 5.8: penanda start + hash konfigurasi untuk guard reload.
+	rm -f /tmp/parental.dnsloop.latch
+	date +%s > /tmp/parental.start.stamp
+	sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
 }
 
 stop_service() {
@@ -95,12 +110,48 @@ service_triggers() {
 }
 
 reload_service() {
-	# r10 anti loop boot: reload trigger (network/firewall/parental)
-	# yang datang beruntun saat boot tidak boleh me-restart layanan
-	# tanpa henti. Restart langsung (apply/CLI/postinst) tidak lewat
-	# sini, jadi jeda ini tidak menunda perintah pengguna.
-	local now last
-	now=$(date +%s); last=$(cat /tmp/parental.reload.stamp 2>/dev/null)
+	# 5.8 anti loop boot TOTAL. Reload trigger parental datang dari
+	# SETIAP uci commit parental: backend LuCI (commit + worker
+	# apply restart sendiri), migrate postinst/uci-defaults (commit
+	# beruntun), dan edit manual. Tanpa guard, satu toggle = dua
+	# restart penuh beradu dan commit saat boot = restart berantai.
+	# Abaikan reload bila: (a) masa tenang boot <180 detik (start
+	# awal sudah membaca konfigurasi terbaru), (b) hash konfigurasi
+	# sama dengan yang sudah diterapkan, (c) worker apply sedang/
+	# akan restart (rev belum applied), (d) start terakhir <60
+	# detik lalu, (e) reload terakhir <60 detik lalu. Edit UCI
+	# manual + commit sesudah boot tetap me-restart seperti biasa.
+	. /usr/lib/dzaparental/common.sh
+	if [ "$(dz_uptime)" -lt 180 ]; then
+		logger -t parental "reload trigger diabaikan (masa tenang boot)"
+		return 0
+	fi
+	local hash
+	hash=$(sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1)
+	if [ -n "$hash" ] && [ "$hash" = "$(cat /tmp/parental.config.hash 2>/dev/null)" ]; then
+		return 0
+	fi
+	# Beri worker apply kesempatan menandai revisi (backend commit
+	# mendahului apply_async sepersekian detik), lalu cek ulang.
+	sleep "${DZ_RELOAD_DELAY:-3}"
+	if [ -e /tmp/parental.applying ] || \
+	   [ "$(cat /tmp/parental.rev 2>/dev/null || echo 0)" != "$(cat /tmp/parental.applied 2>/dev/null || echo 0)" ]; then
+		logger -t parental "reload trigger diabaikan (worker apply yang me-restart)"
+		return 0
+	fi
+	hash=$(sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1)
+	if [ -n "$hash" ] && [ "$hash" = "$(cat /tmp/parental.config.hash 2>/dev/null)" ]; then
+		return 0
+	fi
+	local now last started
+	now=$(date +%s)
+	started=$(cat /tmp/parental.start.stamp 2>/dev/null)
+	case "$started" in ''|*[!0-9]*) started=0 ;; esac
+	if [ $((now-started)) -lt 60 ]; then
+		logger -t parental "reload trigger diabaikan (baru saja start)"
+		return 0
+	fi
+	last=$(cat /tmp/parental.reload.stamp 2>/dev/null)
 	case "$last" in ''|*[!0-9]*) last=0 ;; esac
 	if [ $((now-last)) -lt 60 ]; then
 		logger -t parental "reload trigger diabaikan (jeda anti-loop 60 detik)"

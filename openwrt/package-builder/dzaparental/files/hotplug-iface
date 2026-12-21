@@ -4,6 +4,11 @@
 # otomatis. autoupdate.sh sendiri yang memutuskan perlu/tidak
 # (daftar segar = tidak unduh, offline = menunggu + backoff).
 [ "$ACTION" = ifup ] || exit 0
+# 5.8 masa tenang boot: ifup beruntun saat boot (lan/wifi/modem/
+# tunnel) tidak boleh memicu probe/unduh/restart berantai. Sched
+# tiap menit menangkap sesudah boot menetap.
+_up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)
+[ "${_up:-999999}" -lt 180 ] && exit 0
 [ -x /usr/lib/dzaparental/autoupdate.sh ] || exit 0
 ( sleep 5; /usr/lib/dzaparental/autoupdate.sh ) </dev/null >/dev/null 2>&1 &
 exit 0

@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzaparental
-PKG_VERSION:=5.7
+PKG_VERSION:=5.8
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
@@ -28,7 +28,7 @@ define Package/dzaparental
   #   socat+curl untuk proxy DoH internal dzaparental sendiri (5.4,
   #   tanpa paket https-dns-proxy). base64/timeout TIDAK dipakai mesin 4.0,
   #   jadi tidak dinyatakan. uci/ubus/jshn/logger = base system.
-  DEPENDS:=+dnsmasq-full +socat +nftables +iptables-nft +ip6tables-nft +iptables-mod-filter +conntrack +coreutils-sha256sum +ca-bundle +libustream-mbedtls +curl +ip +flock
+  DEPENDS:=+dnsmasq-full +socat +nftables +iptables-nft +ip6tables-nft +iptables-mod-filter +conntrack +coreutils-sha256sum +ca-bundle +libustream-mbedtls +curl +ip +flock +coreutils-timeout
   PKGARCH:=all
 endef
 
