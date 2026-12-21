@@ -1,5 +1,5 @@
 #!/bin/sh
-# Control Manager 1.0 — dibuat oleh DzaWrt
+# Control Manager 1.1 — dibuat oleh DzaWrt
 # Penyaring DNS ringan model baru untuk OpenWrt: dashboard, query log,
 # filters (blocklist/whitelist/custom rules/rewrites), blokir per
 # perangkat, dan pengaturan DNS ala penyaring DNS modern.
@@ -11,14 +11,26 @@
 # - Layanan hanya jalan manual dari LuCI/CLI sesudah sistem hidup.
 #   Sesudah reboot, resume hanya lewat hotplug LAN ifup yang menunggu
 #   IP LAN siap; saklar mati = hotplug keluar seketika.
-# - DNS utama router (Forwards/noresolv dnsmasq utama) TIDAK PERNAH
-#   disentuh. Klien LAN dialihkan nft ke dnsmasq grup milik sendiri
+# - Forwards DNS utama fokus 1 port: HANYA sesudah master ON, apply
+#   grup berhasil, dan LAN siap (manual/hotplug sesudah IP LAN ada),
+#   Forwards dnsmasq utama menjadi hanya 127.0.0.1#55401 + noresolv.
+#   Ini menutup jalur klien yang query ke IP router (dulu lolos filter
+#   karena nft mengecualikan daddr IP router). Forwards+noresolv lama
+#   dicadangkan persis sekali di /etc/controlmanager/main-dns.bak
+#   (tidak ditimpa bila sudah ada) dan dipulihkan persis saat
+#   OFF/stop/fail-open/watchdog grup mati/batal loop. Install, boot,
+#   dan hotplug sebelum LAN siap tidak menyentuh Forwards sama sekali.
+#   Sudah tepat = idempoten: tanpa commit UCI, tanpa restart dnsmasq.
+# - Klien LAN ke DNS luar dialihkan nft ke dnsmasq grup milik sendiri
 #   (port 55401+), upstream DoH instance sendiri (55353+) atau plain.
-# - Master OFF = tabel nft dilepas + grup dihentikan, internet langsung
-#   jalan lagi, tanpa membunuh layanan lain.
+#   Upstream grup tidak boleh menunjuk DNS utama/grup sendiri (loop):
+#   terdeteksi = batal aman + Forwards dipulihkan.
+# - Master OFF = Forwards dipulihkan + tabel nft dilepas + grup
+#   dihentikan, internet langsung jalan lagi, tanpa membunuh layanan
+#   lain.
 #
 # CLI: controlmanager status|start|stop|apply|update|log|clients|dashboard
-VERSION="1.0-r1"
+VERSION="1.1-r1"
 PREFIX="${CM_PREFIX:-}"
 ETC="$PREFIX/etc/controlmanager"
 CFGFILE="$PREFIX/etc/config/controlmanager"
@@ -31,6 +43,9 @@ DNSMASQ_BIN="${CM_DNSMASQ_BIN:-/usr/sbin/dnsmasq}"
 DOH_BIN="${CM_DOH_BIN:-/usr/sbin/https-dns-proxy}"
 NFT_BIN="${CM_NFT_BIN:-nft}"
 LEASES="${CM_LEASES:-$PREFIX/tmp/dhcp.leases}"
+MAIN_DNS_BAK="$ETC/main-dns.bak"
+UCI_BIN="${CM_UCI_BIN:-uci}"
+DNSMASQ_INIT="${CM_DNSMASQ_INIT:-/etc/init.d/dnsmasq}"
 CATS="antiiklan webporn sosmed streaming youtube tiktok whatsapp games ewallet"
 mkdir -p "$RUN" "$LOGS" "$CACHE" 2>/dev/null
 
@@ -109,7 +124,7 @@ set_enabled() { # 0|1
 lan_ip() {
 	[ -n "${CM_LAN_IP:-}" ] && { echo "$CM_LAN_IP"; return; }
 	local ip=""
-	command -v uci >/dev/null 2>&1 && ip=$(uci -q get network.lan.ipaddr 2>/dev/null)
+	[ -z "$PREFIX" ] && command -v "$UCI_BIN" >/dev/null 2>&1 && ip=$("$UCI_BIN" -q get network.lan.ipaddr 2>/dev/null)
 	[ -n "$ip" ] || ip=$(ip -4 addr show br-lan 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | head -1)
 	[ -n "$ip" ] || ip="192.168.1.1"
 	echo "$ip"
@@ -118,6 +133,199 @@ lan_subnet() {
 	[ -n "${CM_LAN_SUBNET:-}" ] && { echo "$CM_LAN_SUBNET"; return; }
 	local ip; ip=$(lan_ip)
 	echo "${ip%.*}.0/24"
+}
+# LAN siap = IP LAN benar-benar terpasang di interface. Forwards DNS
+# utama hanya boleh disentuh sesudah ini (atau apply manual saat LAN
+# sudah siap). CM_LAN_READY hanya kait uji sandbox.
+lan_ready() {
+	[ -n "${CM_LAN_READY:-}" ] && { [ "$CM_LAN_READY" = 1 ]; return; }
+	local lip; lip=$(lan_ip)
+	valid_ip4 "$lip" || return 1
+	ip -4 addr show 2>/dev/null | grep -q "inet $lip/" && return 0
+	# Sandbox dry-run dengan IP LAN eksplisit dianggap LAN siap.
+	[ "$DRYRUN" = 1 ] && [ -n "${CM_LAN_IP:-}" ] && return 0
+	[ -n "$PREFIX" ] && [ -n "${CM_LAN_IP:-}" ] && return 0
+	return 1
+}
+# Upstream grup yang menunjuk balik ke DNS utama (port 53) atau grup/
+# DoH sendiri (554xx/553xx) = loop begitu Forwards fokus ke 55401.
+# Rantai lokal lain (mis. 127.0.0.1#1053) tetap diizinkan.
+is_loop_upstream() { # nilai upstream/fallback
+	local u="$1" host port lip
+	lip=$(lan_ip)
+	case "$u" in
+	https://*)
+		host=${u#https://}; host=${host%%/*}; host=${host%%:*}
+		case "$host" in 127.*|0.0.0.0|::1|'[::1]'|localhost|"$lip") return 0;; esac
+		return 1 ;;
+	esac
+	host=${u%%#*}; host=${host%%/*}
+	case "$host" in 127.*|0.0.0.0|::1|'[::1]'|localhost|"$lip") ;; *) return 1;; esac
+	case "$u" in *#*) port=${u##*#};; *) return 0;; esac
+	case "$port" in 53|554[0-9][0-9]|553[0-9][0-9]) return 0;; esac
+	return 1
+}
+# Bootstrap harus plain IP luar: lokal = https-dns-proxy query ke DNS
+# utama/grup sendiri = loop.
+is_local_bootstrap() {
+	local lip; lip=$(lan_ip)
+	case "${1%%#*}" in 127.*|0.0.0.0|::1|'[::1]'|localhost|"$lip") return 0;; esac
+	return 1
+}
+bootstrap_servers() { # bootstrap aman, satu per baris
+	local b out=""
+	for b in $(cfg_list dns bootstrap); do
+		is_local_bootstrap "$b" && continue
+		valid_ip4 "${b%%#*}" && out="$out$b
+"
+	done
+	[ -n "$out" ] || out="1.1.1.1
+1.0.0.1
+"
+	printf '%s' "$out"
+}
+
+# ---------- Forwards DNS utama fokus 1 port (127.0.0.1#55401) ----------
+# UCI hanya dipakai di router asli, atau stub eksplisit CM_UCI_BIN
+# pada sandbox. Sandbox PREFIX tanpa stub = tidak disentuh.
+main_dns_available() {
+	if [ -n "$PREFIX" ] && [ -z "${CM_UCI_BIN:-}" ]; then return 1; fi
+	command -v "$UCI_BIN" >/dev/null 2>&1 || [ -x "$UCI_BIN" ]
+}
+main_dns_section() { # -> dhcp.@dnsmasq[0] (section dnsmasq pertama)
+	local sec
+	sec=$("$UCI_BIN" -q show dhcp 2>/dev/null | \
+		awk -F= '$2=="dnsmasq"{print $1; exit}')
+	[ -n "$sec" ] && echo "$sec" || echo "dhcp.@dnsmasq[0]"
+}
+# Keadaan kini sebagai TSV ternormalisasi:
+#   noresolv<TAB><nilai|kosong=option tidak ada>
+#   server<TAB><forwards>   (satu baris per forwards, urutan UCI)
+main_dns_current() {
+	local sec nr sv v
+	sec=$(main_dns_section)
+	nr=$("$UCI_BIN" -q get "$sec.noresolv" 2>/dev/null)
+	printf 'noresolv\t%s\n' "$nr"
+	sv=$("$UCI_BIN" -q get "$sec.server" 2>/dev/null)
+	for v in $sv; do printf 'server\t%s\n' "$v"; done
+}
+main_dns_is_focus() {
+	[ "$(main_dns_current)" = "$(printf 'noresolv\t1\nserver\t127.0.0.1#55401')" ]
+}
+main_dns_restart() {
+	# Restart hanya dnsmasq utama; sandbox tanpa init eksplisit diam.
+	if [ -n "${CM_DNSMASQ_INIT:-}" ]; then
+		"$DNSMASQ_INIT" restart >/dev/null 2>&1
+	elif [ "$DRYRUN" = 1 ] || [ -n "$PREFIX" ]; then
+		return 0
+	elif [ -x "$DNSMASQ_INIT" ]; then
+		"$DNSMASQ_INIT" restart >/dev/null 2>&1
+	else
+		return 1
+	fi
+}
+# Cadangkan Forwards+noresolv lama persis, SEKALI. Backup yang sudah
+# ada tidak pernah ditimpa (resume reboot mempertahankan aslinya).
+# Entri 127.0.0.1#55401 milik sendiri tidak ikut dicadangkan: itu sisa
+# fokus lama tanpa backup, memulihkannya = Forwards ke grup mati.
+main_dns_backup_once() {
+	[ -f "$MAIN_DNS_BAK" ] && return 0
+	mkdir -p "$ETC" 2>/dev/null || return 1
+	local cur nr servers="" v stripped=0 tmp="$MAIN_DNS_BAK.tmp.$$"
+	cur=$(main_dns_current)
+	nr=$(printf '%s\n' "$cur" | awk -F'\t' '$1=="noresolv"{print $2}')
+	for v in $(printf '%s\n' "$cur" | awk -F'\t' '$1=="server"{print $2}'); do
+		if [ "$v" = "127.0.0.1#55401" ]; then stripped=1; continue; fi
+		servers="$servers$v
+"
+	done
+	# Semua forwards ternyata fokus lama + noresolv: pulihkan ke
+	# keadaan aman tanpa forwards/noresolv, bukan DNS tanpa upstream.
+	[ "$stripped" = 1 ] && [ -z "$servers" ] && nr=""
+	{
+		echo "# Control Manager - cadangan Forwards DNS utama (dibuat oleh DzaWrt)"
+		echo "# Dipulihkan persis saat OFF/stop/fail-open. Jangan edit manual."
+		echo "version=1"
+		echo "noresolv=$nr"
+		[ -n "$servers" ] || echo "server_absent=1"
+		printf '%s' "$servers" | while IFS= read -r v; do
+			[ -n "$v" ] && echo "server=$v"
+		done
+	} > "$tmp" || { rm -f "$tmp"; return 1; }
+	chmod 600 "$tmp" 2>/dev/null
+	# mv hanya bila backup belum muncul di tengah jalan.
+	if [ -f "$MAIN_DNS_BAK" ]; then rm -f "$tmp"; return 0; fi
+	mv "$tmp" "$MAIN_DNS_BAK"
+}
+# Keadaan tujuan dari backup, TSV sama seperti main_dns_current.
+main_dns_desired() {
+	[ -f "$MAIN_DNS_BAK" ] || { printf 'noresolv\t\n'; return 0; }
+	local nr servers
+	nr=$(sed -n 's/^noresolv=//p' "$MAIN_DNS_BAK" | head -1)
+	case "$nr" in ''|*[!0-9]*) nr="";; esac
+	servers=$(sed -n 's/^server=//p' "$MAIN_DNS_BAK" | \
+		grep -v '^127\.0\.0\.1#55401$' | \
+		grep -E '^[A-Za-z0-9.:#/_-]+$')
+	[ -z "$servers" ] && [ "$nr" = 1 ] && \
+		grep -q '^server=127\.0\.0\.1#55401$' "$MAIN_DNS_BAK" && nr=""
+	printf 'noresolv\t%s\n' "$nr"
+	printf '%s\n' "$servers" | while IFS= read -r v; do
+		[ -n "$v" ] && printf 'server\t%s\n' "$v"
+	done
+}
+# Tulis keadaan TSV $1 ke UCI + commit + restart, lalu verifikasi.
+main_dns_write() {
+	local want="$1" sec nr v
+	sec=$(main_dns_section)
+	nr=$(printf '%s\n' "$want" | awk -F'\t' '$1=="noresolv"{print $2}')
+	"$UCI_BIN" -q delete "$sec.server" >/dev/null 2>&1
+	for v in $(printf '%s\n' "$want" | awk -F'\t' '$1=="server"{print $2}'); do
+		"$UCI_BIN" add_list "$sec.server=$v" >/dev/null 2>&1 || return 1
+	done
+	if [ -n "$nr" ]; then
+		"$UCI_BIN" set "$sec.noresolv=$nr" >/dev/null 2>&1 || return 1
+	else
+		"$UCI_BIN" -q delete "$sec.noresolv" >/dev/null 2>&1
+	fi
+	"$UCI_BIN" commit dhcp >/dev/null 2>&1 || return 1
+	main_dns_restart || return 1
+	[ "$(main_dns_current)" = "$want" ]
+}
+# Pasang fokus 1 port. Dipanggil HANYA sesudah apply grup berhasil
+# dan LAN siap. Sudah tepat = tanpa commit/restart.
+main_dns_focus() {
+	main_dns_available || return 0
+	lan_ready || return 1
+	if main_dns_is_focus; then
+		main_dns_backup_once
+		rm -f "$RUN/forwards-pending"
+		return 0
+	fi
+	main_dns_backup_once || return 1
+	main_dns_write "$(printf 'noresolv\t1\nserver\t127.0.0.1#55401')" || return 1
+	rm -f "$RUN/forwards-pending"
+	return 0
+}
+# Pulihkan Forwards+noresolv persis dari backup. Tanpa backup dan
+# tidak sedang fokus = DNS pengguna tidak disentuh sama sekali.
+# Fokus tanpa backup = lepas ke tanpa forwards/noresolv (fail-open).
+# Sudah persis = tanpa commit/restart, backup dibersihkan.
+main_dns_restore() {
+	main_dns_available || return 0
+	rm -f "$RUN/forwards-pending"
+	if [ ! -f "$MAIN_DNS_BAK" ]; then
+		main_dns_is_focus || return 0
+		main_dns_write "$(printf 'noresolv\t\n')"
+		return $?
+	fi
+	local want; want=$(main_dns_desired)
+	if [ "$(main_dns_current)" = "$want" ]; then
+		rm -f "$MAIN_DNS_BAK"
+		return 0
+	fi
+	main_dns_write "$want" || return 1
+	rm -f "$MAIN_DNS_BAK"
+	return 0
 }
 lease_ip_by_mac() { # mac -> ip
 	[ -f "$LEASES" ] || return 0
@@ -222,13 +430,15 @@ update_lists() { # cetak ringkasan; gagal unduh = pakai cache lama
 
 # ---------- profil & grup dnsmasq ----------
 # Profil efektif dicetak sebagai string kunci; grup sama = profil sama.
+# Web Porn global dikendalikan parental (+ cat_webporn bila diisi 0
+# secara eksplisit) dan TIDAK ikut mati saat filtering dimatikan:
+# saklar Parental ON harus benar-benar memblokir daftar webporn.
 global_cats() {
 	local out="" c
-	[ "$(cfg_get main filtering 1)" = 1 ] || { echo ""; return; }
 	for c in $CATS; do
 		if [ "$c" = webporn ]; then
-			[ "$(cfg_get main parental 1)" = 1 ] && out="$out webporn"
-		else
+			[ "$(cfg_get main parental 1)" = 1 ] && 			[ "$(cfg_get main cat_webporn 1)" != 0 ] && out="$out webporn"
+		elif [ "$(cfg_get main filtering 1)" = 1 ]; then
 			[ "$(cfg_get main "cat_$c" 0)" = 1 ] && out="$out $c"
 		fi
 	done
@@ -292,6 +502,10 @@ EOF2
 	fi
 	rm -f "$RUN/custom.$$" "$RUN/custom.blk" "$RUN/custom.alw"
 	cat "$wlf" >> "$allow" 2>/dev/null
+	# Normalisasi: huruf kecil, buang titik akhir, hanya domain valid.
+	# Satu baris rusak tidak boleh menggagalkan conf grup utuh.
+	awk '{d=tolower($0); sub(/\.$/,"",d)
+		if(d ~ /^=?[a-z0-9.-]+$/ && d ~ /\./ && d !~ /\.\./) print d}' 		"$raw" > "$raw.n" && mv "$raw.n" "$raw"
 	sort -u "$raw" > "$raw.s" && mv "$raw.s" "$raw"
 	sort -u "$allow" > "$allow.s" && mv "$allow.s" "$allow"
 	# Penjaga: allow tidak boleh kosong (awk NR==FNR akan menelan raw).
@@ -319,22 +533,38 @@ whitelist_file() { # section-or-empty out
 # Upstream profil -> daftar server dnsmasq (DoH dipetakan ke port lokal)
 # Memakai berkas $RUN/doh.map: url <TAB> port
 upstream_servers() { # section-or-empty
-	local ups u port
+	local ups u port out=""
 	ups=""
 	[ -n "$1" ] && ups=$(cfg_list "$1" upstream)
 	[ -n "$ups" ] || ups=$(cfg_list dns upstream)
 	[ -n "$ups" ] || ups="https://cloudflare-dns.com/dns-query"
 	for u in $ups; do
+		# Lapisan kedua anti-loop (conflict_check lapisan pertama).
+		is_loop_upstream "$u" && continue
 		case "$u" in
 		https://*)
 			port=$(awk -F'\t' -v u="$u" '$1==u{print $2}' "$RUN/doh.map" 2>/dev/null)
-			if [ -n "$port" ] && [ -x "$DOH_BIN" ]; then echo "127.0.0.1#$port"
-			else cfg_list dns bootstrap; fi ;;
-		*.*.*.*) echo "$u" ;;
+			if [ -n "$port" ] && [ -x "$DOH_BIN" ]; then out="$out
+127.0.0.1#$port"
+			else out="$out
+$(bootstrap_servers)"; fi ;;
+		*.*.*.*) valid_ip4 "${u%%#*}" && out="$out
+$u" ;;
 		esac
 	done
-	# fallback plain selalu ikut (dnsmasq mencoba berikutnya bila utama gagal)
-	cfg_list dns fallback
+	# fallback plain selalu ikut (dnsmasq mencoba berikutnya bila utama
+	# gagal), kecuali yang menunjuk balik ke DNS utama/grup sendiri.
+	for u in $(cfg_list dns fallback); do
+		is_loop_upstream "$u" && continue
+		valid_ip4 "${u%%#*}" && out="$out
+$u"
+	done
+	# Tidak ada upstream aman tersisa: pakai plain luar yang aman,
+	# jangan pernah jatuh ke DNS utama/grup sendiri.
+	[ -n "$(printf '%s' "$out" | tr -d ' \n')" ] || out="
+1.1.1.1
+8.8.8.8"
+	printf '%s\n' "$out" | grep -v '^$'
 }
 prepare_doh_map() {
 	: > "$RUN/doh.map"
@@ -350,7 +580,7 @@ prepare_doh_map() {
 start_doh_instances() {
 	[ -x "$DOH_BIN" ] || return 0
 	local url port boot
-	boot=$(cfg_list dns bootstrap | paste -sd, -)
+	boot=$(bootstrap_servers | paste -sd, -)
 	[ -n "$boot" ] || boot="1.1.1.1,1.0.0.1"
 	while IFS="$(printf '\t')" read -r url port; do
 		[ -n "$url" ] || continue
@@ -492,12 +722,17 @@ conflict_check() {
 	local u sec
 	{
 		cfg_list dns upstream
+		cfg_list dns fallback
 		for sec in $(cfg_sections client); do cfg_list "$sec" upstream; done
 	} | while IFS= read -r u; do
-		case "$u" in
-		127.0.0.1|127.0.0.1#53|127.0.0.1#554*|"$(lan_ip)"|"$(lan_ip)"#53)
-			echo "Upstream '$u' menunjuk balik ke DNS lokal/grup sendiri (loop). Ganti upstream ke DoH/plain luar, mis. Cloudflare DoH." > "$RUN/conflict.txt" ;;
-		esac
+		if is_loop_upstream "$u"; then
+			echo "Upstream/fallback '$u' menunjuk balik ke DNS utama/grup sendiri (loop, mis. 127.0.0.1#55401 atau port 53). Ganti ke DoH/plain luar, mis. Cloudflare DoH. Forwards dipulihkan, filter tidak dipasang." > "$RUN/conflict.txt"
+		fi
+	done
+	cfg_list dns bootstrap | while IFS= read -r u; do
+		if is_local_bootstrap "$u"; then
+			echo "Bootstrap '$u' menunjuk DNS lokal (loop). Ganti bootstrap ke plain luar, mis. 1.1.1.1 dan 1.0.0.1. Forwards dipulihkan, filter tidak dipasang." > "$RUN/conflict.txt"
+		fi
 	done
 	[ -f "$RUN/conflict.txt" ] && return 1
 	if pgrep -x mihomo >/dev/null 2>&1 || pgrep -x clash >/dev/null 2>&1; then
@@ -528,7 +763,7 @@ build_sni_rules() { # out
 		mode=$(cfg_get "$csec" mode global)
 		[ "$mode" = filter ] && cats="$cats $(client_cats "$csec")"
 	done
-	for c in sosmed youtube tiktok whatsapp streaming ewallet games antiiklan webporn; do
+	for c in webporn antiiklan sosmed youtube tiktok whatsapp streaming ewallet games; do
 		case " $cats " in *" $c "*)
 			[ -f "$LISTS/$c.list" ] && grep -v '^#' "$LISTS/$c.list" | sed 's/^=//' >> "$1" ;;
 		esac
@@ -572,6 +807,9 @@ health_ok() {
 # tidak hang, catat alasan untuk dashboard, watcher mencoba pulih.
 fail_open() { # alasan
 	echo "$1" > "$RUN/failopen.txt"
+	# Forwards utama dipulihkan persis dulu agar query ke IP router
+	# tidak tertuju grup yang mati, baru redirect/grup dilepas.
+	main_dns_restore || echo "PERINGATAN: pulihkan Forwards DNS utama gagal; periksa $MAIN_DNS_BAK"
 	if [ "$DRYRUN" != 1 ]; then
 		"$NFT_BIN" delete table inet controlmanager >/dev/null 2>&1
 	fi
@@ -607,13 +845,17 @@ healthcheck() {
 apply_now() {
 	parse_config
 	if ! master_on; then
+		main_dns_restore
+		local rrc=$?
 		stop_runtime
 		rm -f "$RUN/failopen.txt" "$RUN/conflict.txt"
-		echo "Control Manager OFF: filter dilepas, internet jalan normal."
-		return 0
+		echo "Control Manager OFF: Forwards DNS utama dipulihkan, filter dilepas, internet jalan normal."
+		return $rrc
 	fi
-	# Bentrok/loop DNS lokal lain: batal aman, runtime lama tidak disentuh.
+	# Bentrok/loop DNS lokal lain: batal aman + Forwards dipulihkan
+	# agar DNS utama tidak tertuju grup yang tidak jadi dipasang.
 	if ! conflict_check; then
+		main_dns_restore
 		echo "DIBATALKAN AMAN: $(cat "$RUN/conflict.txt" 2>/dev/null)"
 		return 1
 	fi
@@ -649,6 +891,12 @@ apply_now() {
 			cats="$CATS"; bls="$gbls"
 		elif [ "$mode" = filter ]; then
 			cats=$(client_cats "$csec")
+			# Parental global melindungi perangkat filter-sendiri juga,
+			# kecuali cat_webporn perangkat dimatikan eksplisit (0).
+			# Tanpa ini perangkat baru mode filter lolos Web Porn.
+			if [ "$(cfg_get main parental 1)" = 1 ] && 			   [ "$(cfg_get main cat_webporn 1)" != 0 ] && 			   [ "$(cfg_get "$csec" cat_webporn "")" != 0 ]; then
+				case " $cats " in *" webporn "*) ;; *) cats="$cats webporn";; esac
+			fi
 			if [ "$(cfg_get "$csec" use_global_filters 1)" = 1 ]; then bls="$gbls"; else bls=""; fi
 		else
 			printf '%s	global	0
@@ -720,6 +968,7 @@ apply_now() {
 	fi
 	if [ "$valid" != 1 ]; then
 		rm -rf "$STAGE"; GROUPDIR=""
+		running || main_dns_restore
 		echo "GAGAL validasi konfigurasi baru; konfigurasi lama tetap jalan (rollback)."
 		return 1
 	fi
@@ -752,16 +1001,40 @@ apply_now() {
 					"$DNSMASQ_BIN" --conf-file="$RUN/group$g.conf" --pid-file="$RUN/group$g.pid" >/dev/null 2>&1
 				done < "$RUN/groups.tsv"
 				"$NFT_BIN" -f "$RUN/nft.conf" >/dev/null 2>&1
+			else
+				main_dns_restore
 			fi
 			return 1
 		fi
 	fi
 	apply_sni
+	# Grup harus benar-benar hidup sebelum Forwards diarahkan ke
+	# 55401. Mati = fail-open + Forwards dipulihkan persis.
+	local hi=0
+	while [ "$hi" -lt 10 ] && ! health_ok; do
+		hi=$((hi+1)); sleep 0.2 2>/dev/null || sleep 1
+	done
+	if ! health_ok; then
+		fail_open "Grup DNS filter tidak sehat sesudah apply (proses mati)."
+		return 1
+	fi
 	rm -f "$RUN/failopen.txt"
+	# Forwards fokus 1 port hanya sekarang: apply berhasil + LAN siap.
+	# LAN belum siap = Forwards tidak disentuh, watcher memasang
+	# sesudah LAN siap (marker forwards-pending).
+	if lan_ready; then
+		if ! main_dns_focus; then
+			fail_open "Gagal memasang Forwards DNS utama ke 127.0.0.1#55401."
+			return 1
+		fi
+	else
+		: > "$RUN/forwards-pending"
+		echo "LAN belum siap: Forwards DNS utama belum disentuh, dipasang sesudah LAN siap."
+	fi
 	rotate_logs
 	start_watcher
 	local ng; ng=$(grep -c . "$RUN/groups.tsv")
-	echo "Control Manager ON: $ng grup filter aktif (global port 55401)."
+	echo "Control Manager ON: $ng grup filter aktif (global port 55401, Forwards DNS utama fokus 127.0.0.1#55401)."
 }
 start_watcher() {
 	[ "$DRYRUN" = 1 ] && return 0
@@ -784,6 +1057,11 @@ watcher_loop() {
 			CM_SKIP_UPDATE=1 apply_now >/dev/null 2>&1
 		elif [ -f "$RUN/groups.tsv" ]; then
 			healthcheck >/dev/null 2>&1
+			# Forwards tertunda karena LAN belum siap saat apply:
+			# pasang sekarang bila LAN sudah siap dan grup sehat.
+			if [ -f "$RUN/forwards-pending" ] && lan_ready && health_ok; then
+				main_dns_focus >/dev/null 2>&1
+			fi
 		fi
 		rotate_logs
 		newsig=$(sched_signature)
@@ -817,33 +1095,70 @@ log_signature() {
 	done
 	echo "$sig"
 }
+# Parser dashboard tahan jutaan query: streaming satu lintasan,
+# ring buffer 4000 entri, pending/top unik dibatasi (total/blokir
+# tetap persis), srcmap di-cache, parse dikunci (dashboard lain
+# menyajikan cache lama), nice+timeout agar tidak membebani router.
+# Format entries.tsv/stats.tsv tidak berubah.
 parse_logs() { # hasil: $RUN/entries.tsv + $RUN/stats.tsv (cache aman)
 	local sig; sig=$(log_signature)
 	if [ -f "$RUN/entries.tsv" ] && [ -f "$RUN/stats.tsv" ] && \
 	   [ "$(cat "$RUN/logsig" 2>/dev/null)" = "$sig" ]; then
 		return 0
 	fi
-	local files=""
-	local f
+	# Kunci parse: yang kalah menyajikan cache lama bila ada.
+	if ! mkdir "$RUN/parse.lock" 2>/dev/null; then
+		local lts; lts=$(cat "$RUN/parse.lock/ts" 2>/dev/null)
+		if is_num "$lts" && [ $(( $(epoch) - lts )) -gt 180 ]; then
+			rm -rf "$RUN/parse.lock"; mkdir "$RUN/parse.lock" 2>/dev/null || return 0
+		elif [ -f "$RUN/entries.tsv" ] && [ -f "$RUN/stats.tsv" ]; then
+			return 0
+		else
+			local wi=0
+			while [ "$wi" -lt 50 ] && [ -d "$RUN/parse.lock" ]; do
+				wi=$((wi+1)); sleep 0.2 2>/dev/null || sleep 1
+			done
+			[ -f "$RUN/entries.tsv" ] && [ -f "$RUN/stats.tsv" ] && return 0
+			mkdir "$RUN/parse.lock" 2>/dev/null || return 0
+		fi
+	fi
+	epoch > "$RUN/parse.lock/ts" 2>/dev/null
+	local files="" f
 	for f in "$LOGS"/*.log.1 "$LOGS"/*.log; do [ -f "$f" ] && files="$files $f"; done
-	# peta domain->sumber untuk alasan blokir (kategori + blocklist cache)
-	: > "$RUN/srcmap.tsv"
-	local c sec
-	for c in $CATS; do
-		[ -f "$LISTS/$c.list" ] && awk -v s="$c" '!/^#/{d=$0;sub(/^=/,"",d);print d"\t"s}' "$LISTS/$c.list" >> "$RUN/srcmap.tsv"
-	done
+	# Peta domain->sumber alasan blokir, di-cache menurut ukuran+mtime
+	# berkas daftar; dibangun ulang hanya bila daftar berubah.
 	parse_config
-	for sec in $(cfg_sections blocklist); do
-		[ -f "$CACHE/$sec.list" ] && awk -v s="$(cfg_get "$sec" name "$sec")" '{d=$0;sub(/^=/,"",d);print d"\t"s}' "$CACHE/$sec.list" >> "$RUN/srcmap.tsv"
+	local srcsig="" c sec
+	for c in $CATS; do
+		[ -f "$LISTS/$c.list" ] && srcsig="$srcsig$c:$(wc -c < "$LISTS/$c.list"):$(stat -c %Y "$LISTS/$c.list" 2>/dev/null || echo 0);"
 	done
+	for sec in $(cfg_sections blocklist); do
+		[ -f "$CACHE/$sec.list" ] && srcsig="$srcsig$sec:$(wc -c < "$CACHE/$sec.list"):$(stat -c %Y "$CACHE/$sec.list" 2>/dev/null || echo 0);"
+	done
+	if [ ! -f "$RUN/srcmap.tsv" ] || [ "$(cat "$RUN/srcsig" 2>/dev/null)" != "$srcsig" ]; then
+		: > "$RUN/srcmap.tsv.tmp.$$"
+		for c in $CATS; do
+			[ -f "$LISTS/$c.list" ] && awk -v s="$c" '!/^#/{d=$0;sub(/^=/,"",d);print d"\t"s}' "$LISTS/$c.list" >> "$RUN/srcmap.tsv.tmp.$$"
+		done
+		for sec in $(cfg_sections blocklist); do
+			[ -f "$CACHE/$sec.list" ] && awk -v s="$(cfg_get "$sec" name "$sec")" '{d=$0;sub(/^=/,"",d);print d"\t"s}' "$CACHE/$sec.list" >> "$RUN/srcmap.tsv.tmp.$$"
+		done
+		mv "$RUN/srcmap.tsv.tmp.$$" "$RUN/srcmap.tsv"
+		echo "$srcsig" > "$RUN/srcsig"
+	fi
 	if [ -z "$files" ]; then
 		: > "$RUN/entries.tsv"
 		printf 'total\t0\nblocked\t0\navg_ms\t0\n' > "$RUN/stats.tsv"
-		echo "$sig" > "$RUN/logsig"; return 0
+		echo "$sig" > "$RUN/logsig"
+		rm -rf "$RUN/parse.lock"; return 0
 	fi
+	# nice/timeout bila tersedia; gagal/timeout = cache lama dipertahankan.
+	local runner=""
+	command -v timeout >/dev/null 2>&1 && runner="timeout ${CM_PARSE_TIMEOUT:-120}"
+	command -v nice >/dev/null 2>&1 && runner="$runner nice -n 10"
 	# shellcheck disable=SC2086
-	awk -v statsf="$RUN/stats.tsv.tmp" '
-		BEGIN{ cap=4000; head=0; n=0 }
+	$runner awk -v statsf="$RUN/stats.tsv.tmp.$$" '
+		BEGIN{ cap=4000; head=0; n=0; pend=0; topcap=20000; pendcap=20000 }
 		FNR==NR { split($0,sa,"\t"); if(!(sa[1] in src)) src[sa[1]]=sa[2]; next }
 		function reason(d,   x){ x=d; while(1){ if(x in src) return src[x]; i=index(x,"."); if(i==0) return "filter"; x=substr(x,i+1) } }
 		function emit(t,ip,d,st,rs){
@@ -852,23 +1167,35 @@ parse_logs() { # hasil: $RUN/entries.tsv + $RUN/stats.tsv (cache aman)
 			if(n>cap) n=cap
 		}
 		function secs(t,   a){ split(t,a,":"); return a[1]*3600+a[2]*60+a[3] }
+		function flush_pend(   d){
+			for(d in qtime) emit(qfull[d], qip[d], d, "allowed", "")
+			delete qtime; delete qip; delete qfull; pend=0
+		}
 		/query\[/ {
 			# Dec 21 16:00:00 dnsmasq[1]: query[A] domain from ip
 			t=$3; d=$(NF-2); ip=$NF
-			total++; hour[substr(t,1,2)]++; topd[d]++; topc[ip]++
+			total++; hour[substr(t,1,2)]++
+			if(d in topd) topd[d]++
+			else if(ntopd<topcap){ topd[d]=1; ntopd++ }
+			if(ip in topc) topc[ip]++
+			else if(ntopc<topcap){ topc[ip]=1; ntopc++ }
+			if(!(d in qtime)) pend++
 			qtime[d]=secs(t); qip[d]=ip; qfull[d]=$1" "$2" "t
+			if(pend>pendcap) flush_pend()
 			next }
 		/config .* is (0\.0\.0\.0|::|NXDOMAIN)/ {
-			d=$(NF-2); blocked++; topcb[qip[d]]++
+			d=$(NF-2); blocked++
+			if(qip[d] in topcb) topcb[qip[d]]++
+			else if(ntopcb<topcap){ topcb[qip[d]]=1; ntopcb++ }
 			emit(qfull[d], qip[d], d, "blocked", reason(d))
-			if(d in qtime){ dur+=0; dcnt++ }
-			delete qtime[d]; next }
+			if(d in qtime){ dur+=0; dcnt++; pend-- }
+			delete qtime[d]; delete qip[d]; delete qfull[d]; next }
 		/(reply|cached|forwarded) / {
 			d=$(NF-2)
 			if(d in qtime){
 				emit(qfull[d], qip[d], d, "allowed", "")
 				dd=secs($3)-qtime[d]; if(dd<0)dd+=86400; if(dd<10){dur+=dd;dcnt++}
-				delete qtime[d]
+				delete qtime[d]; delete qip[d]; delete qfull[d]; pend--
 			}
 			next }
 		END{
@@ -878,14 +1205,22 @@ parse_logs() { # hasil: $RUN/entries.tsv + $RUN/stats.tsv (cache aman)
 			for(i=0;i<n;i++) print ent[(start+i)%cap]
 			printf "total\t%d\nblocked\t%d\navg_ms\t%d\n", total, blocked, (dcnt? dur*1000/dcnt : 0) > statsf
 			for(h in hour) printf "hour\t%s\t%d\n", h, hour[h] > statsf
-			# top domain/klien dibatasi lewat sort di luar; tulis semua hitungan unik
 			for(d in topd) printf "topd\t%s\t%d\n", d, topd[d] > statsf
 			for(c in topc) printf "topc\t%s\t%d\n", c, topc[c] > statsf
 			for(c in topcb) printf "topcb\t%s\t%d\n", c, topcb[c] > statsf
-		}' "$RUN/srcmap.tsv" $files > "$RUN/entries.tsv.tmp"
-	mv "$RUN/entries.tsv.tmp" "$RUN/entries.tsv"
-	mv "$RUN/stats.tsv.tmp" "$RUN/stats.tsv"
-	echo "$sig" > "$RUN/logsig"
+		}' "$RUN/srcmap.tsv" $files > "$RUN/entries.tsv.tmp.$$"
+	local prc=$?
+	if [ "$prc" = 0 ] && [ -f "$RUN/stats.tsv.tmp.$$" ]; then
+		mv "$RUN/entries.tsv.tmp.$$" "$RUN/entries.tsv"
+		mv "$RUN/stats.tsv.tmp.$$" "$RUN/stats.tsv"
+		echo "$sig" > "$RUN/logsig"
+	else
+		rm -f "$RUN/entries.tsv.tmp.$$" "$RUN/stats.tsv.tmp.$$"
+		[ -f "$RUN/entries.tsv" ] || : > "$RUN/entries.tsv"
+		[ -f "$RUN/stats.tsv" ] || printf 'total\t0\nblocked\t0\navg_ms\t0\n' > "$RUN/stats.tsv"
+	fi
+	rm -rf "$RUN/parse.lock"
+	return 0
 }
 client_name_by_ip() { # ip -> nama config/lease/hostname
 	local sec ip
@@ -911,10 +1246,21 @@ dashboard_json() {
 		"$([ "$(cfg_get main parental 1)" = 1 ] && echo true || echo false)" \
 		"$([ "$(cfg_get main safesearch 0)" = 1 ] && echo true || echo false)" \
 		"$([ "$(cfg_get main querylog 1)" = 1 ] && echo true || echo false)"
-	awk -F'\t' '$1=="topd"{print $3"\t"$2}' "$RUN/stats.tsv" | sort -rn | head -8 | \
-		awk -F'\t' 'BEGIN{f=1}{gsub(/"/,"",$2); printf "%s{\"domain\":\"%s\",\"count\":%s}",(f?"":","),$2,$1; f=0}'
+	awk -F'\t' '$1=="topd"{c=$3+0; if(n<8||c>min){top[++n]=c"\t"$2;
+			if(n>8){mi=1; for(i=2;i<=n;i++) if(top[i]+0<top[mi]+0)mi=i;
+				top[mi]=top[n]; n--}
+			min=top[1]+0; for(i=2;i<=n;i++) if(top[i]+0<min)min=top[i]+0}}
+		END{for(k=0;k<n;k++){mi=1; for(i=2;i<=n-k;i++) if(top[i]+0>top[mi]+0)mi=i;
+			split(top[mi],a,"\t"); gsub(/"/,"",a[2]);
+			printf "%s{\"domain\":\"%s\",\"count\":%s}",(k?",":""),a[2],a[1];
+			top[mi]=top[n-k]}}' "$RUN/stats.tsv" 
 	printf '],"top_clients":['
-	awk -F'\t' '$1=="topc"{print $3"\t"$2}' "$RUN/stats.tsv" | sort -rn | head -8 | \
+	awk -F'\t' '$1=="topc"{c=$3+0; if(n<8||c>min){top[++n]=c"\t"$2;
+			if(n>8){mi=1; for(i=2;i<=n;i++) if(top[i]+0<top[mi]+0)mi=i;
+				top[mi]=top[n]; n--}
+			min=top[1]+0; for(i=2;i<=n;i++) if(top[i]+0<min)min=top[i]+0}}
+		END{for(k=0;k<n;k++){mi=1; for(i=2;i<=n-k;i++) if(top[i]+0>top[mi]+0)mi=i;
+			print top[mi]; top[mi]=top[n-k]}}' "$RUN/stats.tsv" | \
 		while IFS="$(printf '\t')" read -r cnt ip; do
 			[ -n "$ip" ] || continue
 			local bc; bc=$(awk -F'\t' -v ip="$ip" '$1=="topcb"&&$2==ip{print $3}' "$RUN/stats.tsv"); is_num "$bc" || bc=0
@@ -989,10 +1335,13 @@ status_json() {
 		bljson="$bljson{\"section\":\"$sec\",\"name\":\"$(json_esc "$(cfg_get "$sec" name "$sec")")\",\"enabled\":$([ "$(cfg_get "$sec" enabled 0)" = 1 ] && echo true || echo false),\"rules\":$n}"
 	done
 	last=$(cat "$CACHE/last_update" 2>/dev/null); is_num "$last" || last=0
-	printf '{"version":"%s","credit":"Dibuat oleh DzaWrt","enabled":%s,"running":%s,"lan_ip":"%s","doh_available":%s,"last_update":%s,"webporn_rules":%s,"conflict":"%s","failopen":"%s","note":"%s","blocklists":[%s]}\n' \
+	local mdf=false mdb=false
+	if main_dns_available && main_dns_is_focus; then mdf=true; fi
+	[ -f "$MAIN_DNS_BAK" ] && mdb=true
+	printf '{"version":"%s","credit":"Dibuat oleh DzaWrt","enabled":%s,"running":%s,"lan_ip":"%s","doh_available":%s,"last_update":%s,"webporn_rules":%s,"main_dns_focus":%s,"main_dns_backup":%s,"conflict":"%s","failopen":"%s","note":"%s","blocklists":[%s]}\n' \
 		"$VERSION" "$on" "$run" "$(lan_ip)" \
 		"$([ -x "$DOH_BIN" ] && echo true || echo false)" "$last" \
-		"$(count_rules "$LISTS/webporn.list")" \
+		"$(count_rules "$LISTS/webporn.list")" "$mdf" "$mdb" \
 		"$(json_esc "$(cat "$RUN/conflict.txt" 2>/dev/null)")" \
 		"$(json_esc "$(cat "$RUN/failopen.txt" 2>/dev/null)")" \
 		"$(json_esc "$(cat "$RUN/note.txt" 2>/dev/null)")" "$bljson"
@@ -1088,9 +1437,12 @@ main() {
 		lock_release; exit $rc ;;
 	stop)
 		lock_acquire || { echo "Sibuk, coba lagi sesaat."; exit 1; }
-		parse_config; set_enabled 0; stop_runtime
-		echo "Control Manager OFF: filter dilepas, internet jalan normal."
-		lock_release ;;
+		parse_config; set_enabled 0
+		main_dns_restore; local src=$?
+		stop_runtime
+		rm -f "$RUN/failopen.txt" "$RUN/conflict.txt"
+		echo "Control Manager OFF: Forwards DNS utama dipulihkan, filter dilepas, internet jalan normal."
+		lock_release; exit $src ;;
 	apply)
 		lock_acquire || { echo "Sibuk, coba lagi sesaat."; exit 1; }
 		apply_now; local rc=$?

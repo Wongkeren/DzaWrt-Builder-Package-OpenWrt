@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build package DzaWrt dengan SDK resmi OpenWrt.
-# Usage: build-packages.sh <versi> <paket: semua|control-manager|jarviswrt|dzawrt|optimasi-starlink>
+# Usage: build-packages.sh <versi> <paket: semua|jarviswrt|dzawrt|optimasi-starlink>
 #
 # Perbaikan kegagalan run pertama (2026-12-20):
 # - Dependensi dari feed packages/luci (curl, conntrack, coreutils-*,
@@ -49,8 +49,6 @@ cp -a openwrt/package-builder/jarviswrt sdk/package/
 cp -a openwrt/package-builder/dzawrt sdk/package/
 cp -a openwrt/package-builder/optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
-cp -a openwrt/package-builder/control-manager sdk/package/
-cp -a openwrt/package-builder/luci-app-control-manager sdk/package/
 
 cd sdk
 # Feed base bawaan SDK dapat memakai src-git-full branch bergerak
@@ -75,8 +73,7 @@ retry ./scripts/feeds install \
   ca-bundle libustream-mbedtls ip jsonfilter
 
 case "$SELECT" in
-  semua) pkgs='control-manager luci-app-control-manager jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink';;
-  control-manager) pkgs='control-manager luci-app-control-manager';;
+  semua) pkgs='jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink';;
   jarviswrt) pkgs='jarviswrt';;
   dzawrt) pkgs='dzawrt';;
   optimasi-starlink) pkgs='optimasi-starlink luci-app-optimasi-starlink';;
@@ -104,8 +101,7 @@ mkdir -p dist
 if [ "$VERSION" = '25.12.6' ]; then ext=apk; else ext=ipk; fi
 find sdk/bin/packages -type f \( \
   -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" -o \
-  -name "optimasi-starlink*.$ext" -o -name "luci-app-optimasi-starlink*.$ext" -o \
-  -name "control-manager*.$ext" -o -name "luci-app-control-manager*.$ext" \) -exec cp -v {} dist/ \;
+  -name "optimasi-starlink*.$ext" -o -name "luci-app-optimasi-starlink*.$ext" \) -exec cp -v {} dist/ \;
 ls -lh dist
 test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done
@@ -123,10 +119,9 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- Control Manager (control-manager + luci-app-control-manager) 1.0-r1 BARU, jarviswrt 2.9-r5, panel DzaWrt 1.2.9-r4, optimasi-starlink + luci-app-optimasi-starlink 1.0-r5 (semua berkredit pembuat DzaWrt)."
-  echo "- Control Manager 1.0-r1: penyaring DNS ringan model baru tanpa init boot. Dashboard (total query, diblokir, persen, rata-rata proses, top domain/perangkat, grafik jam), Query Log detail dengan filter/sort, Filters satu tempat (blocklist GitHub AdGuard DNS filter/HaGeZi Light/StevenBlack, whitelist selalu menang, custom rules ||domain^ dan @@||domain^, DNS rewrites, interval update), daftar Web Porn tertanam, blokir per perangkat per kategori (Anti Iklan, Web Porn, Sosmed, Streaming, YouTube, TikTok, WhatsApp, Games, E-Wallet) + jadwal blokir + whitelist/upstream per perangkat, pengaturan DNS (upstream DoH/plain preset Cloudflare/Google/Quad9, bootstrap, fallback, cache, parallel, mode blokir 0.0.0.0/NXDOMAIN, safe search). Tanpa daemon DNS baru: dnsmasq grup per profil + nft redirect + DoH instance sendiri. Saklar bawaan OFF = install dan reboot diam total; layanan hanya jalan manual dari LuCI/CLI, resume sesudah reboot lewat hotplug LAN sesudah IP LAN siap; DNS utama router tidak disentuh; master OFF melepas filter dan internet langsung normal. Boot-safety berlapis: watchdog fail-open, deteksi bentrok/loop DNS lokal lain batal aman, apply atomik dengan rollback. Anti-bypass DoH/DoT/ECH canary, SNI filter opsional, statistik per perangkat, ekspor/impor + backup otomatis, verifikasi update anti-anjlok."
-  echo "- jarviswrt 2.9-r5: deteksi dan kontrol Control Manager (svc_controlmanager restart/enable/disable via CLI start/stop/apply, status services + path menu LuCI); pola engine-only tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah. Sebelumnya 2.9-r4: status agen disederhanakan; pola engine-only tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah."
-  echo "- optimasi-starlink 1.0-r5: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home atau Control Manager aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, master bawaan OFF."
+  echo "- jarviswrt 2.9-r6, panel DzaWrt 1.2.9-r4, optimasi-starlink + luci-app-optimasi-starlink 1.0-r6 (semua berkredit pembuat DzaWrt)."
+  echo "- jarviswrt 2.9-r6: pola engine-only tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah; kontrol layanan OpenClash/Tomato/Nikki/AdGuard Home/firewall/rpcd/uhttpd tetap."
+  echo "- optimasi-starlink 1.0-r6: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, master bawaan OFF."
   echo "- Panel DzaWrt 1.2.9-r4: install tanpa reboot. Postinst luci-app-optimasi-starlink sebelumnya me-restart rpcd dan jalur panel dzawrt punya cadangan restart rpcd bila reload gagal; restart rpcd dari postinst terbukti di hardware 24.10.8 mematikan ubus total sesudah install (LuCI Unable to establish ubus connection) sampai reboot. Kini keduanya hanya me-reload rpcd (SIGHUP, plus SIGHUP langsung bila objek optimasi-starlink belum terdaftar) agar plugin/ACL terdaftar tanpa memutus ubus/sesi LuCI; sesudah install cukup segarkan LuCI. Tema panel tetap gelap Navy + LED Auto dan kartu/banner aplikasi LuCI lain mengikuti background tema."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
@@ -148,15 +143,12 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "Panel DzaWrt: dependensi luci-base, coreutils-base64, coreutils-mkfifo, coreutils-timeout, jsonfilter, curl terpasang otomatis; sesudah pasang, panel ada di menu Status LuCI."
   echo
-  echo "Control Manager: pasang sepasang control-manager + luci-app-control-manager; dependensi dnsmasq-full, nftables, https-dns-proxy, curl, ca-bundle, jsonfilter terpasang otomatis. Langkah aman berurutan: 1) pasang package dengan saklar tetap OFF, 2) reboot, pastikan router boot normal dan LuCI bisa dibuka, 3) LuCI > Services > Control Manager > nyalakan saklar utama, cek dashboard dan Query Log, 4) atur Perangkat/Filters/DNS sesuai kebutuhan, 5) matikan saklar kapan saja untuk kembali normal. CLI: controlmanager status|start|stop|apply|update|log|healthcheck|export|import|backup."
-  echo
-  echo "Optimasi Starlink: pasang sepasang optimasi-starlink + luci-app-optimasi-starlink; dependensi sqm-scripts, kmod-sched-cake, ip, luci-base terpasang otomatis. Lalu LuCI > Services > Optimasi Starlink > nyalakan Saklar Utama > nyalakan fitur satu-satu dan sesuaikan kecepatan SQM dengan paket Starlink. DNS Cepat dilewati otomatis bila AdGuard Home/Control Manager aktif."
+  echo "Optimasi Starlink: pasang sepasang optimasi-starlink + luci-app-optimasi-starlink; dependensi sqm-scripts, kmod-sched-cake, ip, luci-base terpasang otomatis. Lalu LuCI > Services > Optimasi Starlink > nyalakan Saklar Utama > nyalakan fitur satu-satu dan sesuaikan kecepatan SQM dengan paket Starlink. DNS Cepat dilewati otomatis bila AdGuard Home aktif."
   echo
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
   echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
-  echo "- Control Manager 1.0 model baru: baru uji sandbox (parser daftar, whitelist menang, profil per perangkat, jadwal, master OFF bersih, 5 siklus reboot simulasi, log 1 juta baris), BELUM terbukti di hardware. Uji bertahap: install OFF lalu reboot; nyalakan lalu reboot dan cek filter aktif; matikan dan cek internet jalan. Batas: aplikasi VPN/DoH pribadi di perangkat bisa melewati filter DNS; mode blokir REFUSED tidak didukung mesin dnsmasq grup; rata-rata proses adalah perkiraan dari resolusi log detik."
   echo "- Optimasi Starlink belum terbukti di hardware Starlink asli (baru uji sandbox); kecepatan SQM wajib disesuaikan paket Starlink dan pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi."
   echo "- Uji hardware package ini utamanya di 24.10.8; 25.12.6 belum uji hardware."
   echo

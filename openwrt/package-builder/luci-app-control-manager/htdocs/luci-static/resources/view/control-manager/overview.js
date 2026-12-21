@@ -4,7 +4,7 @@
 'require uci';
 'require ui';
 
-/* Control Manager 1.0 — dibuat oleh DzaWrt
+/* Control Manager 1.1 — dibuat oleh DzaWrt
    Penyaring DNS ringan: Dashboard | Query Log | Filters |
    Perangkat | DNS | Pengaturan. Satu tekan = tersimpan + diterapkan. */
 
@@ -31,47 +31,151 @@ var CATS = [
 	[ 'cat_ewallet', 'E-Wallet' ]
 ];
 
+/* Katalog blocklist siap pilih (raw GitHub, format hosts/adblock).
+   Klik kartu = langsung ditambah + enabled. Ukuran hanya perkiraan kasar. */
+var BLOCKLIST_CATALOG = [
+	[ 'AdGuard DNS Filter', 'https://raw.githubusercontent.com/AdguardTeam/AdGuardSDNSFilter/master/Filters/filter.txt', 'Iklan + pelacak, seimbang & ringan', '#2563eb' ],
+	[ 'HaGeZi Light', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/light.txt', 'Paling ringan, minim salah blokir', '#059669' ],
+	[ 'HaGeZi Multi', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/multi.txt', 'Iklan + pelacak + malware, rekomendasi', '#0f766e' ],
+	[ 'HaGeZi Pro', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/pro.txt', 'Lebih agresif dari Multi', '#7c3aed' ],
+	[ 'HaGeZi Ultimate', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/ultimate.txt', 'Paling agresif, risiko salah blokir', '#dc2626' ],
+	[ 'HaGeZi TIF (Threat Intel)', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/tif.txt', 'Malware, phishing, C2, scam', '#b91c1c' ],
+	[ 'HaGeZi DoH/VPN/Proxy bypass', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/doh.txt', 'Cegah bypass lewat DoH/VPN dikenal', '#9333ea' ],
+	[ 'StevenBlack Unified', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts', 'Klasik: iklan + malware', '#334155' ],
+	[ 'StevenBlack + Fakenews', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews/hosts', 'Unified + situs berita palsu', '#475569' ],
+	[ 'StevenBlack + Gambling', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling/hosts', 'Unified + judi', '#b45309' ],
+	[ 'StevenBlack + Porn', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn/hosts', 'Unified + web porno', '#db2777' ],
+	[ 'StevenBlack + Social', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social/hosts', 'Unified + sosmed', '#0891b2' ],
+	[ 'StevenBlack Lengkap', 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn-social/hosts', 'Semua varian StevenBlack', '#1e293b' ],
+	[ 'OISD Big', 'https://raw.githubusercontent.com/sjhgvr/oisd/main/domainswild_big.txt', 'Besar & rapi, minim salah blokir', '#0284c7' ],
+	[ 'OISD Small', 'https://raw.githubusercontent.com/sjhgvr/oisd/main/domainswild_small.txt', 'Versi kecil OISD, ringan', '#38bdf8' ],
+	[ '1Hosts Lite', 'https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/domains.txt', 'Ringan untuk STB/router kecil', '#16a34a' ],
+	[ '1Hosts Pro', 'https://raw.githubusercontent.com/badmojr/1Hosts/master/Pro/domains.txt', 'Lebih lengkap dari Lite', '#15803d' ],
+	[ '1Hosts Xtra', 'https://raw.githubusercontent.com/badmojr/1Hosts/master/Xtra/domains.txt', 'Paling lengkap 1Hosts', '#166534' ],
+	[ 'URLhaus Malware', 'https://raw.githubusercontent.com/curbengh/urlhaus-filter/master/urlhaus-filter-hosts.txt', 'Domain malware aktif (abuse.ch)', '#991b1b' ],
+	[ 'Phishing Army', 'https://raw.githubusercontent.com/PhishingArmy/phishing_army_blocklist/master/phishing_army_blocklist.txt', 'Situs phishing', '#ea580c' ],
+	[ 'Energized Basic', 'https://raw.githubusercontent.com/EnergizedProtection/block/master/basic/formats/hosts.txt', 'Iklan + pelacak seimbang', '#4f46e5' ],
+	[ 'Energized Unified', 'https://raw.githubusercontent.com/EnergizedProtection/block/master/unified/formats/hosts.txt', 'Energized paling lengkap (besar)', '#4338ca' ],
+	[ 'GoodbyeAds', 'https://raw.githubusercontent.com/jerryn70/GoodbyeAds/master/Hosts/GoodbyeAds.txt', 'Iklan HP/aplikasi + pelacak', '#c026d3' ],
+	[ 'AdAway', 'https://raw.githubusercontent.com/AdAway/adaway.github.io/master/hosts.txt', 'Klasik ringan Android', '#65a30d' ],
+	[ 'NoCoin (mining)', 'https://raw.githubusercontent.com/hoshsadiq/adblock-nocoin-list/master/hosts.txt', 'Blokir crypto-mining di browser', '#ca8a04' ],
+	[ 'Spam404', 'https://raw.githubusercontent.com/Spam404/lists/master/main-blacklist.txt', 'Scam, phishing, spam', '#e11d48' ],
+	[ 'Badd-Boyz-Hosts', 'https://raw.githubusercontent.com/mitchellkrogza/Badd-Boyz-Hosts/master/hosts', 'Domain jahat terkurasi', '#57534e' ],
+	[ 'KADhosts', 'https://raw.githubusercontent.com/azet12/KADhosts/master/KADhosts.txt', 'Iklan + pelacak, rapi', '#0d9488' ]
+];
+
+/* Preset DNS: [ nama, upstream, bootstrap, fallback ] — sekali pilih
+   mengisi tiga textarea sekaligus. Bootstrap/fallback selalu plain. */
+var DNS_PRESETS = [
+	[ 'Cloudflare DoH (bawaan, cepat)', 'https://cloudflare-dns.com/dns-query', '1.1.1.1\n1.0.0.1', '1.1.1.1\n1.0.0.1' ],
+	[ 'Cloudflare plain', '1.1.1.1\n1.0.0.1', '1.1.1.1', '8.8.8.8\n9.9.9.9' ],
+	[ 'Cloudflare Family DoH (malware+dewasa)', 'https://family.cloudflare-dns.com/dns-query', '1.1.1.3\n1.0.0.3', '1.1.1.3\n1.0.0.3' ],
+	[ 'Cloudflare Family plain', '1.1.1.3\n1.0.0.3', '1.1.1.3', '9.9.9.9' ],
+	[ 'Google DoH', 'https://dns.google/dns-query', '8.8.8.8\n8.8.4.4', '8.8.8.8\n8.8.4.4' ],
+	[ 'Google plain', '8.8.8.8\n8.8.4.4', '8.8.8.8', '1.1.1.1\n9.9.9.9' ],
+	[ 'Quad9 DoH (anti-malware)', 'https://dns.quad9.net/dns-query', '9.9.9.9\n149.112.112.112', '9.9.9.9\n149.112.112.112' ],
+	[ 'Quad9 plain', '9.9.9.9\n149.112.112.112', '9.9.9.9', '1.1.1.1\n8.8.8.8' ],
+	[ 'AdGuard DoH (anti-iklan)', 'https://dns.adguard-dns.com/dns-query', '94.140.14.14\n94.140.15.15', '94.140.14.14\n94.140.15.15' ],
+	[ 'AdGuard plain', '94.140.14.14\n94.140.15.15', '94.140.14.14', '1.1.1.1\n9.9.9.9' ],
+	[ 'AdGuard Family DoH', 'https://family.adguard-dns.com/dns-query', '94.140.14.15\n94.140.15.16', '94.140.14.15\n94.140.15.16' ],
+	[ 'AdGuard Family plain', '94.140.14.15\n94.140.15.16', '94.140.14.15', '9.9.9.9' ],
+	[ 'OpenDNS DoH', 'https://doh.opendns.com/dns-query', '208.67.222.222\n208.67.220.220', '208.67.222.222\n208.67.220.220' ],
+	[ 'OpenDNS plain', '208.67.222.222\n208.67.220.220', '208.67.222.222', '1.1.1.1\n8.8.8.8' ],
+	[ 'OpenDNS FamilyShield plain', '208.67.222.123\n208.67.220.123', '208.67.222.123', '9.9.9.9' ],
+	[ 'CleanBrowsing Family DoH', 'https://doh.cleanbrowsing.org/doh/family-filter/', '185.228.168.168\n185.228.169.168', '185.228.168.168\n185.228.169.168' ],
+	[ 'CleanBrowsing Family plain', '185.228.168.168\n185.228.169.168', '185.228.168.168', '9.9.9.9' ],
+	[ 'CleanBrowsing Adult DoH', 'https://doh.cleanbrowsing.org/doh/adult-filter/', '185.228.168.10\n185.228.169.11', '185.228.168.10\n185.228.169.11' ],
+	[ 'CleanBrowsing Security DoH', 'https://doh.cleanbrowsing.org/doh/security-filter/', '185.228.168.9\n185.228.169.9', '185.228.168.9\n185.228.169.9' ],
+	[ 'Mullvad DoH (privasi)', 'https://dns.mullvad.net/dns-query', '194.242.2.2', '194.242.2.2\n9.9.9.9' ],
+	[ 'Mullvad plain', '194.242.2.2', '194.242.2.2', '9.9.9.9\n1.1.1.1' ],
+	[ 'ControlD Free DoH', 'https://freedns.controld.com/p0', '76.76.2.0\n76.76.10.0', '76.76.2.0\n76.76.10.0' ],
+	[ 'ControlD plain', '76.76.2.0\n76.76.10.0', '76.76.2.0', '1.1.1.1\n9.9.9.9' ],
+	[ 'DNS0.eu DoH (Eropa, anti-malware)', 'https://dns0.eu', '193.110.81.0\n185.253.5.0', '193.110.81.0\n185.253.5.0' ],
+	[ 'DNS0.eu plain', '193.110.81.0\n185.253.5.0', '193.110.81.0', '9.9.9.9\n1.1.1.1' ],
+	[ 'DNS0 Kids DoH', 'https://kids.dns0.eu', '193.110.81.1\n185.253.5.1', '193.110.81.1\n185.253.5.1' ],
+	[ 'AliDNS DoH (Asia)', 'https://dns.alidns.com/dns-query', '223.5.5.5\n223.6.6.6', '223.5.5.5\n223.6.6.6' ],
+	[ 'AliDNS plain', '223.5.5.5\n223.6.6.6', '223.5.5.5', '1.1.1.1\n8.8.8.8' ],
+	[ 'Tencent DNSPod DoH (Asia)', 'https://doh.pub/dns-query', '119.29.29.29\n182.254.116.116', '119.29.29.29\n182.254.116.116' ],
+	[ 'Tencent DNSPod plain', '119.29.29.29\n182.254.116.116', '119.29.29.29', '223.5.5.5\n1.1.1.1' ],
+	[ 'Yandex DoH', 'https://common.dot.dns.yandex.net/dns-query', '77.88.8.8\n77.88.8.1', '77.88.8.8\n77.88.8.1' ],
+	[ 'Yandex plain', '77.88.8.8\n77.88.8.1', '77.88.8.8', '1.1.1.1\n9.9.9.9' ],
+	[ 'Yandex Family plain', '77.88.8.7\n77.88.8.3', '77.88.8.7', '9.9.9.9' ],
+	[ 'Campuran tercepat (Cloudflare+Google+Quad9 plain)', '1.1.1.1\n8.8.8.8\n9.9.9.9', '1.1.1.1\n8.8.8.8', '1.0.0.1\n8.8.4.4\n149.112.112.112' ]
+];
+
+function fmtNum(v) {
+	var n = Number(v) || 0;
+	try { return n.toLocaleString('id-ID'); } catch (e) { return String(n); }
+}
+
+
 var CSS = [
-	'.dzg{font-family:inherit;max-width:980px;margin:0 auto}',
+	/* Kartu selalu putih + teks gelap tegas: terbaca di tema LuCI gelap/terang. */
+	'.dzg{font-family:inherit;max-width:980px;margin:0 auto;color:#0f172a}',
 	'.dzg *{box-sizing:border-box}',
 	'.dzg-hero{border-radius:16px;padding:16px;color:#fff;background:linear-gradient(120deg,#0f766e,#2563eb 55%,#7c3aed);box-shadow:0 6px 20px rgba(37,99,235,.35);margin-bottom:12px}',
 	'.dzg-hero h2{margin:0 0 4px;font-size:22px;color:#fff}',
-	'.dzg-hero p{margin:0;opacity:.92;font-size:13px}',
+	'.dzg-hero p{margin:0;color:#eff6ff;font-size:13px;line-height:1.5}',
 	'.dzg-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}',
-	'.dzg-tab{border:0;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer;background:#e2e8f0;color:#1e293b;transition:all .18s}',
-	'.dzg-tab.on{background:linear-gradient(120deg,#0f766e,#2563eb);color:#fff;transform:translateY(-1px)}',
-	'.dzg-card{background:var(--background-color-high,#fff);border:1px solid rgba(100,116,139,.25);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 10px rgba(15,23,42,.06)}',
-	'.dzg-card h3{margin:0 0 10px;font-size:16px}',
+	'.dzg-tab{border:2px solid #cbd5e1;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer;background:#fff;color:#0f172a;transition:transform .15s,box-shadow .15s,background .15s,color .15s}',
+	'.dzg-tab:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 6px 14px rgba(37,99,235,.35);border-color:#2563eb;color:#1d4ed8}',
+	'.dzg-tab:active{transform:scale(.94);box-shadow:0 2px 6px rgba(37,99,235,.35)}',
+	'.dzg-tab.on{background:linear-gradient(120deg,#0f766e,#2563eb);color:#fff;border-color:transparent;transform:translateY(-1px);box-shadow:0 6px 16px rgba(37,99,235,.45)}',
+	'.dzg-card{background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-top:4px solid #2563eb;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 4px 14px rgba(15,23,42,.14)}',
+	'.dzg-card h3{margin:0 0 10px;font-size:16px;color:#0f172a}',
+	'.dzg-card label{color:#0f172a;font-weight:700;font-size:12px}',
 	'.dzg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}',
-	'.dzg-stat{border-radius:14px;padding:14px;color:#fff;text-align:center}',
-	'.dzg-stat b{display:block;font-size:26px;line-height:1.1}',
-	'.dzg-stat span{font-size:12px;opacity:.92}',
+	'.dzg-stat{border-radius:14px;padding:14px;color:#fff;text-align:center;box-shadow:0 4px 12px rgba(15,23,42,.25);transition:transform .15s}',
+	'.dzg-stat:hover{transform:translateY(-2px) scale(1.02)}',
+	'.dzg-stat b{display:block;font-size:26px;line-height:1.1;color:#fff;word-break:break-all}',
+	'.dzg-stat span{font-size:12px;color:#fff;font-weight:600}',
 	'.dzg-s1{background:linear-gradient(135deg,#2563eb,#06b6d4)}.dzg-s2{background:linear-gradient(135deg,#dc2626,#f97316)}',
-	'.dzg-s3{background:linear-gradient(135deg,#7c3aed,#db2777)}.dzg-s4{background:linear-gradient(135deg,#059669,#84cc16)}',
-	'.dzg-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed rgba(100,116,139,.25)}',
+	'.dzg-s3{background:linear-gradient(135deg,#7c3aed,#db2777)}.dzg-s4{background:linear-gradient(135deg,#059669,#65a30d)}',
+	'.dzg-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed #cbd5e1;color:#0f172a}',
 	'.dzg-row:last-child{border-bottom:0}',
-	'.dzg-row small{display:block;opacity:.75;font-size:12px}',
-	'.dzg-sw{position:relative;width:52px;height:28px;flex:0 0 auto;border:0;border-radius:999px;background:#94a3b8;cursor:pointer;transition:background .2s}',
-	'.dzg-sw:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 4px rgba(0,0,0,.35)}',
+	'.dzg-row b{color:#0f172a}.dzg-row span{color:#0f172a}',
+	'.dzg-row small{display:block;color:#334155;font-size:12px;line-height:1.45;word-break:break-all}',
+	'.dzg-sw{position:relative;width:52px;height:28px;flex:0 0 auto;border:0;border-radius:999px;background:#64748b;cursor:pointer;transition:background .2s,transform .15s,box-shadow .15s}',
+	'.dzg-sw:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s,transform .15s;box-shadow:0 1px 4px rgba(0,0,0,.4)}',
+	'.dzg-sw:hover{transform:scale(1.08);box-shadow:0 4px 12px rgba(22,163,74,.45)}',
+	'.dzg-sw:active{transform:scale(.92)}.dzg-sw:active:after{transform:scale(1.15)}',
 	'.dzg-sw.on{background:#16a34a}.dzg-sw.on:after{left:27px}',
 	'.dzg-sw.big{width:76px;height:40px}.dzg-sw.big:after{width:32px;height:32px;top:4px;left:4px}.dzg-sw.big.on:after{left:40px}',
-	'.dzg-sw:disabled{opacity:.55;cursor:wait}',
-	'.dzg-btn{border:0;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer;background:linear-gradient(120deg,#0f766e,#2563eb);color:#fff}',
-	'.dzg-btn.alt{background:#e2e8f0;color:#1e293b}.dzg-btn.danger{background:linear-gradient(120deg,#dc2626,#f97316)}',
-	'.dzg-btn:disabled{opacity:.55;cursor:wait}',
-	'.dzg-in{width:100%;padding:8px 10px;border:1px solid rgba(100,116,139,.45);border-radius:10px;background:transparent;color:inherit}',
-	'textarea.dzg-in{min-height:84px;font-family:monospace;font-size:12px}',
+	'.dzg-sw:disabled{opacity:.55;cursor:wait;transform:none}',
+	'.dzg-btn{border:0;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer;background:linear-gradient(120deg,#0f766e,#2563eb);color:#fff;box-shadow:0 3px 10px rgba(37,99,235,.35);transition:transform .15s,box-shadow .15s,filter .15s}',
+	'.dzg-btn:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 8px 18px rgba(37,99,235,.45);filter:brightness(1.12)}',
+	'.dzg-btn:active{transform:scale(.94);box-shadow:0 2px 6px rgba(37,99,235,.4)}',
+	'.dzg-btn.alt{background:#e2e8f0;color:#0f172a;border:1px solid #94a3b8;box-shadow:0 3px 8px rgba(15,23,42,.15)}',
+	'.dzg-btn.danger{background:linear-gradient(120deg,#dc2626,#f97316);box-shadow:0 3px 10px rgba(220,38,38,.35)}',
+	'.dzg-btn:disabled{opacity:.55;cursor:wait;transform:none}',
+	'.dzg-tab:focus-visible,.dzg-btn:focus-visible,.dzg-sw:focus-visible,.dzg-in:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}',
+	'.dzg-in{width:100%;padding:8px 10px;border:1.5px solid #94a3b8;border-radius:10px;background:#f8fafc;color:#0f172a;font-size:13px}',
+	'.dzg-in::placeholder{color:#64748b;opacity:1}',
+	'select.dzg-in option{background:#fff;color:#0f172a}',
+	'textarea.dzg-in{min-height:84px;font-family:monospace;font-size:12px;line-height:1.5}',
 	'.dzg-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px}',
-	'.dzg-f label{font-size:12px;font-weight:700;display:block;margin-bottom:4px}',
-	'.dzg-table{width:100%;border-collapse:collapse;font-size:12px}',
-	'.dzg-table th,.dzg-table td{padding:6px 8px;border-bottom:1px solid rgba(100,116,139,.2);text-align:left;word-break:break-all}',
+	'.dzg-f label{font-size:12px;font-weight:700;display:block;margin-bottom:4px;color:#0f172a}',
+	'.dzg-table{width:100%;border-collapse:collapse;font-size:12px;background:#fff;color:#0f172a}',
+	'.dzg-table th{padding:7px 8px;text-align:left;background:linear-gradient(120deg,#1e40af,#0f766e);color:#fff;font-weight:700}',
+	'.dzg-table td{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;word-break:break-all;color:#0f172a;background:#fff}',
+	'.dzg-table tr:nth-child(even) td{background:#f1f5f9}',
+	'.dzg-table tr:hover td{background:#dbeafe}',
 	'.dzg-pill{display:inline-block;border-radius:999px;padding:2px 9px;font-weight:700;font-size:11px;color:#fff}',
-	'.dzg-pill.ok{background:#16a34a}.dzg-pill.no{background:#dc2626}',
+	'.dzg-pill.ok{background:#15803d}.dzg-pill.no{background:#dc2626}',
 	'.dzg-bars{display:flex;align-items:flex-end;gap:2px;height:74px;margin-top:8px}',
-	'.dzg-bar{flex:1;background:linear-gradient(180deg,#06b6d4,#2563eb);border-radius:3px 3px 0 0;min-height:2px}',
-	'.dzg-note{font-size:12px;opacity:.85;line-height:1.55}',
+	'.dzg-bar{flex:1;background:linear-gradient(180deg,#06b6d4,#2563eb);border-radius:3px 3px 0 0;min-height:2px;transition:transform .15s}',
+	'.dzg-bar:hover{transform:scaleY(1.05);background:linear-gradient(180deg,#f59e0b,#dc2626)}',
+	'.dzg-note{font-size:12px;color:#1e293b;line-height:1.55}',
 	'.dzg-scroll{overflow-x:auto;max-height:460px;overflow-y:auto}',
-	'@media(max-width:560px){.dzg-hero h2{font-size:19px}.dzg-stat b{font-size:21px}.dzg-tab{padding:7px 11px;font-size:13px}}'
+	'.dzg-cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:8px;margin:10px 0}',
+	'.dzg-catitem{text-align:left;border:1.5px solid #cbd5e1;border-left:6px solid #2563eb;border-radius:12px;background:#f8fafc;color:#0f172a;padding:9px 11px;cursor:pointer;transition:transform .15s,box-shadow .15s,background .15s}',
+	'.dzg-catitem:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 8px 16px rgba(15,23,42,.2);background:#eff6ff}',
+	'.dzg-catitem:active{transform:scale(.96)}',
+	'.dzg-catitem b{display:block;font-size:13px;color:#0f172a}',
+	'.dzg-catitem small{display:block;color:#334155;font-size:11px;line-height:1.4;margin-top:2px}',
+	'.dzg-catitem .dzg-add{display:inline-block;margin-top:6px;font-size:11px;font-weight:800;color:#fff;background:#16a34a;border-radius:999px;padding:2px 9px}',
+	'.dzg-catitem.used{opacity:.65;cursor:default}.dzg-catitem.used .dzg-add{background:#64748b}',
+	'@media(max-width:560px){.dzg-hero h2{font-size:19px}.dzg-stat b{font-size:21px}.dzg-tab{padding:7px 11px;font-size:13px}.dzg-cat{grid-template-columns:1fr 1fr}}'
 ].join('\n');
 
 function toast(msg, ok) {
@@ -108,7 +212,7 @@ return view.extend({
 			E('style', {}, CSS),
 			E('div', { 'class': 'dzg-hero' }, [
 				E('h2', {}, '🛡️ Control Manager'),
-				E('p', {}, 'Penyaring DNS ringan buatan DzaWrt: blokir iklan & web porno, atur per perangkat, pantau query. Saklar OFF = internet normal dan reboot aman.')
+				E('p', {}, 'Control Manager 1.1 · Penyaring DNS ringan buatan DzaWrt: blokir iklan & web porno, atur per perangkat, pantau query. Saklar OFF = internet normal dan reboot aman.')
 			]),
 			E('div', { 'class': 'dzg-tabs', 'id': 'dzg-tabs' }),
 			E('div', { 'id': 'dzg-body' })
@@ -213,7 +317,7 @@ return view.extend({
 		var bars = E('div', { 'class': 'dzg-bars' });
 		(d.hourly || []).forEach(function(v, h) {
 			bars.appendChild(E('div', {
-				'class': 'dzg-bar', 'title': ('0' + h).slice(-2) + ':00 — ' + v + ' query',
+				'class': 'dzg-bar', 'title': ('0' + h).slice(-2) + ':00 — ' + fmtNum(v) + ' query',
 				'style': 'height:' + Math.max(3, Math.round(v * 100 / max)) + '%'
 			}));
 		});
@@ -222,7 +326,7 @@ return view.extend({
 			return E('div', {}, items.map(function(it) {
 				return E('div', { 'class': 'dzg-row' }, [
 					E('span', {}, it[key] || it.ip || '-'),
-					E('b', {}, String(it.count))
+					E('b', {}, fmtNum(it.count))
 				]);
 			}));
 		}
@@ -245,15 +349,15 @@ return view.extend({
 					'Cara pakai: nyalakan saklar, selesai — semua perangkat LAN otomatis terfilter. Matikan saklar, internet langsung normal lagi. Sesudah reboot filter menyala lagi sendiri hanya bila saklar ON.')
 			]),
 			E('div', { 'class': 'dzg-grid', 'style': 'margin-bottom:12px' }, [
-				E('div', { 'class': 'dzg-stat dzg-s1' }, [ E('b', {}, String(d.total || 0)), E('span', {}, 'Total query DNS') ]),
-				E('div', { 'class': 'dzg-stat dzg-s2' }, [ E('b', {}, String(d.blocked || 0)), E('span', {}, 'Diblokir') ]),
+				E('div', { 'class': 'dzg-stat dzg-s1' }, [ E('b', {}, fmtNum(d.total)), E('span', {}, 'Total query DNS') ]),
+				E('div', { 'class': 'dzg-stat dzg-s2' }, [ E('b', {}, fmtNum(d.blocked)), E('span', {}, 'Diblokir') ]),
 				E('div', { 'class': 'dzg-stat dzg-s3' }, [ E('b', {}, (d.blocked_pct || 0) + '%'), E('span', {}, 'Persen diblokir') ]),
 				E('div', { 'class': 'dzg-stat dzg-s4' }, [ E('b', {}, (d.avg_ms || 0) + ' ms'), E('span', {}, 'Rata-rata proses (perkiraan log)') ])
 			]),
 			E('div', { 'class': 'dzg-card' }, [
 				E('h3', {}, '📈 Query per jam'),
 				bars,
-				E('p', { 'class': 'dzg-note' }, '00.00 di kiri sampai 23.00 di kanan.')
+				E('p', { 'class': 'dzg-note' }, '00.00 di kiri sampai 23.00 di kanan. Angka jutaan query tetap ringan: statistik dihitung dari cache query log tersimpan (dibatasi retensi di Pengaturan, tampilan Query Log maks 400 baris per muat) — bila log lama dipangkas, total mengikuti sisa log, bukan hilang diam-diam.')
 			]),
 			E('div', { 'class': 'dzg-grid' }, [
 				E('div', { 'class': 'dzg-card' }, [ E('h3', {}, '🔝 Domain teratas'), topList(d.top_domains, 'domain') ]),
@@ -356,6 +460,47 @@ return view.extend({
 					} }, 'Hapus')
 				])));
 		});
+		/* Katalog: klik kartu = tambah + enabled langsung. */
+		var usedUrls = {};
+		bls.forEach(function(s) { if (s.url) usedUrls[s.url] = true; });
+		blCard.appendChild(E('h3', { 'style': 'margin-top:16px' }, '📚 Katalog blocklist — klik untuk tambah'));
+		blCard.appendChild(E('p', { 'class': 'dzg-note' },
+			BLOCKLIST_CATALOG.length + ' pilihan siap pakai dari GitHub. Klik satu kartu, daftar langsung ditambah dan dinyalakan; sesudah itu tekan 🔄 Update sekarang untuk mengunduh. Jangan nyalakan semua sekaligus di STB kecil — 1–3 daftar seimbang biasanya cukup, daftar besar/agresif bisa memperlambat dan salah blokir.'));
+		var catSearch = E('input', { 'class': 'dzg-in', 'placeholder': '🔍 Cari katalog… mis. hagezi, porn, phishing' });
+		var catGrid = E('div', { 'class': 'dzg-cat' });
+		function drawCatalog() {
+			var q = catSearch.value.trim().toLowerCase();
+			catGrid.innerHTML = '';
+			var shown = 0;
+			BLOCKLIST_CATALOG.forEach(function(it) {
+				if (q && (it[0] + ' ' + it[2]).toLowerCase().indexOf(q) < 0) return;
+				shown++;
+				var used = !!usedUrls[it[1]];
+				catGrid.appendChild(E('button', {
+					'class': 'dzg-catitem' + (used ? ' used' : ''),
+					'style': 'border-left-color:' + it[3],
+					'title': it[1],
+					'click': function() {
+						if (used) { toast(it[0] + ' sudah ada di daftar kamu.', false); return; }
+						var sid = uci.add('controlmanager', 'blocklist');
+						uci.set('controlmanager', sid, 'name', it[0]);
+						uci.set('controlmanager', sid, 'url', it[1]);
+						uci.set('controlmanager', sid, 'enabled', '1');
+						self.saveApply(it[0] + ' ditambah + dinyalakan. Tekan Update untuk mengunduh.');
+					}
+				}, [
+					E('b', {}, it[0]),
+					E('small', {}, it[2]),
+					E('span', { 'class': 'dzg-add' }, used ? '✓ Sudah ditambah' : '➕ Tambah + nyalakan')
+				]));
+			});
+			if (!shown) catGrid.appendChild(E('p', { 'class': 'dzg-note' }, 'Tidak ada katalog cocok dengan pencarian itu.'));
+		}
+		catSearch.addEventListener('input', drawCatalog);
+		blCard.appendChild(catSearch);
+		blCard.appendChild(catGrid);
+		drawCatalog();
+		blCard.appendChild(E('h3', { 'style': 'margin-top:14px' }, '✏️ Atau tambah manual'));
 		var newName = E('input', { 'class': 'dzg-in', 'placeholder': 'Nama daftar' });
 		var newUrl = E('input', { 'class': 'dzg-in', 'placeholder': 'URL raw GitHub (hosts/adblock)' });
 		blCard.appendChild(E('div', { 'class': 'dzg-f', 'style': 'margin-top:10px' }, [
@@ -523,21 +668,24 @@ return view.extend({
 
 	tabDns: function() {
 		var self = this;
-		var preset = E('select', { 'class': 'dzg-in' }, [
-			E('option', { 'value': '' }, 'Preset cepat…'),
-			E('option', { 'value': 'https://cloudflare-dns.com/dns-query' }, 'Cloudflare DoH (bawaan)'),
-			E('option', { 'value': 'https://dns.google/dns-query' }, 'Google DoH'),
-			E('option', { 'value': 'https://dns.quad9.net/dns-query' }, 'Quad9 DoH'),
-			E('option', { 'value': '1.1.1.1\n1.0.0.1' }, 'Cloudflare plain'),
-			E('option', { 'value': '8.8.8.8\n8.8.4.4' }, 'Google plain'),
-			E('option', { 'value': '9.9.9.9\n149.112.112.112' }, 'Quad9 plain')
-		]);
+		var preset = E('select', { 'class': 'dzg-in' },
+			[ E('option', { 'value': '' }, 'Preset cepat… (' + DNS_PRESETS.length + ' pilihan)') ]
+			.concat(DNS_PRESETS.map(function(pr, i) {
+				return E('option', { 'value': String(i) }, pr[0]);
+			})));
 		var upstream = E('textarea', { 'class': 'dzg-in' }, lines(uci.get('controlmanager', 'dns', 'upstream')));
-		preset.addEventListener('change', function() {
-			if (preset.value) upstream.value = preset.value;
-		});
 		var bootstrap = E('textarea', { 'class': 'dzg-in' }, lines(uci.get('controlmanager', 'dns', 'bootstrap')));
 		var fallback = E('textarea', { 'class': 'dzg-in' }, lines(uci.get('controlmanager', 'dns', 'fallback')));
+		var presetNote = E('p', { 'class': 'dzg-note' },
+			'Pilih preset: upstream + bootstrap + fallback langsung terisi sekaligus. Periksa isinya, lalu tekan 💾 Simpan & terapkan di bawah. DoH = terenkripsi; plain = IP biasa, biasanya paling cepat/stabil di modem.');
+		preset.addEventListener('change', function() {
+			if (preset.value === '') return;
+			var pr = DNS_PRESETS[Number(preset.value)];
+			if (!pr) return;
+			upstream.value = pr[1]; bootstrap.value = pr[2]; fallback.value = pr[3];
+			presetNote.textContent = '✅ Preset "' + pr[0] + '" mengisi upstream + bootstrap + fallback. Tekan 💾 Simpan & terapkan untuk memakai.';
+			toast('Preset ' + pr[0] + ' terisi. Jangan lupa Simpan & terapkan.');
+		});
 		var cacheSize = E('input', { 'class': 'dzg-in', 'type': 'number',
 			'value': uci.get('controlmanager', 'dns', 'cache_size') || '1000' });
 		var blockMode = E('select', { 'class': 'dzg-in' }, [
@@ -548,12 +696,13 @@ return view.extend({
 		return E('div', { 'class': 'dzg-card' }, [
 			E('h3', {}, '🌐 Pengaturan DNS'),
 			E('p', { 'class': 'dzg-note' },
-				'Upstream = DNS tujuan sesudah filter. DoH (https://…) terenkripsi lewat instance sendiri; plain = IP DNS biasa. Bootstrap dipakai mencari alamat server DoH. Fallback plain dipakai bila upstream utama gagal. DNS utama router tidak diubah sama sekali.'),
+				'Upstream = DNS tujuan sesudah filter. DoH (https://…) terenkripsi lewat instance sendiri; plain = IP DNS biasa. Bootstrap dipakai mencari alamat server DoH. Fallback plain dipakai bila upstream utama gagal. Saat saklar ON dan LAN siap, Forwards utama difokuskan ke 1 port Control Manager 127.0.0.1#55401; saklar OFF mengembalikan Forwards lama persis.'),
 			E('div', { 'class': 'dzg-f' }, [
-				E('div', {}, [ E('label', {}, 'Preset upstream'), preset ]),
+				E('div', {}, [ E('label', {}, 'Preset DNS cepat (upstream+bootstrap+fallback)'), preset ]),
 				E('div', {}, [ E('label', {}, 'Mode blokir'), blockMode ]),
 				E('div', {}, [ E('label', {}, 'Ukuran cache (entri)'), cacheSize ])
 			]),
+			presetNote,
 			E('label', {}, 'Upstream (satu per baris: URL DoH atau IP plain)'), upstream,
 			E('label', {}, 'Bootstrap DNS (plain)'), bootstrap,
 			E('label', {}, 'Fallback DNS (plain)'), fallback,
@@ -622,7 +771,7 @@ return view.extend({
 			E('div', { 'class': 'dzg-card' }, [
 				E('h3', {}, 'ℹ️ Tentang & kegunaan'),
 				E('p', { 'class': 'dzg-note' },
-					'Control Manager 1.0 dibuat oleh DzaWrt. Kegunaan: menyaring DNS seluruh LAN (iklan, web porno, kategori per perangkat) tanpa daemon berat dan tanpa mengubah DNS utama router. Model baru ringan tanpa init boot: install saklar OFF diam total, layanan hanya jalan manual, resume sesudah reboot lewat hotplug LAN. Batas jujur: aplikasi VPN / DoH pribadi di HP bisa melewati filter DNS; kategori hanya sekuat daftar domainnya. CLI: controlmanager status|start|stop|apply|update|log.')
+					'Control Manager 1.1 dibuat oleh DzaWrt. Kegunaan: menyaring DNS seluruh LAN (iklan, web porno, kategori per perangkat) tanpa daemon berat dan tanpa mengubah DNS utama router. Model baru ringan tanpa init boot: install saklar OFF diam total, layanan hanya jalan manual, resume sesudah reboot lewat hotplug LAN. Batas jujur: aplikasi VPN / DoH pribadi di HP bisa melewati filter DNS; kategori hanya sekuat daftar domainnya. CLI: controlmanager status|start|stop|apply|update|log.')
 			])
 		]);
 	}

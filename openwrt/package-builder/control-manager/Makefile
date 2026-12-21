@@ -6,12 +6,14 @@
 # KEAMANAN BOOT: TIDAK ada init script, rc.d, uci-defaults, procd
 # trigger, atau reload trigger. Saklar bawaan OFF = install dan
 # reboot diam total. Resume hanya hotplug LAN ifup sesudah IP LAN
-# siap, dan hotplug keluar seketika bila saklar mati. DNS utama
-# router tidak pernah disentuh.
+# siap, dan hotplug keluar seketika bila saklar mati. Forwards DNS
+# utama hanya difokuskan ke 127.0.0.1#55401 sesudah ON + apply
+# berhasil + LAN siap (cadangan persis /etc/controlmanager/
+# main-dns.bak, pulih persis saat OFF/stop/fail-open/watchdog).
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=control-manager
-PKG_VERSION:=1.0
+PKG_VERSION:=1.1
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
@@ -27,7 +29,7 @@ define Package/control-manager
 endef
 
 define Package/control-manager/description
-  Dibuat oleh DzaWrt. Control Manager 1.0: penyaring DNS ringan untuk
+  Dibuat oleh DzaWrt. Control Manager 1.1: penyaring DNS ringan untuk
   OpenWrt dengan dashboard (total query, diblokir, persen, rata-rata
   proses, top domain/perangkat, grafik jam), Query Log detail,
   Filters satu tempat (blocklist GitHub AdGuard DNS filter/HaGeZi
@@ -36,10 +38,17 @@ define Package/control-manager/description
   kategori (Anti Iklan, Web Porn, Sosmed, Streaming, YouTube,
   TikTok, WhatsApp, Games, E-Wallet) plus jadwal, dan pengaturan
   DNS (upstream DoH/plain, bootstrap, fallback, cache, parallel,
-  mode blokir, safe search). Model ringan tanpa daemon DNS baru dan
-  tanpa init boot: saklar OFF berarti diam total dan reboot aman;
-  layanan hanya jalan manual dari LuCI/CLI, resume sesudah reboot
-  lewat hotplug LAN. DNS utama router tidak disentuh. Boot-safety
+  mode blokir, safe search). Web Porn global (parental) berdiri
+  sendiri dari filtering dan melindungi perangkat filter-sendiri
+  kecuali dimatikan eksplisit per perangkat. Model ringan tanpa
+  daemon DNS baru dan tanpa init boot: saklar OFF berarti diam
+  total dan reboot aman; layanan hanya jalan manual dari LuCI/CLI,
+  resume sesudah reboot lewat hotplug LAN sesudah IP LAN siap.
+  Sesudah apply berhasil, Forwards DNS utama fokus hanya
+  127.0.0.1#55401 + noresolv agar query ke IP router ikut terfilter;
+  Forwards+noresolv lama dicadangkan persis sekali di
+  /etc/controlmanager/main-dns.bak dan dipulihkan persis saat
+  OFF/stop/fail-open/watchdog grup mati. Boot-safety
   berlapis: watchdog fail-open, deteksi bentrok/loop DNS lokal lain
   batal aman, apply atomik rollback. Anti-bypass DoH/DoT/ECH
   canary, SNI filter opsional, statistik per perangkat,
@@ -75,8 +84,9 @@ define Package/control-manager/postinst
 [ -n "$$IPKG_INSTROOT" ] && exit 0
 echo ""
 echo "============================================================"
-echo " Control Manager 1.0 terpasang (dibuat oleh DzaWrt)"
+echo " Control Manager 1.1 terpasang (dibuat oleh DzaWrt)"
 echo " Saklar utama bawaan OFF: reboot aman, belum memfilter."
+echo " Forwards DNS utama belum disentuh saat install/boot."
 echo " Langkah: 1) reboot dulu saklar OFF, pastikan LuCI normal."
 echo "          2) LuCI > Services > Control Manager > nyalakan."
 echo "          3) Matikan kapan saja: internet langsung normal."
