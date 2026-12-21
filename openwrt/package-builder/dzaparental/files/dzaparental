@@ -58,7 +58,7 @@ apply_worker() {
 		[ "$rev" = "$applied" ] && break
 		echo "$rev" > /tmp/parental.applying
 		rm -f /tmp/parental.apply.error
-		if /etc/init.d/dzaparental restart >>/tmp/parental.apply.log 2>&1 && apply_verify; then
+		if /usr/lib/dzaparental/dzaparental restart >>/tmp/parental.apply.log 2>&1 && apply_verify; then
 			echo "$rev" > /tmp/parental.applied
 		else
 			[ -s /tmp/parental.apply.error ] || echo "Penerapan gagal; cek logread -e parental" > /tmp/parental.apply.error
@@ -180,7 +180,7 @@ status_json() {
 	elif [ -z "$sni_state" ]; then
 		if [ "$sni_active" = 1 ]; then sni_state=aktif
 		else sni_state=belum
-			sni_reason="layanan belum menerapkan aturan SNI; jalankan /etc/init.d/dzaparental restart lalu cek logread -e parental"
+			sni_reason="layanan belum menerapkan aturan SNI; jalankan /usr/lib/dzaparental/dzaparental restart lalu cek logread -e parental"
 		fi
 	fi
 	rev=$(apply_rev); applied=$(cat /tmp/parental.applied 2>/dev/null || echo 0)
@@ -373,7 +373,7 @@ restore_config() {
 		echo "Pemulihan gagal."; return 1; }
 	dz_ensure_dirs; chmod 600 "$D/white" "$D/black" 2>/dev/null
 	if [ "$1" = --async ]; then apply_async; return 0; fi
-	/etc/init.d/dzaparental restart
+	/usr/lib/dzaparental/dzaparental restart
 	echo "Cadangan dipulihkan dari $in"
 }
 
@@ -398,7 +398,7 @@ case "${1:-status}" in
 		lock /var/lock/parental-rev; rev=$(( $(apply_rev) + 1 )); echo "$rev" > /tmp/parental.rev; lock -u /var/lock/parental-rev
 		lock /var/lock/parental
 		rm -f /tmp/parental.apply.error
-		if /etc/init.d/dzaparental restart && apply_verify; then echo "$rev" > /tmp/parental.applied; rm -f /tmp/parental.apply.error; rc=0
+		if /usr/lib/dzaparental/dzaparental restart && apply_verify; then echo "$rev" > /tmp/parental.applied; rm -f /tmp/parental.apply.error; rc=0
 		else [ -s /tmp/parental.apply.error ] || echo "Penerapan gagal; cek logread -e parental" > /tmp/parental.apply.error; echo "$rev" > /tmp/parental.applied; rc=1; fi
 		lock -u /var/lock/parental; exit $rc ;;
 	update)
@@ -417,7 +417,7 @@ case "${1:-status}" in
 		if nft list tables inet 2>/dev/null | grep -qx 'table inet parental'; then
 			echo "nft parental : AKTIF ($(wc -l < /tmp/parental/groups 2>/dev/null || echo 0) grup dnsmasq)"
 		elif [ "$PARENTAL" != 1 ]; then echo "nft parental : MATI (Saklar Utama mati)"
-		else echo "nft parental : TIDAK AKTIF (jalankan: /etc/init.d/dzaparental restart)"; fi
+		else echo "nft parental : TIDAK AKTIF (jalankan: /usr/lib/dzaparental/dzaparental restart)"; fi
 		if [ "${SNI_ENABLED:-1}" != 1 ]; then echo "SNI          : DIMATIKAN dari konfigurasi"
 		elif [ -f /tmp/parental/sni ]; then echo "SNI          : AKTIF (kategori: $(cat /tmp/parental/sni.cats 2>/dev/null))"
 		else echo "SNI          : TIDAK AKTIF - $(cat /tmp/parental/sni.reason 2>/dev/null || /usr/lib/dzaparental/sni.sh cek 2>&1)"; fi

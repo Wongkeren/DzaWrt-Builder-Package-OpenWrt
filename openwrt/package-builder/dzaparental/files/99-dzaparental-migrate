@@ -1,4 +1,4 @@
 #!/bin/sh
-# Migrasi sekali jalan v3.x -> UCI + pembersihan GUI lama (lihat migrate.sh).
-[ -x /usr/lib/dzaparental/migrate.sh ] && /usr/lib/dzaparental/migrate.sh
+# 6.3: berkas ini TIDAK lagi dipasang ke /etc/uci-defaults dan
+# tidak dijalankan saat boot. Migrasi hanya dari postinst.
 exit 0

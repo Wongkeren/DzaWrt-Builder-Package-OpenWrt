@@ -1,12 +1,23 @@
 #!/bin/sh
-# dzaparental 4.1-r3 — interface naik (WAN/wwan/tether/Nikki):
-# beri jeda singkat agar rute/DNS siap, lalu cek unduh daftar
-# otomatis. autoupdate.sh sendiri yang memutuskan perlu/tidak
-# (daftar segar = tidak unduh, offline = menunggu + backoff).
+# dzaparental 6.3 — satu-satunya pintu resume sesudah reboot,
+# TANPA init boot/rc.d/uci-defaults (bukti hardware Farid
+# 21-12-2026: fresh install 6.2 saklar OFF reboot stuck ubus).
+# Hotplug iface jalan dari netifd sesudah interface naik, jauh
+# sesudah procd/ubus/network boot selesai.
+# - lan ifup + Saklar Utama NYALA: spawn boot-wait (menunggu IP
+#   LAN + DHCP/DNS utama siap, baru restart layanan manual).
+# - lan ifup + saklar MATI: satu baca UCI lalu keluar, nol
+#   sentuhan lain. Boot benar-benar tanpa dzaparental.
+# - interface lain ifup (WAN/wwan/tether): cek unduh daftar
+#   otomatis seperti dulu, dengan masa tenang boot 180 detik.
 [ "$ACTION" = ifup ] || exit 0
-# 5.8 masa tenang boot: ifup beruntun saat boot (lan/wifi/modem/
-# tunnel) tidak boleh memicu probe/unduh/restart berantai. Sched
-# tiap menit menangkap sesudah boot menetap.
+if [ "$INTERFACE" = lan ]; then
+	[ "$(uci -q get parental.main.enabled 2>/dev/null)" = 1 ] || exit 0
+	[ -e /tmp/parental.boot.applied ] && exit 0
+	. /usr/lib/dzaparental/common.sh
+	dz_spawn_boot_waiter
+	exit 0
+fi
 _up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)
 [ "${_up:-999999}" -lt 180 ] && exit 0
 [ -x /usr/lib/dzaparental/autoupdate.sh ] || exit 0

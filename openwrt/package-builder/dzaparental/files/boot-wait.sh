@@ -1,5 +1,5 @@
 #!/bin/sh
-# dzaparental 6.2 — penunda boot: tunggu IP LAN naik + DHCP/DNS
+# dzaparental 6.3 — penunda resume (hotplug LAN ifup): tunggu IP LAN naik + DHCP/DNS
 # utama siap, baru terapkan filter (saklar nyala) atau bersihkan
 # sisa DNS lama (saklar mati). Selama menunggu tidak menyentuh
 # nft/iptables/uci/dnsmasq sama sekali, jadi boot/LuCI/ping LAN
@@ -38,7 +38,10 @@ dz_sync_config
 . "$DZ_CONF"
 if [ "${PARENTAL:-0}" = 1 ]; then
 	logger -t parental "boot: LAN/DHCP siap, menerapkan filter dzaparental"
-	"${DZ_INIT:-/etc/init.d/dzaparental}" restart >/dev/null 2>&1
+	# 6.3: tandai boot sudah terlihat agar start_service tidak
+	# menunda lagi ke waiter kedua; LAN/DHCP sudah siap di sini.
+	: > /tmp/parental.boot.seen
+	"${DZ_INIT:-/usr/lib/dzaparental/dzaparental}" restart >/dev/null 2>&1
 else
 	# Saklar mati: hanya bersihkan sisa pengarahan DNS versi lama
 	# sekarang sesudah LAN siap (idempoten, bersih = tanpa commit).

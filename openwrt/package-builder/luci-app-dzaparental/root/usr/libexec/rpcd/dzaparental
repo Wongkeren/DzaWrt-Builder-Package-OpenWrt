@@ -188,7 +188,7 @@ call)
 		# revisi selesai (start saat master mati tidak menjalankan
 		# apa pun).
 		if [ -n "$enabled" ] && [ "$(bool01 "$enabled")" = 0 ]; then
-			/etc/init.d/dzaparental stop >/dev/null 2>&1
+			/usr/lib/dzaparental/dzaparental stop >/dev/null 2>&1
 			dz_off_normal master-off
 		fi
 		# Saklar Utama baru dinyalakan: langsung cek unduh daftar
@@ -441,7 +441,7 @@ call)
 		chmod 600 "$D/white" "$D/black"
 		unlock_cfg
 		# Reset = master mati: mati normal langsung juga.
-		/etc/init.d/dzaparental stop >/dev/null 2>&1
+		/usr/lib/dzaparental/dzaparental stop >/dev/null 2>&1
 		dz_off_normal reset
 		queue_reply
 		;;

@@ -21,7 +21,7 @@ fi
 # konfigurasi saat start-nya sendiri, restart di tengah boot
 # hanya churn yang bisa mengganggu LAN/LuCI.
 # dzaparental 4.1 — migrasi sekali jalan dari skrip satu-file v3.x ke UCI.
-# Dipanggil dari uci-defaults dan postinst; penanda UCI migrated_v4 membuat
+# Dipanggil hanya dari postinst (6.3: tanpa uci-defaults/boot); penanda UCI migrated_v4 membuat
 # pemanggilan berikutnya tidak melakukan apa-apa (pengaturan v4 tidak ditimpa).
 . /usr/lib/dzaparental/common.sh
 dz_ensure_dirs

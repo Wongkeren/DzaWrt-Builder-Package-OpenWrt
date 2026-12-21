@@ -134,7 +134,7 @@ if [ "$1" = restart ] && [ $OK -gt 0 ] && [ "${_up:-999999}" -lt 180 ]; then
   catat "Daftar terunduh saat boot; restart dzaparental ditunda sampai boot menetap (apply manual bila perlu)."
 elif [ "$1" = restart ] && [ $OK -gt 0 ]; then
   catat "Menerapkan ulang aturan (SNI/anti-iklan/web-porn)..."
-  ( lock /var/lock/parental; /etc/init.d/dzaparental restart; lock -u /var/lock/parental )
+  ( lock /var/lock/parental; /usr/lib/dzaparental/dzaparental restart; lock -u /var/lock/parental )
 fi
 [ $OK -gt 0 ] && date '+%d/%m/%Y %H:%M' > $R/.updated
 if [ $FAIL -eq 0 ]; then

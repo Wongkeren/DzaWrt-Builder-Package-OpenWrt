@@ -537,7 +537,7 @@ function healthBadges() {
 	else
 		badge(!!S.nft, false, S.nft ? 'nft parental AKTIF' : 'nft parental TIDAK AKTIF',
 			S.nft ? (S.groups + ' grup dnsmasq') :
-				(S.apply_error || 'Jalankan /etc/init.d/dzaparental restart'));
+				(S.apply_error || 'Jalankan /usr/lib/dzaparental/dzaparental restart'));
 	if (!S.sni_enabled) badge(false, true, 'SNI dimatikan dari konfigurasi');
 	else if (S.sni_state === 'idle')
 		badge(false, true, 'SNI: tidak ada aturan aktif', S.sni_reason || '');
@@ -547,7 +547,7 @@ function healthBadges() {
 				return { ads: 'Anti Iklan', dewasa: 'Web Porn' }[c] || c;
 			}).join(', ') + ')' : '') : 'SNI TIDAK AKTIF',
 		(S.sni_state === 'aktif' || S.sni) ? 'Lapisan SNI iptables-nft berjalan' :
-			(S.sni_reason || 'jalankan /etc/init.d/dzaparental restart lalu cek logread -e parental'));
+			(S.sni_reason || 'jalankan /usr/lib/dzaparental/dzaparental restart lalu cek logread -e parental'));
 	const eff = (S.dns && S.dns.eff) || 'default';
 	badge(true, eff !== S.dns.mode,
 		'DNS dipakai: ' + ({ default: 'bawaan router', plain: 'DNS biasa', doh: 'DoH', mix: 'DoH + biasa' }[eff] || eff),
@@ -669,7 +669,7 @@ function tabKontrol() {
 			'semua kategori termasuk Anti Iklan/Web Porn mati') + '.'));
 	else if (S.sni_enabled && S.sni_state !== 'aktif' && !S.sni)
 		c.appendChild(el('p', 'dz-warn', 'SNI saat ini tidak aktif: ' +
-			(S.sni_reason || 'layanan belum menerapkan aturan; jalankan /etc/init.d/dzaparental restart lalu cek logread -e parental')));
+			(S.sni_reason || 'layanan belum menerapkan aturan; jalankan /usr/lib/dzaparental/dzaparental restart lalu cek logread -e parental')));
 	c.appendChild(toggle('Log query DNS', !!S.qlog, '#0891b2', function(on) {
 		S.qlog = on ? 1 : 0; render();
 		refresh(saveMain({ qlog: on }));
