@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzaparental
-PKG_VERSION:=5.3
+PKG_VERSION:=5.4
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
@@ -25,9 +25,10 @@ define Package/dzaparental
   #   flock (update.sh) -> flock; wget https daftar online -> BusyBox wget +
   #   libustream-mbedtls + ca-bundle; dnsmasq per grup -> dnsmasq-full
   #   (Provides: dnsmasq, menggantikan varian dnsmasq biasa);
-  #   https-dns-proxy untuk DoH. base64/timeout TIDAK dipakai mesin 4.0,
+  #   socat+curl untuk proxy DoH internal dzaparental sendiri (5.4,
+  #   tanpa paket https-dns-proxy). base64/timeout TIDAK dipakai mesin 4.0,
   #   jadi tidak dinyatakan. uci/ubus/jshn/logger = base system.
-  DEPENDS:=+dnsmasq-full +https-dns-proxy +nftables +iptables-nft +ip6tables-nft +iptables-mod-filter +conntrack +coreutils-sha256sum +ca-bundle +libustream-mbedtls +curl +ip +flock
+  DEPENDS:=+dnsmasq-full +socat +nftables +iptables-nft +ip6tables-nft +iptables-mod-filter +conntrack +coreutils-sha256sum +ca-bundle +libustream-mbedtls +curl +ip +flock
   PKGARCH:=all
 endef
 
@@ -63,6 +64,7 @@ define Package/dzaparental/install
 	$(INSTALL_BIN) ./files/engine.sh $(1)/usr/lib/dzaparental/engine.sh
 	$(INSTALL_BIN) ./files/sni.sh $(1)/usr/lib/dzaparental/sni.sh
 	$(INSTALL_BIN) ./files/sched.sh $(1)/usr/lib/dzaparental/sched.sh
+	$(INSTALL_BIN) ./files/doh-proxy.sh $(1)/usr/lib/dzaparental/doh-proxy.sh
 	$(INSTALL_BIN) ./files/flush.sh $(1)/usr/lib/dzaparental/flush.sh
 	$(INSTALL_BIN) ./files/update.sh $(1)/usr/lib/dzaparental/update.sh
 	$(INSTALL_BIN) ./files/autoupdate.sh $(1)/usr/lib/dzaparental/autoupdate.sh

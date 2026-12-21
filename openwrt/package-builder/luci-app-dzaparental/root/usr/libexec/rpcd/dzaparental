@@ -160,7 +160,7 @@ call)
 		unlock_cfg
 		# r8: klik MATI langsung off paksa SEKARANG (sinkron),
 		# tidak menunggu antrean apply: service dihentikan, nft,
-		# SNI, https-dns-proxy, dnsmasq grup dibersihkan, DNS
+		# SNI, DoH internal, dnsmasq grup dibersihkan, DNS
 		# utama dikembalikan. Apply sesudahnya hanya menandai
 		# revisi selesai (start saat master mati tidak menjalankan
 		# apa pun).

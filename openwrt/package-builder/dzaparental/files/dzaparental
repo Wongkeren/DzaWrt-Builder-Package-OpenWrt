@@ -160,10 +160,8 @@ status_json() {
 	fi
 	upd_status=$(cat /tmp/parental.update.status 2>/dev/null)
 	upd_errors=$(grep '^.*GAGAL:' /tmp/parental.update.log 2>/dev/null | tail -n 5 | sed 's/^[^ ]* GAGAL: //' | tr '\n' ';')
-	for c in /usr/sbin/https-dns-proxy /usr/sbin/https_dns_proxy /usr/bin/https-dns-proxy; do
-		[ -x "$c" ] && bin=1
-	done
-	pgrep -f 'https.dns.proxy.* -p 53[0-9][0-9]' >/dev/null 2>&1 && run=1
+	[ -x /usr/lib/dzaparental/doh-proxy.sh ] && command -v socat >/dev/null 2>&1 && bin=1
+	pgrep -f 'doh-proxy.sh serve 53[5-7][0-9]' >/dev/null 2>&1 && run=1
 	eff=$(cat /tmp/parental.dns 2>/dev/null); eff=${eff:-default}
 	upd=$(cat "$D/remote/.updated" 2>/dev/null)
 	if [ -z "$upd" ] && [ -f "$D/remote/ads.list" ]; then

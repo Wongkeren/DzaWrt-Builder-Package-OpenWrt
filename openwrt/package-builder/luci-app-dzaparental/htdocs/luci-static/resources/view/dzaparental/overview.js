@@ -87,7 +87,7 @@ function gameEffective(d) {
 /* Preset DNS pilihan cepat 4.1 — boleh dicentang lebih dari satu dan
    langsung tertulis ke UCI begitu dicentang (tanpa mengetik, tanpa
    tombol simpan). Id + alamat harus sama dengan dz_dns_preset() di
-   common.sh; DoH dipakai bila https-dns-proxy terpasang. */
+   common.sh; DoH dilayani proxy internal dzaparental. */
 const DNS_PRESETS = [
 	[ 'adguard-family', 'Keluarga & anak', 'AdGuard Family', 'Blokir dewasa + iklan', '94.140.14.15 94.140.15.16', 'https://family.adguard-dns.com/dns-query', '#16a34a' ],
 	[ 'cloudflare-family', 'Keluarga & anak', 'Cloudflare Family', 'Blokir malware + dewasa', '1.1.1.3 1.0.0.3', 'https://family.cloudflare-dns.com/dns-query', '#f97316' ],
@@ -553,7 +553,7 @@ function healthBadges() {
 		'DNS dipakai: ' + ({ default: 'bawaan router', plain: 'DNS biasa', doh: 'DoH', mix: 'DoH + biasa' }[eff] || eff),
 		'Mode konfigurasi: ' + S.dns.mode +
 			(S.dns.mode === 'doh' ? ' — ' + (S.dns.doh || '') +
-				(S.dns.run ? ' (https-dns-proxy berjalan)' : ' (https-dns-proxy belum berjalan)') : ''));
+				(S.dns.run ? ' (proxy DoH internal berjalan)' : ' (proxy DoH internal belum berjalan)') : ''));
 	if (S.parental) badge(S.quic !== 0, S.quic === 0, S.quic !== 0 ? 'QUIC ditahan' : 'QUIC dibiarkan',
 		'UDP/443 untuk perangkat terfilter');
 	if (S.parental && S.game_enabled) {
@@ -1218,7 +1218,7 @@ function tabDns() {
 		'menyimpan dan menerapkan ' +
 		'tanpa mengetik. Semua DNS perangkat difilter dzaparental lebih dulu, ' +
 		'lalu diteruskan ke pilihan Anda. Penyedia ber-DoH dipakai terenkripsi ' +
-		'lewat https-dns-proxy' + (S.dns.bin ? '' : ' (belum terpasang, IP biasanya dipakai)') +
+		'lewat proxy DoH internal dzaparental' + (S.dns.bin ? '' : ' (belum siap, IP biasanya dipakai)') +
 		'. Sedang dipakai: ' + dnsEffLabel + '.'));
 	const statusBox = el('div', 'dz-dns-statusbox');
 	statusBox.id = 'dz-dns-status';
@@ -1301,8 +1301,8 @@ function tabDns() {
 	mfield('IP bootstrap DoH manual (pisahkan koma)', 'manual_boot', 'mis. 45.90.28.0,45.90.30.0');
 	if (S.dns.bin)
 		man.appendChild(el('p', 'dz-muted', S.dns.run
-			? 'https-dns-proxy berjalan untuk DoH terpilih.'
-			: 'https-dns-proxy terpasang; berjalan setelah pilihan DoH diterapkan.'));
+			? 'Proxy DoH internal berjalan untuk DoH terpilih.'
+			: 'Proxy DoH internal siap; berjalan setelah pilihan DoH diterapkan.'));
 	wrap.appendChild(man);
 	return wrap;
 }
