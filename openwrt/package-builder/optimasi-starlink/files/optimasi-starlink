@@ -2,9 +2,9 @@
 # Optimasi Starlink — dibuat oleh DzaWrt (t.me/IstanaSusu)
 # Mesin ringan: setiap optimasi bisa ON/OFF sendiri, master switch di atas.
 # Semua perubahan bisa dibalik: nilai lama disimpan sebelum diubah.
-# DNS menghormati AdGuard Home & dzaparental: bila salah satu aktif,
+# DNS menghormati AdGuard Home: bila AdGuard Home aktif,
 # DNS dilewati dan alasannya dilaporkan, tidak dipaksa.
-VERSION="1.0-r1"
+VERSION="1.0-r4"
 UCI="${OS_UCI:-uci}"
 INITD="${OS_INITD:-/etc/init.d}"
 STATE="${OS_STATE:-/etc/optimasi-starlink}"
@@ -29,12 +29,9 @@ bak() { cat "$STATE/bak.$1" 2>/dev/null; }
 svc() { [ -x "$INITD/$1" ] && "$INITD/$1" "$2" >/dev/null 2>&1; }
 
 dns_owner() {
-	# Siapa pegang DNS sekarang? AdGuard Home / dzaparental aktif menang.
+	# Siapa pegang DNS sekarang? AdGuard Home aktif menang.
 	if [ -f /etc/config/AdGuardHome ] && pgrep -f AdGuardHome >/dev/null 2>&1; then
 		echo "AdGuard Home"; return
-	fi
-	if [ "$("$UCI" -q get parental.main.enabled 2>/dev/null)" = "1" ]; then
-		echo "dzaparental"; return
 	fi
 	echo ""
 }

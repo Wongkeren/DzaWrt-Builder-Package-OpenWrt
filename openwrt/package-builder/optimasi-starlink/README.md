@@ -32,13 +32,13 @@ Setiap saklar tersimpan dan diterapkan sendiri dengan animasi loading,
 lalu notifikasi berhasil/gagal beserta sebab. Nilai lama disimpan sebelum
 diubah, jadi OFF benar-benar mengembalikan.
 
-## Kalau sudah pakai AdGuard Home / dzaparental
+## Kalau sudah pakai AdGuard Home
 
-DNS Cepat **dilewati otomatis** bila AdGuard Home atau dzaparental aktif,
+DNS Cepat **dilewati otomatis** bila AdGuard Home aktif,
 alasannya tampil di halaman, fitur lain tetap jalan. Di AdGuard Home cukup
 atur upstream-nya: Settings → DNS → Upstream DNS servers isi Google +
 Quad9 (mis. `https://dns.google/dns-query` dan `https://dns.quad9.net/dns-query`),
-aktifkan **Parallel requests**. Aturan dzaparental tidak diubah package ini.
+aktifkan **Parallel requests**.
 
 ## Langkah pakai
 
@@ -70,5 +70,5 @@ bisa di hardware apa pun yang menjalankan OpenWrt versi itu.
 
 - Kecepatan SQM wajib disesuaikan; terlalu tinggi = efek kecil.
 - Pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi.
-- DNS Cepat tidak jalan bersama AdGuard Home/dzaparental (sengaja, anti bentrok).
+- DNS Cepat tidak jalan bersama AdGuard Home (sengaja, anti bentrok).
 - Belum terbukti di hardware Starlink asli; baru uji sandbox.

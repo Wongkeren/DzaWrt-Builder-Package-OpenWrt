@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-optimasi-starlink
 PKG_VERSION:=1.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 
@@ -12,7 +12,7 @@ LUCI_DEPENDS:=+luci-base +optimasi-starlink
 LUCI_PKGARCH:=all
 
 # Postinst: bersihkan cache LuCI dan daftarkan plugin rpcd TANPA
-# me-restart rpcd. Bukti hardware 24.10.8 (21-12-2026, dzaparental):
+# me-restart rpcd. Bukti hardware 24.10.8 (21-12-2026):
 # postinst yang menjalankan "/etc/init.d/rpcd restart" membuat ubus
 # mati total sesudah install (LuCI "Unable to establish ubus
 # connection") sampai router di-reboot. rpcd cukup di-reload

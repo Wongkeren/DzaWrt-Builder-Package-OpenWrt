@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=optimasi-starlink
 PKG_VERSION:=1.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 
@@ -20,7 +20,7 @@ endef
 define Package/optimasi-starlink/description
   Dibuat oleh DzaWrt. Optimasi koneksi Starlink, setiap fitur bisa
   ON/OFF sendiri: SQM cake (ping stabil), DNS Google + Quad9 paralel
-  (dilewati bila AdGuard Home/dzaparental aktif), rute dish siap bypass
+  (dilewati bila AdGuard Home aktif), rute dish siap bypass
   mode, MTU aman + MSS clamp, pantau dish. Master switch terpisah,
   semua perubahan bisa dibalik ke nilai lama. GUI di
   luci-app-optimasi-starlink.

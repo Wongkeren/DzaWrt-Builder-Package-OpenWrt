@@ -52,7 +52,6 @@ JW_LEASES="${JARVISWRT_LEASES:-/tmp/dhcp.leases}"
 JW_PROC="${JARVISWRT_PROC:-/proc}"
 JW_THERMAL_DIR="${JARVISWRT_THERMAL_DIR:-/sys/class/thermal}"
 JW_NIKKI_INIT="${JARVISWRT_NIKKI_INIT:-/etc/init.d/nikki}"
-JW_PARENTAL_CFG="${JARVISWRT_PARENTAL_CFG:-/etc/config/parental}"
 JW_UHTTPD_INIT="${JARVISWRT_UHTTPD_INIT:-/etc/init.d/uhttpd}"
 JW_OLD_INIT="${JARVISWRT_OLD_INIT:-/etc/init.d/jarviswrt}"
 JW_RC_D="${JARVISWRT_RC_D:-/etc/rc.d}"
@@ -1177,12 +1176,11 @@ jw_luci_path_entry() { # $1=pola $2=standar
 }
 
 jw_luci_paths_json() {
-	printf '{"openclash":%s,"tomato":%s,"nikki":%s,"adguard":%s,"dzaparental":%s,"jarviswrt":%s,"tinyfm":%s}' \
+	printf '{"openclash":%s,"tomato":%s,"nikki":%s,"adguard":%s,"jarviswrt":%s,"tinyfm":%s}' \
 		"$(jw_luci_path_entry 'openclash' 'admin/services/openclash')" \
 		"$(jw_luci_path_entry 'tomato|tomato-tunnel|tomatotunnel' '')" \
 		"$(jw_luci_path_entry 'nikki' 'admin/services/nikki')" \
 		"$(jw_luci_path_entry 'adguardhome|adguard-home|adguard' 'admin/services/adguardhome')" \
-		"$(jw_luci_path_entry 'dzaparental' 'admin/services/dzaparental')" \
 		"$(jw_luci_path_entry 'jarviswrt' 'admin/services/jarviswrt')" \
 		"$(jw_luci_path_entry 'tinyfm|tinyfilemanager' 'admin/system/tinyfm')"
 }
@@ -1291,7 +1289,7 @@ jw_wifi_json() {
 
 jw_status_json() {
 	local hostname uptime_s load1 mem_total mem_avail temp_c
-	local wan wan_iface wan_ip wans wans_tsv nikki parental ts_ip count
+	local wan wan_iface wan_ip wans wans_tsv nikki ts_ip count
 	local lan_ip ts_present ssh_port ssh_listening webui_url_lan
 	hostname=$(uci -q get system.@system[0].hostname 2>/dev/null)
 	[ -n "$hostname" ] || hostname=$(cat "$JW_PROC/sys/kernel/hostname" 2>/dev/null)
@@ -1320,15 +1318,6 @@ jw_status_json() {
 	wan_iface=${wan%% *}; wan_ip=${wan#* }
 	[ "$wan_ip" = "$wan" ] && wan_ip=""
 	if jw_nikki_running; then nikki=true; else nikki=false; fi
-	if [ -f "$JW_PARENTAL_CFG" ]; then
-		if [ "$(uci -q get parental.main.enabled 2>/dev/null)" = 1 ]; then
-			parental='"dzaparental aktif"'
-		else
-			parental='"dzaparental nonaktif"'
-		fi
-	else
-		parental=null
-	fi
 	ts_ip=$(jw_tailscale_ip)
 	lan_ip=$(jw_lan_ip)
 	if jw_tailscale_present; then ts_present=true; else ts_present=false; fi
@@ -1358,14 +1347,14 @@ jw_status_json() {
 	[ -n "$lan_ip" ] && webui_url_lan="http://$lan_ip/cgi-bin/luci/"
 	local access_mode
 	access_mode=$(jw_access_mode)
-	printf '{"hostname":%s,"uptime_s":%s,"load1":%s,"mem_total_kb":%s,"mem_avail_kb":%s,"temp_c":%s,"wan_iface":%s,"wan_ip":%s,"wans":%s,"nikki":%s,"parental":%s,"devices_count":%s,"tailscale_ip":%s,"lan_ip":%s,"tailscale_present":%s,"ssh_port":%s,"ssh_listening":%s,"remote_addresses":{"lan":%s,"tailscale":%s},"agent":"2.9","access_mode":%s,"remote_enabled":%s,"webui_enabled":%s,"webui_port":%s,"webui_url":%s,"webui_url_lan":%s,"webui_listening":%s,"webui_state":%s,"webui_error":%s,"wifi":%s,"services":%s,"tinyfm":%s,"luci_paths":%s,"boot":{"clean":%s,"leftovers":%s}}' \
+	printf '{"hostname":%s,"uptime_s":%s,"load1":%s,"mem_total_kb":%s,"mem_avail_kb":%s,"temp_c":%s,"wan_iface":%s,"wan_ip":%s,"wans":%s,"nikki":%s,"devices_count":%s,"tailscale_ip":%s,"lan_ip":%s,"tailscale_present":%s,"ssh_port":%s,"ssh_listening":%s,"remote_addresses":{"lan":%s,"tailscale":%s},"agent":"2.9","access_mode":%s,"remote_enabled":%s,"webui_enabled":%s,"webui_port":%s,"webui_url":%s,"webui_url_lan":%s,"webui_listening":%s,"webui_state":%s,"webui_error":%s,"wifi":%s,"services":%s,"tinyfm":%s,"luci_paths":%s,"boot":{"clean":%s,"leftovers":%s}}' \
 		"$(jw_json_str "$hostname")" \
 		"$(jw_int_or_null "$uptime_s")" "$load1" \
 		"$(jw_int_or_null "$mem_total")" "$(jw_int_or_null "$mem_avail")" \
 		"$temp_c" \
 		"$([ -n "$wan_iface" ] && jw_json_str "$wan_iface" || echo null)" \
 		"$([ -n "$wan_ip" ] && jw_json_str "$wan_ip" || echo null)" \
-		"$wans" "$nikki" "$parental" "$(jw_int_or_null "$count")" \
+		"$wans" "$nikki" "$(jw_int_or_null "$count")" \
 		"$([ -n "$ts_ip" ] && jw_json_str "$ts_ip" || echo null)" \
 		"$([ -n "$lan_ip" ] && jw_json_str "$lan_ip" || echo null)" \
 		"$ts_present" "$(jw_int_or_null "$ssh_port")" "$ssh_listening" \
