@@ -1142,7 +1142,8 @@ D_TEMP
   }
 }
 D_TACL
-  /etc/init.d/rpcd reload >/dev/null 2>&1 || /etc/init.d/rpcd restart >/dev/null 2>&1 || true
+  # reload saja (SIGHUP): restart rpcd mematikan ubus sampai reboot
+  /etc/init.d/rpcd reload >/dev/null 2>&1 || true
 }
 
 # --- 3. Tampilan Overview ----------------------------------------------
@@ -1628,7 +1629,8 @@ step_status() {
   }
 }
 D_SACL
-  /etc/init.d/rpcd reload >/dev/null 2>&1 || /etc/init.d/rpcd restart >/dev/null 2>&1 || true
+  # reload saja (SIGHUP): restart rpcd mematikan ubus sampai reboot
+  /etc/init.d/rpcd reload >/dev/null 2>&1 || true
 
   cat > /usr/bin/dza-usage <<'D_USAGE'
 #!/bin/sh
