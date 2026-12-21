@@ -7,6 +7,22 @@ start_service() {
 	. /usr/lib/dzaparental/common.sh
 	dz_sync_config
 	. "$DZ_CONF"
+	# 6.0 BOOT INERT: start pertama sesudah boot (uptime <180,
+	# penanda /tmp belum ada karena /tmp bersih tiap reboot) tidak
+	# menyentuh nft/iptables/uci/dnsmasq/proses apa pun, saklar
+	# nyala maupun mati. Pekerjaan ditunda boot-wait.sh sampai IP
+	# LAN naik + DHCP/DNS utama siap (saran Farid), baru filter
+	# diterapkan / sisa DNS lama dibersihkan. Start manual sesudah
+	# boot (penanda ada atau uptime >=180) jalan seperti biasa.
+	if [ ! -e /tmp/parental.boot.seen ] && [ "$(dz_uptime)" -lt 180 ]; then
+		: > /tmp/parental.boot.seen
+		date +%s > /tmp/parental.start.stamp
+		sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
+		dz_spawn_boot_waiter
+		logger -t parental "boot: dzaparental diam dulu, menunggu LAN/DHCP siap"
+		return 0
+	fi
+	: > /tmp/parental.boot.seen
 	# r8: Saklar Utama mati = TIDAK menjalankan apa pun. Dulu engine,
 	# proxy DoH, dnsmasq grup, dan sched tetap jalan walau
 	# master mati, sehingga proxy/DNS bisa nyangkut dan internet
@@ -17,6 +33,7 @@ start_service() {
 		date +%s > /tmp/parental.start.stamp
 		sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
 		[ -e /tmp/parental.applying ] || cp /tmp/parental.rev /tmp/parental.applied 2>/dev/null
+		: > /tmp/parental.boot.applied
 		return 0
 	fi
 	# 5.4: TIDAK menyentuh layanan https-dns-proxy sama sekali.
@@ -44,14 +61,11 @@ start_service() {
 		logger -t parental "engine gagal; filter mati, DNS bawaan router dipakai"
 		return 1
 	fi
-	# 5.9: DNS utama router TIDAK diarahkan ke 127.0.0.1#55353.
-	# Bukti hardware: tanpa set DNS pasang/boot aman, sesudah DNS
-	# utama diganti 127.0.0.1#55353 reboot gagal boot. Klien tetap
-	# terfilter lewat dnsmasq grup (upstream DoH internal 55353+).
-	# Di sini hanya membersihkan sisa pengarahan versi 5.5-5.8
-	# sekali (idempoten, tanpa commit/restart bila sudah bersih).
-	dz_restore_main_dns
-	dz_clean_main_dns
+	# 6.0: DNS utama diarahkan ke 127.0.0.1#55353 hanya di sini:
+	# engine sudah berhasil dan (start boot sudah ditunda
+	# boot-wait) IP LAN/DHCP sudah naik. dz_set_main_dns_doh
+	# sendiri memeriksa LAN siap + proxy DoH ada, idempoten.
+	dz_set_main_dns_doh "${LAN_IF:-br-lan}"
 	if [ -s /tmp/parental/doh.list ]; then
 		# Satu instance proxy DoH internal per URL DoH terpilih:
 		# baris "port|url|bootstrap" dari engine.
@@ -89,6 +103,7 @@ start_service() {
 	rm -f /tmp/parental.dnsloop.latch
 	date +%s > /tmp/parental.start.stamp
 	sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
+	: > /tmp/parental.boot.applied
 }
 
 stop_service() {

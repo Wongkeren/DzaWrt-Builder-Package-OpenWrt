@@ -6,7 +6,7 @@
 # Daftar bawaan ada di /usr/share/dzaparental (milik paket), data pengguna
 # (white/black/remote/log) tetap di /etc/parental.
 
-DZ_VERSION="5.9"
+DZ_VERSION="6.0"
 D=/etc/parental
 DZ_SHARE=/usr/share/dzaparental
 DZ_RUNTIME=/tmp/parental-runtime
@@ -50,6 +50,44 @@ dz_dnsmasq_restart_deferred() {
 	  rm -f /tmp/parental.dnsmasq-restart.req
 	  "${DZ_DNSMASQ_INIT:-/etc/init.d/dnsmasq}" restart >/dev/null 2>&1
 	) </dev/null >/dev/null 2>&1 &
+}
+
+# 6.0 BOOT INERT (bukti hardware Farid 21-12-2026): install 5.9
+# belum aktif lalu reboot tetap gagal boot/ping mati. Audit: init
+# START=99 tetap menjalankan dz_force_off saat boot walau Saklar
+# Utama mati (nft delete, sni.sh clear = iptables raw, kill proses,
+# restore DNS utama = commit dhcp + restart dnsmasq tertunda), dan
+# bila konfigurasi lama masih aktif engine langsung memuat nft/SNI/
+# flush di detik-detik boot sebelum LAN/DHCP menetap. Sekarang:
+# start pertama sesudah boot (uptime <180) TIDAK menyentuh apa pun;
+# pekerjaan ditunda ke boot-wait.sh yang menunggu IP LAN naik +
+# dnsmasq utama mendengar (DHCP siap), baru menerapkan filter atau
+# membersihkan sisa DNS lama. Saran Farid: set DNS/filter hanya
+# sesudah IP LAN/DHCP naik.
+dz_lan_ready() { # $1 = iface LAN
+	if [ -n "${DZ_LAN_READY:-}" ]; then [ "$DZ_LAN_READY" = 1 ]; return; fi
+	local lan="${1:-br-lan}"
+	command -v ip >/dev/null 2>&1 || return 1
+	ip -o addr show dev "$lan" 2>/dev/null | grep -q ' inet ' || return 1
+	# DHCP/DNS utama siap: dnsmasq mendengar UDP 53 (atau prosesnya
+	# hidup bila netstat tidak ada).
+	if command -v netstat >/dev/null 2>&1; then
+		netstat -lnu 2>/dev/null | grep -q ':53[[:space:]]' || return 1
+	else
+		pidof dnsmasq >/dev/null 2>&1 || return 1
+	fi
+	return 0
+}
+
+dz_spawn_boot_waiter() {
+	mkdir -p /tmp/parental 2>/dev/null
+	local tok="$$-$(date +%s)"
+	echo "$tok" > /tmp/parental.boot.waiter
+	if command -v setsid >/dev/null 2>&1; then
+		setsid "${DZ_BOOT_WAIT:-/usr/lib/dzaparental/boot-wait.sh}" "$tok" </dev/null >/dev/null 2>&1 &
+	else
+		nohup "${DZ_BOOT_WAIT:-/usr/lib/dzaparental/boot-wait.sh}" "$tok" </dev/null >/dev/null 2>&1 &
+	fi
 }
 
 dz_ensure_dirs() {
@@ -359,8 +397,8 @@ dz_clean_main_dns() {
 # Bukti hardware Farid 21-12-2026: pasang aman tanpa set DNS,
 # sesudah DNS utama lokal diganti 127.0.0.1#55353 + noresolv
 # (fitur 5.5-5.8) reboot gagal boot (ping mati), berulang.
-# Pengarahan itu dihapus total: tidak ada jalur kode yang memasang
-# 127.0.0.1#55353 ke DNS utama router. Klien LAN tetap terfilter
+# Pengarahan di tengah boot dihapus; 6.0 memasangnya kembali
+# hanya sesudah IP LAN/DHCP naik (dz_set_main_dns_doh). Klien LAN tetap terfilter
 # penuh: nft mengarahkan DNS klien ke dnsmasq grup dzaparental
 # yang upstream-nya proxy DoH internal 55353+. DNS utama router
 # (tab Forwards) tetap pilihan pengguna (mis. Google) dan tidak
@@ -403,6 +441,45 @@ dz_restore_main_dns() {
 		uci commit dhcp
 		dz_dnsmasq_restart_deferred
 		logger -t parental "DNS utama dikembalikan ke bawaan pengguna (tanpa noresolv dzaparental)"
+	fi
+}
+
+# 6.0 SET DNS UTAMA SESUDAH LAN NAIK (saran Farid): DNS utama
+# router diarahkan ke proxy DoH internal 127.0.0.1#55353 + noresolv
+# HANYA bila IP LAN sudah naik + DHCP/DNS utama siap dan engine
+# sudah berhasil (filter jalan). Di 5.5-5.8 pengarahan ini dipasang
+# di tengah boot dan reboot gagal boot; di 6.0 start boot inert dan
+# boot-wait menunggu LAN, jadi set DNS terjadi sesudah boot menetap.
+# Server pengguna sebelumnya disimpan sekali ke main-dns.bak dan
+# dikembalikan persis saat saklar mati (dz_restore_main_dns).
+# Idempoten: sudah persis = tidak commit, tidak restart dnsmasq.
+dz_set_main_dns_doh() { # $1 = iface LAN
+	[ -s /tmp/parental/doh.list ] || return 0
+	dz_lan_ready "${1:-br-lan}" || { logger -t parental "set DNS utama ditunda: LAN/DHCP belum siap"; return 0; }
+	local changed=0 sec cur curnr bak=""
+	for sec in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
+		cur=$(uci -q get "dhcp.$sec.server" 2>/dev/null)
+		curnr=$(uci -q get "dhcp.$sec.noresolv" 2>/dev/null)
+		[ "$cur" = "127.0.0.1#55353" ] && [ "$curnr" = 1 ] && continue
+		# Cadangan hanya dari keadaan pengguna asli (belum ada
+		# entri port DoH dzaparental), agar tidak menimpa cadangan
+		# bagus dengan keadaan pengarahan sendiri.
+		case " $cur " in *" 127.0.0.1#55353 "*) ;; *) bak="$bak$sec|$cur|$curnr
+" ;; esac
+		uci -q delete "dhcp.$sec.server"
+		uci add_list "dhcp.$sec.server=127.0.0.1#55353"
+		uci set "dhcp.$sec.noresolv=1"
+		changed=1
+	done
+	if [ -n "$bak" ]; then
+		mkdir -p "$(dirname "$DZ_MAIN_DNS_BAK")" 2>/dev/null
+		printf '%s' "$bak" > "$DZ_MAIN_DNS_BAK"
+		chmod 600 "$DZ_MAIN_DNS_BAK" 2>/dev/null
+	fi
+	if [ "$changed" = 1 ]; then
+		uci commit dhcp
+		dz_dnsmasq_restart_deferred
+		logger -t parental "DNS utama diarahkan ke dzaparental 127.0.0.1#55353 (LAN/DHCP sudah siap)"
 	fi
 }
 
