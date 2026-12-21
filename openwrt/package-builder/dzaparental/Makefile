@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzaparental
-PKG_VERSION:=5.9
+PKG_VERSION:=6.0
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
@@ -65,6 +65,7 @@ define Package/dzaparental/install
 	$(INSTALL_BIN) ./files/sni.sh $(1)/usr/lib/dzaparental/sni.sh
 	$(INSTALL_BIN) ./files/sched.sh $(1)/usr/lib/dzaparental/sched.sh
 	$(INSTALL_BIN) ./files/doh-proxy.sh $(1)/usr/lib/dzaparental/doh-proxy.sh
+	$(INSTALL_BIN) ./files/boot-wait.sh $(1)/usr/lib/dzaparental/boot-wait.sh
 	$(INSTALL_BIN) ./files/flush.sh $(1)/usr/lib/dzaparental/flush.sh
 	$(INSTALL_BIN) ./files/update.sh $(1)/usr/lib/dzaparental/update.sh
 	$(INSTALL_BIN) ./files/autoupdate.sh $(1)/usr/lib/dzaparental/autoupdate.sh
@@ -122,10 +123,17 @@ define Package/dzaparental/postinst
 	# layanan walau belum ada instance terdaftar (fresh install
 	# Farid tetap kena Command failed dengan cek nama saja).
 	# stderr init juga dibuang: pesan procd bukan error install.
-	if ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
-		/etc/init.d/dzaparental restart 2>/dev/null
-	else
-		/etc/init.d/dzaparental start 2>/dev/null
+	# 6.0: install TIDAK memulai layanan bila Saklar Utama mati
+	# (fresh install belum aktif = nol sentuhan runtime; init
+	# baru jalan saat boot berikutnya secara inert, atau saat
+	# saklar dinyalakan dari LuCI). Upgrade saat saklar nyala
+	# tetap restart agar mesin baru dipakai.
+	if [ "$$(uci -q get parental.main.enabled)" = 1 ]; then
+		if ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
+			/etc/init.d/dzaparental restart 2>/dev/null
+		else
+			/etc/init.d/dzaparental start 2>/dev/null
+		fi
 	fi
 	# TIDAK mengunduh daftar saat install (keputusan Farid 15:03,
 	# install harus terasa cepat). Unduhan otomatis jalan saat
