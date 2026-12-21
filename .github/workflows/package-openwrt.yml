@@ -6,7 +6,7 @@ on:
         description: Paket
         type: choice
         default: semua
-        options: [semua, dzaparental, jarviswrt, dzawrt]
+        options: [semua, dzaparental, jarviswrt, dzawrt, optimasi-starlink]
 permissions:
   contents: write
   actions: write
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['23.05.6', '24.10.8', '25.12.6']
+        version: ['24.10.8', '25.12.6']
     steps:
       - uses: actions/checkout@v4
       - name: Build package OpenWrt ${{ matrix.version }}
