@@ -35,13 +35,14 @@ apply_rev() { cat /tmp/parental.rev 2>/dev/null || echo 0; }
 # wajib ada tabel nft parental. Tanpa ini kegagalan diam-diam dan
 # badge hanya bilang TIDAK AKTIF tanpa sebab.
 apply_verify() {
-	# r8: saklar mati wajib benar-benar mati. Bila nft/SNI/proxy
-	# masih tersisa sesudah apply, bersihkan paksa lalu cek lagi.
+	# 6.1: saklar mati wajib benar-benar mati. Bila nft/SNI milik
+	# sendiri masih tersisa sesudah apply, lepas normal lalu cek
+	# lagi. Proses layanan lain (https-dns-proxy dll) tidak
+	# disentuh/dijadikan syarat.
 	if [ "$(uci -q get parental.main.enabled 2>/dev/null)" != 1 ]; then
 		if nft list tables inet 2>/dev/null | grep -qx 'table inet parental' || \
-		   [ -f /tmp/parental/sni ] || \
-		   pgrep -f 'https.dns.proxy.* -p 53[89][0-9]' >/dev/null 2>&1; then
-			dz_force_off verify
+		   [ -f /tmp/parental/sni ]; then
+			dz_off_normal verify
 		fi
 		nft list tables inet 2>/dev/null | grep -qx 'table inet parental' && return 1
 		return 0
@@ -415,7 +416,7 @@ case "${1:-status}" in
 		echo "Filter utama : $([ "$PARENTAL" = 1 ] && echo AKTIF || echo MATI) (anti-iklan: $([ "$ADS" = 1 ] && echo AKTIF || echo MATI), Web Porn: $([ "$PORN" = 1 ] && echo DIBLOKIR || echo DIIZINKAN))"
 		if nft list tables inet 2>/dev/null | grep -qx 'table inet parental'; then
 			echo "nft parental : AKTIF ($(wc -l < /tmp/parental/groups 2>/dev/null || echo 0) grup dnsmasq)"
-		elif [ "$PARENTAL" != 1 ]; then echo "nft parental : MATI (Saklar Utama mati, off paksa)"
+		elif [ "$PARENTAL" != 1 ]; then echo "nft parental : MATI (Saklar Utama mati)"
 		else echo "nft parental : TIDAK AKTIF (jalankan: /etc/init.d/dzaparental restart)"; fi
 		if [ "${SNI_ENABLED:-1}" != 1 ]; then echo "SNI          : DIMATIKAN dari konfigurasi"
 		elif [ -f /tmp/parental/sni ]; then echo "SNI          : AKTIF (kategori: $(cat /tmp/parental/sni.cats 2>/dev/null))"

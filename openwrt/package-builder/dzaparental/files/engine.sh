@@ -10,7 +10,7 @@ dz_sync_config
 # r8: master mati jangan menyusun apa pun (dulu tetap resolve
 # whitelist, membangun grup, dan menyiapkan DoH walau mati).
 if [ "${PARENTAL:-0}" != 1 ]; then
-  dz_force_off master-off
+  dz_off_normal master-off
   exit 0
 fi
 [ -n "$PORN" ] || case " $DEF " in *" dewasa "*) PORN=1;; *) PORN=0;; esac  # konfigurasi lama: Web Porn dulu bagian dari DEF
@@ -101,11 +101,11 @@ fi
 # (5401+), atau DNS utama yang rantainya menunjuk balik dibatalkan
 # dulu agar query tidak muter sampai hang. Masih ada upstream aman
 # = filter lanjut; tidak ada = penerapan dibatalkan aman (off
-# paksa, internet hidup, alasan tampil), bukan hang.
+# normal, internet hidup, alasan tampil), bukan hang.
 if ! dz_dns_guard_upstream "$T/doh.list"; then
   _loop_reason="DNS bentrok/loop terdeteksi, penerapan dibatalkan aman: $DZ_DNS_DROPPED. Perbaiki upstream DNS dzaparental/DNS utama (jangan arahkan ke Nikki/OpenClash/port grup parental), lalu nyalakan lagi."
   logger -t parental "$_loop_reason"
-  dz_force_off dns-loop
+  dz_off_normal dns-loop
   mkdir -p $FINAL
   echo gagal > $FINAL/sni.state
   echo "$_loop_reason" > $FINAL/sni.reason
@@ -543,7 +543,7 @@ nft_err=$(nft -c -f $T/rules.nft 2>&1) || { logger -t parental "Aturan nft tidak
 if ! _badport=$(dz_group_port_conflict "$T/groups"); then
   _loop_reason="Port DNS grup parental $_badport direbut layanan DNS lain, penerapan dibatalkan aman agar tidak bentrok/hang. Matikan layanan DNS lain di port itu atau ubah portnya, lalu nyalakan dzaparental lagi."
   logger -t parental "$_loop_reason"
-  dz_force_off dns-loop
+  dz_off_normal dns-loop
   mkdir -p $FINAL
   echo gagal > $FINAL/sni.state
   echo "$_loop_reason" > $FINAL/sni.reason
