@@ -1,4 +1,21 @@
 #!/bin/sh
+# 6.2: migrasi boot DIAM TOTAL bila sudah migrated. Dulu blok awal
+# tetap men-source common.sh, dz_ensure_dirs, membaca UCI, dan bisa
+# commit parental di tiap pemanggilan boot/postinst — churn yang
+# tidak perlu di detik-detik boot. Sekarang: sudah migrated_v4=1
+# DAN semua opsi tambahan (default_cats/metaai_exempt/game_*) ada
+# DAN tidak ada opsi game per-perangkat warisan = keluar seketika,
+# hanya beberapa baca UCI, tanpa source/tulis/commit apa pun.
+# Konfigurasi yang belum lengkap tetap jatuh ke jalur migrasi penuh
+# di bawah (sekali jalan, satu commit).
+if [ "$(uci -q get parental.main.migrated_v4 2>/dev/null)" = 1 ] &&
+   uci -q get parental.main.default_cats >/dev/null 2>&1 &&
+   uci -q get parental.main.metaai_exempt >/dev/null 2>&1 &&
+   uci -q get parental.main.game_enabled >/dev/null 2>&1 &&
+   uci -q get parental.main.game_apps >/dev/null 2>&1 &&
+   ! uci -q show parental 2>/dev/null | grep -q '\.game='; then
+	exit 0
+fi
 # 6.0: restart uhttpd/cron/firewall warisan TIDAK dijalankan
 # selama masa boot (<180 dtk, uci-defaults): layanan itu membaca
 # konfigurasi saat start-nya sendiri, restart di tengah boot
