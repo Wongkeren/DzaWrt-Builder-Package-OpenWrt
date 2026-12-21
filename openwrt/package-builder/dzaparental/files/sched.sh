@@ -24,8 +24,12 @@ if [ "$PARENTAL" = 1 ] && [ -s /tmp/parental/doh.list ] && command -v netstat >/
       logger -t parental "proxy DoH internal tidak mendengar port$_bad; instance dimulai ulang"
       # 5.6: proxy exec menjadi socat; pola lama "doh-proxy.sh serve"
       # tidak pernah cocok, watchdog tidak pernah membunuh apa pun.
-      for _p in $(pgrep -f 'UDP4-LISTEN:553[5-7][0-9],' 2>/dev/null); do
-        kill "$_p" 2>/dev/null
+      # 5.8: bunuh hanya instance port yang hilang, bukan semua
+      # proxy (membunuh semua = procd respawn semua = churn DNS).
+      for _port in $_bad; do
+        for _p in $(pgrep -f "UDP4-LISTEN:$_port," 2>/dev/null); do
+          kill "$_p" 2>/dev/null
+        done
       done
     fi
   fi
@@ -38,8 +42,20 @@ fi
 # upstream-nya plain/DoH sendiri tidak terpengaruh DNS utama/Nikki.
 if [ "$PARENTAL" = 1 ] && [ "$1" != force ] && ! dz_runtime_dns_loop; then
   _loop_reason="DNS bentrok/loop terdeteksi saat jalan, dzaparental dibatalkan aman: $DZ_DNS_DROPPED. Perbaiki upstream DNS/DNS utama (jangan arahkan ke Nikki/OpenClash/port grup parental), lalu restart dzaparental."
+  # 5.8 latch anti loop: force_off membunuh instance dnsmasq grup/
+  # socat yang masih terdaftar di procd dengan respawn, jadi procd
+  # menghidupkannya lagi dan cek menit berikutnya force_off lagi —
+  # siklus bunuh-respawn tanpa henti. Sekali saja: latch alasan,
+  # lalu stop layanan betulan di latar agar instance dicabut procd
+  # (tidak respawn). Start manual berikutnya membersihkan latch.
+  _latch=$(printf '%s' "$_loop_reason" | sha256sum | cut -d' ' -f1)
+  if [ "$_latch" = "$(cat /tmp/parental.dnsloop.latch 2>/dev/null)" ]; then
+    exit 0
+  fi
+  echo "$_latch" > /tmp/parental.dnsloop.latch
   logger -t parental "$_loop_reason"
   dz_force_off dns-loop
+  ( sleep 2; "${DZ_INIT:-/etc/init.d/dzaparental}" stop >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
   mkdir -p /tmp/parental
   echo gagal > /tmp/parental/sni.state
   echo "$_loop_reason" > /tmp/parental/sni.reason

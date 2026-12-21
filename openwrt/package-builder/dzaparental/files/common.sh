@@ -6,7 +6,7 @@
 # Daftar bawaan ada di /usr/share/dzaparental (milik paket), data pengguna
 # (white/black/remote/log) tetap di /etc/parental.
 
-DZ_VERSION="5.7"
+DZ_VERSION="5.8"
 D=/etc/parental
 DZ_SHARE=/usr/share/dzaparental
 DZ_RUNTIME=/tmp/parental-runtime
@@ -22,6 +22,35 @@ DZ_DEVICES=$DZ_RUNTIME/devices
 DZ_META_DOMAINS="muse.ai meta.ai metaaivm.com"
 # Whitelist efektif runtime = manual + pengecualian bawaan (bila nyala).
 DZ_WHITE_EFF=$DZ_RUNTIME/white.eff
+
+# 5.8 anti loop boot: uptime detik (override DZ_UPTIME untuk uji).
+dz_uptime() {
+	if [ -n "${DZ_UPTIME:-}" ]; then echo "$DZ_UPTIME"; return; fi
+	cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999
+}
+
+# 5.8: restart dnsmasq utama TIDAK sinkron di dalam start/stop
+# dzaparental. Dulu setiap restart dzaparental = stop mengembalikan
+# DNS utama (commit dhcp + restart dnsmasq) lalu start memasang lagi
+# (commit dhcp + restart dnsmasq): dua restart layanan lain di dalam
+# start_service, memicu trigger/rantai procd dan churn saat boot
+# sampai STB seperti gagal boot (5.6 di hardware, ping mati).
+# Sekarang dijadwalkan tertunda dan digabung (coalesce): hanya
+# permintaan terakhir yang jalan, sekali, sesudah keadaan menetap.
+dz_dnsmasq_restart_deferred() {
+	local tok n
+	mkdir -p /tmp/parental 2>/dev/null
+	n=$(cat /tmp/parental.dnsmasq-restart.n 2>/dev/null)
+	case "$n" in ''|*[!0-9]*) n=0 ;; esac
+	n=$((n+1)); echo "$n" > /tmp/parental.dnsmasq-restart.n
+	tok="$$-$(date +%s)-$n"
+	echo "$tok" > /tmp/parental.dnsmasq-restart.req
+	( sleep "${DZ_DNSMASQ_DELAY:-3}"
+	  [ "$(cat /tmp/parental.dnsmasq-restart.req 2>/dev/null)" = "$tok" ] || exit 0
+	  rm -f /tmp/parental.dnsmasq-restart.req
+	  "${DZ_DNSMASQ_INIT:-/etc/init.d/dnsmasq}" restart >/dev/null 2>&1
+	) </dev/null >/dev/null 2>&1 &
+}
 
 dz_ensure_dirs() {
 	mkdir -p "$D" "$D/log" "$D/remote" "$D/lists" "$DZ_RUNTIME"
@@ -321,7 +350,7 @@ dz_clean_main_dns() {
 	done
 	if [ "$changed" = 1 ]; then
 		uci commit dhcp
-		/etc/init.d/dnsmasq restart >/dev/null 2>&1
+		dz_dnsmasq_restart_deferred
 		logger -t parental "DNS utama dikembalikan dari port proxy DoH lama/internal"
 	fi
 }
@@ -341,14 +370,17 @@ dz_clean_main_dns() {
 DZ_MAIN_DNS_BAK=/etc/parental/main-dns.bak
 dz_set_main_dns_doh() {
 	grep -q '^55353|' /tmp/parental/doh.list 2>/dev/null || return 0
-	local changed=0 sec servers noresolv
+	local changed=0 sec servers noresolv bak_saved=0
 	for sec in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
 		servers=$(uci -q get "dhcp.$sec.server" 2>/dev/null)
 		noresolv=$(uci -q get "dhcp.$sec.noresolv" 2>/dev/null)
 		[ "$servers" = "127.0.0.1#55353" ] && [ "$noresolv" = 1 ] && continue
-		# Simpan keadaan pengguna SEKALI; jangan timpa cadangan
-		# dengan keadaan dzaparental sendiri.
-		if [ ! -f "$DZ_MAIN_DNS_BAK" ]; then
+		# Simpan keadaan pengguna; jangan timpa cadangan dengan
+		# keadaan dzaparental sendiri (127.0.0.1#55353). Bila
+		# pengguna mengganti DNS utama saat dzaparental mati,
+		# cadangan diperbarui ke pilihan terbarunya.
+		if [ "$bak_saved" = 0 ] && [ "$servers" != "127.0.0.1#55353" ]; then
+			bak_saved=1
 			mkdir -p /etc/parental
 			: > "$DZ_MAIN_DNS_BAK.tmp"
 			local s2
@@ -365,7 +397,7 @@ dz_set_main_dns_doh() {
 	done
 	if [ "$changed" = 1 ]; then
 		uci commit dhcp
-		/etc/init.d/dnsmasq restart >/dev/null 2>&1
+		dz_dnsmasq_restart_deferred
 		logger -t parental "DNS utama diarahkan ke dzaparental 127.0.0.1#55353 (noresolv)"
 	fi
 }
@@ -394,10 +426,15 @@ dz_restore_main_dns() {
 		fi
 		changed=1
 	done < "$DZ_MAIN_DNS_BAK"
-	rm -f "$DZ_MAIN_DNS_BAK"
+	# 5.8: cadangan TIDAK dihapus di restore. Restart dzaparental
+	# melewati stop (restore) lalu start (set lagi); menghapus
+	# cadangan di tengah membuat DNS pengguna hilang bila crash
+	# di antara keduanya. Cadangan dibuang hanya saat Saklar
+	# Utama mati/reset (dz_force_off), dan diperbarui di set bila
+	# pengguna mengganti DNS utama saat dzaparental mati.
 	if [ "$changed" = 1 ]; then
 		uci commit dhcp
-		/etc/init.d/dnsmasq restart >/dev/null 2>&1
+		dz_dnsmasq_restart_deferred
 		logger -t parental "DNS utama dikembalikan ke bawaan pengguna (tanpa noresolv dzaparental)"
 	fi
 }
@@ -655,6 +692,10 @@ dz_force_off() { # $1 = alasan (master-off|stop|verify|reset)
 		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
 	done
 	dz_restore_main_dns
+	case "$1" in
+	master-off|reset)
+		rm -f "$DZ_MAIN_DNS_BAK" /tmp/parental.dnsloop.latch ;;
+	esac
 	rm -f /tmp/parental/sni /tmp/parental/doh.list /tmp/parental/doh.bin \
 		/tmp/parental.sni.sig /tmp/parental.sig /tmp/parental.jeda
 	mkdir -p /tmp/parental

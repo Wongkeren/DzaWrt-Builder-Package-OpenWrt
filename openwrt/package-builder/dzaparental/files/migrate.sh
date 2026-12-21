@@ -11,27 +11,28 @@ dz_ensure_dirs
 # kategori di UI dan `uci show parental` konsisten; nilai yang sudah
 # ada tidak disentuh.
 if [ -f /etc/config/parental ] && uci -q get parental.main >/dev/null 2>&1; then
+	_mig_dirty=0
 	uci -q get parental.main.default_cats >/dev/null 2>&1 || {
 		uci set parental.main.default_cats=''
-		uci commit parental
+		_mig_dirty=1
 	}
 	# Pengecualian bawaan Muse/Meta AI (4.1-r4): config lama tanpa
 	# option ini dianggap NYALA; buat option-nya supaya saklar UI dan
 	# `uci show parental` konsisten. Nilai yang sudah ada tidak disentuh.
 	uci -q get parental.main.metaai_exempt >/dev/null 2>&1 || {
 		uci set parental.main.metaai_exempt='1'
-		uci commit parental
+		_mig_dirty=1
 	}
 	# Performa Game 5.2: config 5.1 belum punya opsi ini. Bawaan
 	# MATI (perilaku blokir persis 5.1); nilai yang sudah ada
 	# tidak disentuh, setting lain tidak diubah sama sekali.
 	uci -q get parental.main.game_enabled >/dev/null 2>&1 || {
 		uci set parental.main.game_enabled='0'
-		uci commit parental
+		_mig_dirty=1
 	}
 	uci -q get parental.main.game_apps >/dev/null 2>&1 || {
 		uci set parental.main.game_apps='mlbb,freefire,pubg,hoyoverse'
-		uci commit parental
+		_mig_dirty=1
 	}
 	# 5.2-r2: Mode Game global saja (saran Farid). Opsi game
 	# per-perangkat dari 5.2-r1 dibersihkan; setting perangkat
@@ -44,7 +45,10 @@ if [ -f /etc/config/parental ] && uci -q get parental.main >/dev/null 2>&1; then
 			_game_dirty=1
 		fi
 	done
-	[ "$_game_dirty" = 1 ] && uci commit parental
+	[ "$_game_dirty" = 1 ] && _mig_dirty=1
+	# 5.8: satu commit saja. Commit parental beruntun = reload
+	# trigger procd beruntun (restart berantai saat postinst/boot).
+	[ "$_mig_dirty" = 1 ] && uci commit parental
 fi
 # 5.4: migrasi TIDAK menyentuh layanan https-dns-proxy sama
 # sekali (sentuhan itu memicu loop reload procd saat boot).
@@ -135,11 +139,11 @@ rm -f /usr/bin/parental-update /usr/bin/parental-engine /usr/bin/parental-sni \
 	/www/luci-static/resources/view/parental.js
 if uci -q get uhttpd.parental >/dev/null; then
 	uci -q delete uhttpd.parental && uci commit uhttpd
-	/etc/init.d/uhttpd restart >/dev/null 2>&1
+	( sleep 5; /etc/init.d/uhttpd restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 fi
 if [ -f /etc/crontabs/root ] && grep -q '/usr/bin/parental-' /etc/crontabs/root; then
 	sed -i '\#^[^#]*/usr/bin/parental-\(update\|sched\)#d' /etc/crontabs/root
-	/etc/init.d/cron restart >/dev/null 2>&1
+	( sleep 5; /etc/init.d/cron restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 fi
 if [ -f /etc/sysupgrade.conf ]; then
 	sed -i '\#^/usr/bin/parental-#d; \#^/etc/init\.d/parental$#d; \#^/www/parental/#d; \#^/usr/share/luci/menu\.d/luci-app-parental\.json$#d; \#^/www/luci-static/resources/view/parental\.js$#d' \
@@ -159,7 +163,7 @@ if [ "$(uci -q get firewall.@defaults[0].flow_offloading)" = 1 ]; then
 	uci set firewall.@defaults[0].flow_offloading=0
 	uci set firewall.@defaults[0].flow_offloading_hw=0
 	uci commit firewall
-	/etc/init.d/firewall restart >/dev/null 2>&1
+	( sleep 5; /etc/init.d/firewall restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 	logger -t parental "dzaparental: flow offloading dimatikan agar filter tidak dilewati"
 fi
 

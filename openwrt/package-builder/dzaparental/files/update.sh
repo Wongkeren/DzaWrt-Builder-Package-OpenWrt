@@ -129,7 +129,10 @@ else FAIL=$((FAIL+1)); fi
 if [ $OK -eq 0 ]; then
   catat "Tidak ada daftar yang berhasil diunduh; daftar lama utuh."
 fi
-if [ "$1" = restart ] && [ $OK -gt 0 ]; then
+_up=${DZ_UPTIME:-$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)}
+if [ "$1" = restart ] && [ $OK -gt 0 ] && [ "${_up:-999999}" -lt 180 ]; then
+  catat "Daftar terunduh saat boot; restart dzaparental ditunda sampai boot menetap (apply manual bila perlu)."
+elif [ "$1" = restart ] && [ $OK -gt 0 ]; then
   catat "Menerapkan ulang aturan (SNI/anti-iklan/web-porn)..."
   ( lock /var/lock/parental; /etc/init.d/dzaparental restart; lock -u /var/lock/parental )
 fi

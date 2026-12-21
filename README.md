@@ -16,7 +16,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
-- **dzaparental 5.7 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa. Saat saklar utama nyala dan DoH internal jalan, DNS utama router diarahkan ke dzaparental `127.0.0.1#55353` (noresolv); saat mati, DNS utama pengguna dikembalikan persis tanpa noresolv.
+- **dzaparental 5.8 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa. Saat saklar utama nyala dan DoH internal jalan, DNS utama router diarahkan ke dzaparental `127.0.0.1#55353` (noresolv); saat mati, DNS utama pengguna dikembalikan persis tanpa noresolv.
 - **jarviswrt 2.9-r3** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r4** — panel DzaWrt.
 
@@ -56,7 +56,7 @@ Syarat umum, urut dari awal:
 
 ### dzaparental (parental control)
 
-Syarat: pasang selalu sepasang `dzaparental` + `luci-app-dzaparental`. Dependensi resmi yang wajib ikut terpasang otomatis: dnsmasq-full, socat, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base. Bila dnsmasq biasa masih terpasang, ganti dengan dnsmasq-full (keduanya tidak bisa bersamaan). Sejak 5.4 DoH dilayani proxy internal dzaparental sendiri; paket https-dns-proxy tidak diperlukan lagi dan boleh dicopot sesudah 5.4 terpasang (`opkg remove https-dns-proxy` / `apk del https-dns-proxy`).
+Syarat: pasang selalu sepasang `dzaparental` + `luci-app-dzaparental`. Dependensi resmi yang wajib ikut terpasang otomatis: dnsmasq-full, socat, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, coreutils-timeout, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base. Bila dnsmasq biasa masih terpasang, ganti dengan dnsmasq-full (keduanya tidak bisa bersamaan). Sejak 5.4 DoH dilayani proxy internal dzaparental sendiri; paket https-dns-proxy tidak diperlukan lagi dan boleh dicopot sesudah 5.4 terpasang (`opkg remove https-dns-proxy` / `apk del https-dns-proxy`).
 
 Langkah: pasang pasangan package seperti langkah umum di atas → buka LuCI → Services → dzaparental → nyalakan saklar utama → tunggu daftar blokir terunduh → atur aturan per perangkat. Saklar utama mati berarti dzaparental benar-benar mati.
 
