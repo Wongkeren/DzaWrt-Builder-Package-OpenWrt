@@ -6,7 +6,7 @@
 # Daftar bawaan ada di /usr/share/dzaparental (milik paket), data pengguna
 # (white/black/remote/log) tetap di /etc/parental.
 
-DZ_VERSION="5.4"
+DZ_VERSION="5.5"
 D=/etc/parental
 DZ_SHARE=/usr/share/dzaparental
 DZ_RUNTIME=/tmp/parental-runtime
@@ -326,6 +326,82 @@ dz_clean_main_dns() {
 	fi
 }
 
+# 5.5 DNS UTAMA KE DZAPARENTAL (permintaan Farid): saat Saklar
+# Utama nyala dan proxy DoH internal jalan, DNS utama router
+# (dnsmasq utama, tab Forwards di LuCI) diarahkan ke
+# 127.0.0.1#55353 dengan noresolv=1, jadi terlihat jelas DNS
+# router lewat dzaparental. Server DNS utama pilihan pengguna
+# sebelumnya (mis. 8.8.8.8/8.8.4.4) disimpan sekali ke
+# /etc/parental/main-dns.bak dan dikembalikan persis saat saklar
+# mati, tanpa noresolv tersisa. Idempoten: sudah persis
+# 127.0.0.1#55353+noresolv = tidak commit, tidak restart dnsmasq
+# (anti churn/loop boot). Hanya dipasang bila instance DoH
+# 55353 benar-benar akan jalan (doh.list); mode plain/default
+# tanpa DoH tidak diarahkan ke port mati.
+DZ_MAIN_DNS_BAK=/etc/parental/main-dns.bak
+dz_set_main_dns_doh() {
+	grep -q '^55353|' /tmp/parental/doh.list 2>/dev/null || return 0
+	local changed=0 sec servers noresolv
+	for sec in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
+		servers=$(uci -q get "dhcp.$sec.server" 2>/dev/null)
+		noresolv=$(uci -q get "dhcp.$sec.noresolv" 2>/dev/null)
+		[ "$servers" = "127.0.0.1#55353" ] && [ "$noresolv" = 1 ] && continue
+		# Simpan keadaan pengguna SEKALI; jangan timpa cadangan
+		# dengan keadaan dzaparental sendiri.
+		if [ ! -f "$DZ_MAIN_DNS_BAK" ]; then
+			mkdir -p /etc/parental
+			: > "$DZ_MAIN_DNS_BAK.tmp"
+			local s2
+			for s2 in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
+				echo "$s2|$(uci -q get "dhcp.$s2.server" 2>/dev/null)|$(uci -q get "dhcp.$s2.noresolv" 2>/dev/null)" >> "$DZ_MAIN_DNS_BAK.tmp"
+			done
+			mv "$DZ_MAIN_DNS_BAK.tmp" "$DZ_MAIN_DNS_BAK"
+			chmod 600 "$DZ_MAIN_DNS_BAK"
+		fi
+		uci -q delete "dhcp.$sec.server"
+		uci add_list "dhcp.$sec.server=127.0.0.1#55353"
+		uci set "dhcp.$sec.noresolv=1"
+		changed=1
+	done
+	if [ "$changed" = 1 ]; then
+		uci commit dhcp
+		/etc/init.d/dnsmasq restart >/dev/null 2>&1
+		logger -t parental "DNS utama diarahkan ke dzaparental 127.0.0.1#55353 (noresolv)"
+	fi
+}
+
+# Kembalikan DNS utama persis seperti sebelum dzaparental
+# mengarahkannya (cadangan main-dns.bak), tanpa noresolv buatan
+# dzaparental. Tanpa cadangan: perilaku bersih lama (buang entri
+# port DoH, hapus noresolv).
+dz_restore_main_dns() {
+	if [ ! -f "$DZ_MAIN_DNS_BAK" ]; then
+		dz_clean_main_dns off
+		return 0
+	fi
+	local changed=0 sec servers noresolv s cur curnr
+	while IFS='|' read -r sec servers noresolv; do
+		[ -n "$sec" ] || continue
+		cur=$(uci -q get "dhcp.$sec.server" 2>/dev/null)
+		curnr=$(uci -q get "dhcp.$sec.noresolv" 2>/dev/null)
+		[ "$cur" = "$servers" ] && [ "$curnr" = "$noresolv" ] && continue
+		uci -q delete "dhcp.$sec.server"
+		for s in $servers; do uci add_list "dhcp.$sec.server=$s"; done
+		if [ -n "$noresolv" ]; then
+			uci set "dhcp.$sec.noresolv=$noresolv"
+		else
+			uci -q delete "dhcp.$sec.noresolv"
+		fi
+		changed=1
+	done < "$DZ_MAIN_DNS_BAK"
+	rm -f "$DZ_MAIN_DNS_BAK"
+	if [ "$changed" = 1 ]; then
+		uci commit dhcp
+		/etc/init.d/dnsmasq restart >/dev/null 2>&1
+		logger -t parental "DNS utama dikembalikan ke bawaan pengguna (tanpa noresolv dzaparental)"
+	fi
+}
+
 # 5.4: dzaparental TIDAK menyentuh layanan https-dns-proxy sama
 # sekali — tidak stop, tidak disable, tidak ubus delete, tidak
 # commit konfigurasinya, tidak membunuh prosesnya. Sentuhan itu
@@ -561,7 +637,7 @@ dz_force_off() { # $1 = alasan (master-off|stop|verify|reset)
 	for p in $(pgrep -f 'dnsmasq -C /tmp/parental/d[0-9]*\.conf' 2>/dev/null); do
 		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
 	done
-	dz_clean_main_dns off
+	dz_restore_main_dns
 	rm -f /tmp/parental/sni /tmp/parental/doh.list /tmp/parental/doh.bin \
 		/tmp/parental.sni.sig /tmp/parental.sig /tmp/parental.jeda
 	mkdir -p /tmp/parental

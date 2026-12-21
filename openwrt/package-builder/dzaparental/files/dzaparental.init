@@ -19,7 +19,6 @@ start_service() {
 	fi
 	# 5.4: TIDAK menyentuh layanan https-dns-proxy sama sekali.
 	# DoH dilayani proxy internal dzaparental (port 55353+).
-	dz_clean_main_dns
 	if ! /usr/lib/dzaparental/engine.sh; then
 		# r7 restart-safety: engine gagal TIDAK BOLEH meninggalkan
 		# redirect DNS ke dnsmasq grup yang tidak jalan. Hapus
@@ -28,8 +27,23 @@ start_service() {
 		nft delete table inet parental 2>/dev/null
 		nft delete table inet parental_jeda 2>/dev/null
 		/usr/lib/dzaparental/sni.sh clear
+		# 5.5: engine gagal = proxy DoH tidak jalan, DNS utama
+		# tidak boleh tertinggal menunjuk 127.0.0.1#55353 mati.
+		dz_restore_main_dns
 		logger -t parental "engine gagal; filter mati, DNS bawaan router dipakai"
 		return 1
+	fi
+	# 5.5: Saklar nyala + DoH internal jalan = DNS utama router
+	# diarahkan ke dzaparental 127.0.0.1#55353 + noresolv
+	# (idempoten, cadangan pengguna disimpan sekali). Tanpa DoH
+	# (plain/default) DNS utama dikembalikan/dibersihkan, tidak
+	# diarahkan ke port mati. Saklar mati: dz_force_off
+	# mengembalikan cadangan tanpa noresolv.
+	if grep -q '^55353|' /tmp/parental/doh.list 2>/dev/null; then
+		dz_set_main_dns_doh
+	else
+		dz_restore_main_dns
+		dz_clean_main_dns
 	fi
 	if [ -s /tmp/parental/doh.list ]; then
 		# Satu instance proxy DoH internal per URL DoH terpilih:
