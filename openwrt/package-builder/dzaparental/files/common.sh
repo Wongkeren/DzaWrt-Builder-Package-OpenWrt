@@ -336,6 +336,212 @@ dz_kill_doh() {
 	done
 }
 
+# r9 DETEKSI LOOP/BENTROK DNS (permintaan Farid): DNS yang bentrok
+# membuat query muter-muter sampai hang — mis. upstream parental
+# diarahkan ke DNS Nikki (1053) yang mati/tidak dihidupkan, ke
+# OpenClash (7874), ke dnsmasq grup parental sendiri (5401+), atau
+# ke DNS utama router (53) yang upstream-nya sendiri menunjuk balik
+# ke Nikki/grup parental. Guard ini memeriksa upstream SEBELUM
+# aturan dimuat: entri yang loop/bentrok DIBATALKAN (dibuang);
+# bila upstream aman masih ada filter lanjut seperti biasa, bila
+# tidak ada lagi engine membatalkan penerapan secara aman (off
+# paksa, internet tetap hidup, alasan jelas di dashboard/log).
+# Aturan blokir tidak disentuh sama sekali.
+
+# Daftar alamat IP milik router sendiri (loopback + semua interface).
+dz_local_addrs() {
+	echo "127.0.0.1 ::1 0.0.0.0 ::"
+	[ -n "${DZ_LOCAL_ADDRS:-}" ] && echo "$DZ_LOCAL_ADDRS"
+	command -v ip >/dev/null 2>&1 && \
+		ip -o addr show 2>/dev/null | awk '{split($4,a,"/"); if (a[1]!="") print a[1]}'
+	uci -q get network.lan.ipaddr 2>/dev/null
+}
+
+dz_addr_is_local() { # $1=addr $2=daftar alamat lokal (spasi/baris)
+	case "$1" in
+	127.*|::1|0.0.0.0|::) return 0 ;;
+	esac
+	case " $(echo $2) " in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+
+# 0 = ada yang mendengar port itu, 1 = tidak ada, 2 = tidak bisa cek.
+dz_port_listening() { # $1=port
+	command -v netstat >/dev/null 2>&1 || return 2
+	{ netstat -lnu 2>/dev/null; netstat -lnt 2>/dev/null; } | \
+		grep -q ":$1[[:space:]]"
+}
+
+# Rantai DNS utama router aman dipakai sebagai upstream grup?
+# Aman: server publik, server DoH 538x, atau tanpa server dengan
+# noresolv mati (DNS bawaan WAN). Tidak aman: server menunjuk
+# dnsmasq grup parental (540x, loop), dirinya sendiri (53, loop),
+# DNS lokal lain (1053 Nikki/7874 OpenClash/dll, bisa menunjuk
+# balik), atau noresolv nyala tanpa server (DNS mati/muter).
+dz_main_dns_chain_safe() {
+	DZ_MAIN_REASON=""
+	local locals sec servers noresolv s addr port
+	locals=$(dz_local_addrs)
+	for sec in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
+		servers=$(uci -q get "dhcp.$sec.server" 2>/dev/null)
+		noresolv=$(uci -q get "dhcp.$sec.noresolv" 2>/dev/null)
+		if [ -z "$servers" ]; then
+			if [ "$noresolv" = 1 ]; then
+				DZ_MAIN_REASON="DNS utama router noresolv tanpa server (DNS mati)"
+				return 1
+			fi
+			continue
+		fi
+		for s in $servers; do
+			case "$s" in
+			*#*) addr=${s%#*}; port=${s##*#} ;;
+			*) addr=$s; port=53 ;;
+			esac
+			addr=$(echo "$addr" | tr -d '[]')
+			dz_addr_is_local "$addr" "$locals" || continue
+			case "$port" in
+			53[89][0-9]) ;; # DoH: rantai berakhir di HTTPS publik
+			540[1-9]|54[1-9][0-9])
+				DZ_MAIN_REASON="DNS utama menunjuk dnsmasq grup parental $addr#$port (loop)"
+				return 1 ;;
+			53)
+				DZ_MAIN_REASON="DNS utama menunjuk dirinya sendiri $addr#53 (loop)"
+				return 1 ;;
+			*)
+				DZ_MAIN_REASON="DNS utama menunjuk DNS lokal lain $addr#$port (Nikki/OpenClash/dll, rawan loop)"
+				return 1 ;;
+			esac
+		done
+	done
+	return 0
+}
+
+# Saring $UP (global, baris server=...): buang upstream loop/bentrok.
+# $1 = berkas doh.list (port DoH milik dzaparental sendiri).
+# Hasil: UP bersih, DOH_N disesuaikan, DZ_DNS_DROPPED berisi alasan
+# entri yang dibatalkan, DZ_DNS_FALLBACK=1 bila jatuh ke DNS utama.
+# Return 0 = boleh lanjut, 2 = tidak ada upstream aman, batalkan.
+dz_dns_guard_upstream() {
+	DZ_DNS_DROPPED=""; DZ_DNS_FALLBACK=0
+	local locals own_doh kept="" entry e addr port why listen
+	locals=$(dz_local_addrs)
+	own_doh=""
+	[ -n "$1" ] && [ -f "$1" ] && own_doh=$(cut -d'|' -f1 "$1" 2>/dev/null | tr '\n' ' ')
+	for entry in $UP; do
+		e=${entry#server=}
+		case "$e" in
+		*#*) addr=${e%#*}; port=${e##*#} ;;
+		*) addr=$e; port=53 ;;
+		esac
+		addr=$(echo "$addr" | tr -d '[]')
+		why=""
+		case "$port" in ''|*[!0-9]*) why="port upstream tidak sah ($e)" ;; esac
+		if [ -z "$why" ] && dz_addr_is_local "$addr" "$locals"; then
+			case " $own_doh " in
+			*" $port "*)
+				# DoH milik sendiri, tetapi portnya bisa direbut
+				# layanan DNS lain: instance proxy sendiri akan
+				# gagal bind dan query muter ke layanan asing.
+				if dz_port_listening "$port" && \
+				   ! pgrep -f "https.dns.proxy.* -p $port" >/dev/null 2>&1; then
+					why="port DoH $port direbut layanan DNS lain"
+					grep -v "^$port|" "$1" > "$1.n" 2>/dev/null; mv "$1.n" "$1" 2>/dev/null
+					DOH_N=$((DOH_N-1)); [ "$DOH_N" -lt 0 ] && DOH_N=0
+				fi
+				;;
+			*)
+				case "$port" in
+				540[1-9]|54[1-9][0-9])
+					why="upstream $addr#$port adalah dnsmasq grup parental sendiri (loop)" ;;
+				53)
+					if ! dz_main_dns_chain_safe; then
+						why="upstream DNS utama $addr#53 bentrok: $DZ_MAIN_REASON"
+					fi ;;
+				53[89][0-9])
+					why="upstream $addr#$port adalah proxy DoH bukan milik dzaparental (akan dimatikan, rawan nyangkut)" ;;
+				1053)
+					listen=""; dz_port_listening "$port" || listen=", port tidak mendengar (Nikki DNS mati?)"
+					why="upstream $addr#$port adalah DNS Nikki (fake-ip/loop$listen)" ;;
+				7874)
+					listen=""; dz_port_listening "$port" || listen=", port tidak mendengar (OpenClash DNS mati?)"
+					why="upstream $addr#$port adalah DNS OpenClash (fake-ip/loop$listen)" ;;
+				*)
+					listen=""; dz_port_listening "$port" || listen=", port tidak mendengar"
+					why="upstream $addr#$port adalah DNS lokal lain (rawan loop$listen)" ;;
+				esac
+				;;
+			esac
+		fi
+		if [ -n "$why" ]; then
+			DZ_DNS_DROPPED="${DZ_DNS_DROPPED:+$DZ_DNS_DROPPED; }$why"
+		else
+			kept="$kept
+$entry"
+		fi
+	done
+	UP=${kept#
+}
+	if [ -n "$UP" ]; then
+		return 0
+	fi
+	# Semua upstream dibatalkan: jatuh ke DNS utama hanya bila
+	# rantainya terbukti aman; selain itu batalkan penerapan.
+	if dz_main_dns_chain_safe; then
+		UP="server=127.0.0.1#53"
+		DZ_DNS_FALLBACK=1
+		return 0
+	fi
+	DZ_DNS_DROPPED="${DZ_DNS_DROPPED:+$DZ_DNS_DROPPED; }tidak ada upstream aman tersisa ($DZ_MAIN_REASON)"
+	return 2
+}
+
+# Port dnsmasq grup (5401+) direbut layanan lain? $1 = berkas groups.
+# Cetak port yang bentrok; return 1 bila ada. Instance grup lama
+# milik dzaparental sendiri bukan bentrok (procd menggantinya).
+dz_group_port_conflict() {
+	local g port
+	for g in $(cut -d: -f1 "$1" 2>/dev/null); do
+		case "$g" in ''|*[!0-9]*) continue ;; esac
+		port=$((5400+g))
+		if dz_port_listening "$port" && \
+		   ! pgrep -f "dnsmasq -C /tmp/parental/d$g\.conf" >/dev/null 2>&1; then
+			echo "$port"
+			return 1
+		fi
+	done
+	return 0
+}
+
+# Cek runtime (sched tiap menit): konfigurasi grup yang sedang jalan
+# mengandung upstream loop/bentrok? Menangkap perubahan sesudah
+# parental jalan, mis. DNS utama diubah menunjuk Nikki padahal grup
+# memakai DNS utama, atau upstream lokal lain menyusup. Return 1 +
+# DZ_DNS_DROPPED berisi alasan bila bentrok.
+dz_runtime_dns_loop() {
+	DZ_DNS_DROPPED=""
+	local confs up_save doh_save
+	confs=$(ls /tmp/parental/d*.conf 2>/dev/null)
+	[ -n "$confs" ] || return 0
+	up_save=$UP; doh_save=${DOH_N:-0}
+	UP=$(grep -h '^server=' $confs 2>/dev/null | grep -v '^server=/' | sort -u)
+	DOH_N=$(wc -l < /tmp/parental/doh.list 2>/dev/null || echo 0)
+	case "$DOH_N" in ''|*[!0-9]*) DOH_N=0 ;; esac
+	# Salinan doh.list agar guard tidak mengubah berkas aktif.
+	cp /tmp/parental/doh.list /tmp/parental.dohcheck 2>/dev/null || : > /tmp/parental.dohcheck
+	if dz_dns_guard_upstream /tmp/parental.dohcheck; then
+		# Entri dibuang dari salinan = konfigurasi jalan bentrok,
+		# walau masih ada upstream aman di atas kertas: instance
+		# yang jalan tetap memakai upstream bentrok itu.
+		if [ -n "$DZ_DNS_DROPPED" ]; then
+			UP=$up_save; DOH_N=$doh_save
+			return 1
+		fi
+		UP=$up_save; DOH_N=$doh_save
+		return 0
+	fi
+	UP=$up_save; DOH_N=$doh_save
+	return 1
+}
+
 dz_force_off() { # $1 = alasan (master-off|stop|verify|reset)
 	nft delete table inet parental 2>/dev/null
 	nft delete table inet parental_jeda 2>/dev/null
