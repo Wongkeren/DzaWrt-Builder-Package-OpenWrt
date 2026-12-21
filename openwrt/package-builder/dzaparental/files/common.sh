@@ -6,7 +6,7 @@
 # Daftar bawaan ada di /usr/share/dzaparental (milik paket), data pengguna
 # (white/black/remote/log) tetap di /etc/parental.
 
-DZ_VERSION="6.0"
+DZ_VERSION="6.1"
 D=/etc/parental
 DZ_SHARE=/usr/share/dzaparental
 DZ_RUNTIME=/tmp/parental-runtime
@@ -54,7 +54,7 @@ dz_dnsmasq_restart_deferred() {
 
 # 6.0 BOOT INERT (bukti hardware Farid 21-12-2026): install 5.9
 # belum aktif lalu reboot tetap gagal boot/ping mati. Audit: init
-# START=99 tetap menjalankan dz_force_off saat boot walau Saklar
+# START=99 tetap menjalankan off-paksa lama saat boot walau Saklar
 # Utama mati (nft delete, sni.sh clear = iptables raw, kill proses,
 # restore DNS utama = commit dhcp + restart dnsmasq tertunda), dan
 # bila konfigurasi lama masih aktif engine langsung memuat nft/SNI/
@@ -435,7 +435,7 @@ dz_restore_main_dns() {
 	# melewati stop (restore) lalu start (set lagi); menghapus
 	# cadangan di tengah membuat DNS pengguna hilang bila crash
 	# di antara keduanya. Cadangan dibuang hanya saat Saklar
-	# Utama mati/reset (dz_force_off), dan diperbarui di set bila
+	# Utama mati/reset (dz_off_normal), dan diperbarui di set bila
 	# pengguna mengganti DNS utama saat dzaparental mati.
 	if [ "$changed" = 1 ]; then
 		uci commit dhcp
@@ -490,16 +490,9 @@ dz_set_main_dns_doh() { # $1 = iface LAN
 # sampai STB seperti gagal boot. DoH kini dilayani proxy internal
 # dzaparental sendiri (doh-proxy.sh, port 55353+) sebagai instance
 # procd dzaparental; paket https-dns-proxy boleh dicopot pengguna.
-# Yang dibunuh di sini hanya instance internal yatim milik sendiri.
-dz_kill_doh() {
-	local p
-	for p in $(pgrep -f 'doh-proxy\.sh serve 553[5-7][0-9]' 2>/dev/null); do
-		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
-	done
-	for p in $(pgrep -f 'UDP4-LISTEN:553[5-7][0-9]' 2>/dev/null); do
-		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
-	done
-}
+# 6.1: off-paksa dihapus total (perintah Farid) — tidak ada lagi
+# pembunuhan proses yatim (proxy DoH/dnsmasq grup) dari jalur mati.
+# Instance dihentikan procd secara normal saat service stop.
 
 # r9 DETEKSI LOOP/BENTROK DNS (permintaan Farid): DNS yang bentrok
 # membuat query muter-muter sampai hang — mis. upstream parental
@@ -607,7 +600,7 @@ dz_dns_guard_upstream() {
 				# (55353-55379) dikenali dari rentangnya, TIDAK bergantung
 				# doh.list. Kejadian 5.4 di hardware: guard runtime salah
 				# menganggap upstream sendiri 55353-55355 "DNS lokal lain
-				# (rawan loop)" lalu off paksa, nft/SNI mati. Proxy DoH
+				# (rawan loop)" lalu mati normal, nft/SNI mati. Proxy DoH
 				# exec menjadi socat, jadi proses sendiri dikenali dari
 				# pola UDP4-LISTEN, bukan "doh-proxy.sh serve" (pola lama
 				# tidak pernah cocok dengan proses yang jalan).
@@ -724,17 +717,18 @@ dz_runtime_dns_loop() {
 	return 1
 }
 
-dz_force_off() { # $1 = alasan (master-off|stop|verify|reset)
+# 6.1 MATI NORMAL (off-paksa dihapus, perintah Farid): jalur mati
+# hanya melepas milik dzaparental sendiri — tabel nft, aturan SNI,
+# berkas status — dan mengembalikan DNS utama pengguna. TIDAK
+# membunuh proses apa pun (proxy DoH internal/dnsmasq grup
+# dihentikan procd normal saat service stop), TIDAK menyentuh
+# https-dns-proxy/layanan lain. Alasan: off-paksa r8 yang
+# mematikan https-dns-proxy terbukti nyangkut/loop di hardware.
+dz_off_normal() { # $1 = alasan (master-off|stop|verify|reset|dns-loop)
 	nft delete table inet parental 2>/dev/null
 	nft delete table inet parental_jeda 2>/dev/null
 	[ -x /usr/lib/dzaparental/sni.sh ] && \
 		/usr/lib/dzaparental/sni.sh clear >/dev/null 2>&1
-	dz_kill_doh
-	# dnsmasq grup yatim bila procd gagal menghentikannya.
-	local p
-	for p in $(pgrep -f 'dnsmasq -C /tmp/parental/d[0-9]*\.conf' 2>/dev/null); do
-		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
-	done
 	dz_restore_main_dns
 	case "$1" in
 	master-off|reset)
@@ -744,8 +738,8 @@ dz_force_off() { # $1 = alasan (master-off|stop|verify|reset)
 		/tmp/parental.sni.sig /tmp/parental.sig /tmp/parental.jeda
 	mkdir -p /tmp/parental
 	echo idle > /tmp/parental/sni.state
-	echo "Saklar Utama mati (off paksa)" > /tmp/parental/sni.reason
+	echo "Saklar Utama mati" > /tmp/parental/sni.reason
 	: > /tmp/parental/sni.cats
 	echo default > /tmp/parental.dns
-	logger -t parental "off paksa (${1:-off}): nft+SNI+DoH internal+dnsmasq grup dibersihkan, DNS utama dikembalikan"
+	logger -t parental "mati normal (${1:-off}): nft+SNI dilepas, DNS utama dikembalikan, tanpa membunuh proses"
 }

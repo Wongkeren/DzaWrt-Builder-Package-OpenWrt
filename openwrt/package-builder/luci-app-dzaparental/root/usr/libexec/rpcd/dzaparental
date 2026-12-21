@@ -158,15 +158,17 @@ call)
 			exit 0
 		fi
 		unlock_cfg
-		# r8: klik MATI langsung off paksa SEKARANG (sinkron),
-		# tidak menunggu antrean apply: service dihentikan, nft,
-		# SNI, DoH internal, dnsmasq grup dibersihkan, DNS
-		# utama dikembalikan. Apply sesudahnya hanya menandai
+		# 6.1: klik MATI langsung mati normal SEKARANG (sinkron),
+		# tidak menunggu antrean apply: service dihentikan procd
+		# (instance DoH/dnsmasq grup berhenti normal), nft/SNI
+		# dilepas, DNS utama dikembalikan, tanpa membunuh proses
+		# dan tanpa menyentuh https-dns-proxy. Apply sesudahnya
+		# hanya menandai
 		# revisi selesai (start saat master mati tidak menjalankan
 		# apa pun).
 		if [ -n "$enabled" ] && [ "$(bool01 "$enabled")" = 0 ]; then
 			/etc/init.d/dzaparental stop >/dev/null 2>&1
-			dz_force_off master-off
+			dz_off_normal master-off
 		fi
 		# Saklar Utama baru dinyalakan: langsung cek unduh daftar
 		# otomatis (belum ada/basi + internet terdeteksi -> unduh;
@@ -417,9 +419,9 @@ call)
 		: > "$D/white"; : > "$D/black"
 		chmod 600 "$D/white" "$D/black"
 		unlock_cfg
-		# Reset = master mati: off paksa langsung juga.
+		# Reset = master mati: mati normal langsung juga.
 		/etc/init.d/dzaparental stop >/dev/null 2>&1
-		dz_force_off reset
+		dz_off_normal reset
 		queue_reply
 		;;
 	*)

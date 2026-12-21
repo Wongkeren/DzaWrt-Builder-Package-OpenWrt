@@ -38,23 +38,21 @@ fi
 # perubahan sesudah parental jalan (mis. DNS utama diubah menunjuk
 # Nikki 1053 padahal grup memakai DNS utama, atau Nikki DNS
 # dimatikan sehingga upstream lokal mati): langsung batalkan aman
-# (off paksa) agar query tidak muter sampai hang. Grup yang
+# (mati normal) agar query tidak muter sampai hang. Grup yang
 # upstream-nya plain/DoH sendiri tidak terpengaruh DNS utama/Nikki.
 if [ "$PARENTAL" = 1 ] && [ "$1" != force ] && ! dz_runtime_dns_loop; then
   _loop_reason="DNS bentrok/loop terdeteksi saat jalan, dzaparental dibatalkan aman: $DZ_DNS_DROPPED. Perbaiki upstream DNS/DNS utama (jangan arahkan ke Nikki/OpenClash/port grup parental), lalu restart dzaparental."
-  # 5.8 latch anti loop: force_off membunuh instance dnsmasq grup/
-  # socat yang masih terdaftar di procd dengan respawn, jadi procd
-  # menghidupkannya lagi dan cek menit berikutnya force_off lagi —
-  # siklus bunuh-respawn tanpa henti. Sekali saja: latch alasan,
-  # lalu stop layanan betulan di latar agar instance dicabut procd
-  # (tidak respawn). Start manual berikutnya membersihkan latch.
+  # 5.8 latch anti loop + 6.1 mati normal: sekali saja latch
+  # alasan, lepas nft/SNI, lalu stop layanan betulan di latar agar
+  # instance dicabut procd (tidak respawn, tanpa membunuh proses).
+  # Start manual berikutnya membersihkan latch.
   _latch=$(printf '%s' "$_loop_reason" | sha256sum | cut -d' ' -f1)
   if [ "$_latch" = "$(cat /tmp/parental.dnsloop.latch 2>/dev/null)" ]; then
     exit 0
   fi
   echo "$_latch" > /tmp/parental.dnsloop.latch
   logger -t parental "$_loop_reason"
-  dz_force_off dns-loop
+  dz_off_normal dns-loop
   ( sleep 2; "${DZ_INIT:-/etc/init.d/dzaparental}" stop >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
   mkdir -p /tmp/parental
   echo gagal > /tmp/parental/sni.state

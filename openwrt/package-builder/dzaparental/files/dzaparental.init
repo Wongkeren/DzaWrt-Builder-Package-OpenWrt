@@ -26,10 +26,10 @@ start_service() {
 	# r8: Saklar Utama mati = TIDAK menjalankan apa pun. Dulu engine,
 	# proxy DoH, dnsmasq grup, dan sched tetap jalan walau
 	# master mati, sehingga proxy/DNS bisa nyangkut dan internet
-	# mati padahal dzaparental nonaktif. Sekarang dibersihkan paksa
+	# mati padahal dzaparental nonaktif. Sekarang dilepas normal
 	# dan service berhenti tanpa instance.
 	if [ "${PARENTAL:-0}" != 1 ]; then
-		dz_force_off master-off
+		dz_off_normal master-off
 		date +%s > /tmp/parental.start.stamp
 		sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
 		[ -e /tmp/parental.applying ] || cp /tmp/parental.rev /tmp/parental.applied 2>/dev/null
@@ -108,9 +108,10 @@ start_service() {
 
 stop_service() {
 	. /usr/lib/dzaparental/common.sh
-	# r8: stop = off paksa penuh (nft, jeda, SNI, DoH internal,
-	# dnsmasq grup yatim, DNS utama dikembalikan).
-	dz_force_off stop
+	# 6.1: stop = mati normal (nft, jeda, SNI dilepas, DNS
+	# utama dikembalikan; instance dihentikan procd, tanpa
+	# membunuh proses, off-paksa dihapus).
+	dz_off_normal stop
 }
 
 service_triggers() {
