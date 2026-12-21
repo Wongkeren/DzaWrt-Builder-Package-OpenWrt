@@ -161,7 +161,8 @@ status_json() {
 	upd_status=$(cat /tmp/parental.update.status 2>/dev/null)
 	upd_errors=$(grep '^.*GAGAL:' /tmp/parental.update.log 2>/dev/null | tail -n 5 | sed 's/^[^ ]* GAGAL: //' | tr '\n' ';')
 	[ -x /usr/lib/dzaparental/doh-proxy.sh ] && command -v socat >/dev/null 2>&1 && bin=1
-	pgrep -f 'doh-proxy.sh serve 553[5-7][0-9]' >/dev/null 2>&1 && run=1
+	# 5.6: proxy exec menjadi socat, kenali dari pola UDP4-LISTEN.
+	pgrep -f 'UDP4-LISTEN:553[5-7][0-9],' >/dev/null 2>&1 && run=1
 	eff=$(cat /tmp/parental.dns 2>/dev/null); eff=${eff:-default}
 	upd=$(cat "$D/remote/.updated" 2>/dev/null)
 	if [ -z "$upd" ] && [ -f "$D/remote/ads.list" ]; then
