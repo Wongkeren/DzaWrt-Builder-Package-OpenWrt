@@ -1,1 +1,1 @@
-Builder package OpenWrt profesional oleh DzaWrt, developer mandiri OpenWrt: dzaparental 5.6 + LuCI, JarvisWrt 2.9-r3, panel DzaWrt 1.2.9-r3, optimasi-starlink 1.0-r2 untuk OpenWrt 24.10.8 (.ipk) dan 25.12.6 (.apk) via GitHub Actions.
+Builder package OpenWrt profesional oleh DzaWrt, developer mandiri OpenWrt: dzaparental 5.7 + LuCI, JarvisWrt 2.9-r3, panel DzaWrt 1.2.9-r3, optimasi-starlink 1.0-r2 untuk OpenWrt 24.10.8 (.ipk) dan 25.12.6 (.apk) via GitHub Actions.
