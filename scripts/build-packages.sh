@@ -123,7 +123,8 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- dzaparental 5.4 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
+  echo "- dzaparental 5.5 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
+  echo "- dzaparental 5.5: saat Saklar Utama nyala dan proxy DoH internal jalan, DNS utama router (dnsmasq utama, tab Forwards LuCI) diarahkan ke dzaparental 127.0.0.1#55353 dengan noresolv; server DNS utama pilihan pengguna sebelumnya disimpan sekali dan dikembalikan persis saat saklar mati, tanpa noresolv tersisa. Pemasangan idempoten (sudah persis = tidak commit/restart) agar tidak memicu loop boot. Mode plain/default tanpa DoH tidak diarahkan ke port mati. Aturan blokir tidak diubah."
   echo "- dzaparental 5.4: proxy DoH internal milik dzaparental sendiri (socat+curl, port 55353+, POST application/dns-message, bootstrap tanpa DNS router) menggantikan paket https-dns-proxy. dzaparental tidak lagi menyentuh layanan https-dns-proxy sama sekali (tidak stop/disable/delete/commit/membunuh prosesnya) dan trigger reload procd hanya parental (bukan network/firewall), memutus loop boot r8-r9/5.3 yang membuat STB seperti gagal boot. Saat saklar dimatikan opsi noresolv dihapus total dan DNS utama kembali bawaan WAN/router; saat nyala upstream grup 127.0.0.1#55353. Paket https-dns-proxy boleh dicopot sesudah 5.4 terpasang. Deteksi loop/bentrok DNS r9 dan off-paksa r8 dipertahankan. Aturan blokir tidak diubah."
   echo "- dzaparental 5.3: perbaikan loop boot procd (digantikan 5.4)."
   echo "- dzaparental 5.2-r9: deteksi loop/bentrok DNS — upstream yang menunjuk DNS lokal lain (Nikki 1053/OpenClash 7874/proxy asing), dnsmasq grup parental sendiri (5401+), port DoH/grup yang direbut layanan lain, atau DNS utama yang rantainya menunjuk balik langsung dibatalkan dulu agar query tidak muter sampai hang; bila upstream aman masih ada filter lanjut, bila tidak ada penerapan dibatalkan aman (off paksa, internet tetap hidup, alasan tampil di dashboard/log). Cek yang sama berjalan tiap menit untuk perubahan sesudah parental jalan. Aturan blokir tidak diubah."
@@ -145,7 +146,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   fi
   echo "3. Segarkan LuCI."
   echo
-  echo "Sesudah dzaparental 5.4 terpasang, paket https-dns-proxy lama boleh dicopot: opkg remove https-dns-proxy (24.10.8) atau apk del https-dns-proxy (25.12.6). Jangan copot sebelum 5.4 terpasang bila versi lama masih dipakai."
+  echo "Sesudah dzaparental 5.5 terpasang, paket https-dns-proxy lama boleh dicopot: opkg remove https-dns-proxy (24.10.8) atau apk del https-dns-proxy (25.12.6). Jangan copot sebelum 5.5 terpasang bila versi lama masih dipakai."
   echo "dzaparental: pasang selalu sepasang dengan luci-app-dzaparental. Dependensi wajib: dnsmasq-full (ganti dnsmasq biasa), socat, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base; semua terpasang otomatis bila internet jalan. Lalu LuCI > Services > dzaparental > nyalakan saklar utama > tunggu daftar blokir terunduh > atur per perangkat."
   echo
   echo "JarvisWrt lokal: HP/PC satu jaringan dengan STB, alamat 192.168.1.1, tanpa Tailscale. JarvisWrt jauh: WAJIB Tailscale di STB dan HP/PC, login akun yang sama, STB online di daftar Tailscale; jangan buka port router ke internet. Langkah: pasang package (switch Remote bawaan OFF) > di terminal STB ketik jarviswrt > nyalakan Remote > untuk jauh pasang Tailscale di STB, jalankan tailscale up, setujui link login, pasang Tailscale di HP/PC akun sama > catat alamat 100.x.x.x STB (tailscale ip -4) > isi alamat Lokal dan Jauh plus login SSH root di aplikasi JarvisWrt > uji lokal dulu, baru jauh."
@@ -155,7 +156,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- dzaparental 5.4 mengganti https-dns-proxy dengan proxy DoH internal dan memutus loop boot procd di atas 5.2-r9 (deteksi loop/bentrok DNS) dan r8 (off-paksa Saklar Utama, ketahanan DNS/DoH, cache log dashboard) dan r7 (parser log + anti-hang) dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; 5.4 teruji sandbox, belum uji hardware ulang; 25.12.6 belum uji hardware. Log query dibatasi 16 MB per berkas (baris terakhir dipertahankan) agar dashboard tidak membebani CPU."
+  echo "- dzaparental 5.5 mengarahkan DNS utama ke 127.0.0.1#55353 saat nyala dan mengembalikannya saat mati; 5.4 mengganti https-dns-proxy dengan proxy DoH internal dan memutus loop boot procd di atas 5.2-r9 (deteksi loop/bentrok DNS) dan r8 (off-paksa Saklar Utama, ketahanan DNS/DoH, cache log dashboard) dan r7 (parser log + anti-hang) dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; 5.5 teruji sandbox, uji hardware boot/DNS utama menyusul; 25.12.6 belum uji hardware. Log query dibatasi 16 MB per berkas (baris terakhir dipertahankan) agar dashboard tidak membebani CPU."
   echo "- Batasan dzaparental: aplikasi VPN, DoH tidak dikenal, dan ECH dapat melewati sebagian lapisan blokir."
   echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
   echo
