@@ -6,7 +6,7 @@
 # ditolak mode_termfile). Body maks 131072, field hanya
 # key/cmd/confirm/path/offset/data bertipe tervalidasi.
 # Whitelist 2.1 menambah kontrol layanan tetap: svc_openclash_*,
-# svc_tomato_*, svc_nikki_*, svc_adguard_*, svc_controlmanager_* (restart/enable/disable),
+# svc_tomato_*, svc_nikki_*, svc_adguard_* (restart/enable/disable),
 # restart_firewall, restart_rpcd, restart_uhttpd — pemetaan kunci ->
 # init script tetap di core.sh, layanan absen = not_installed jujur.
 # ada (tanpa daemon, tanpa port baru). Aplikasi JarvisWrt menjalankan
@@ -89,8 +89,6 @@ svc_nikki_restart|svc_nikki_enable|svc_nikki_disable)
 	svc_key=nikki; svc_action=${cmd##*_} ;;
 svc_adguard_restart|svc_adguard_enable|svc_adguard_disable)
 	svc_key=adguard; svc_action=${cmd##*_} ;;
-svc_controlmanager_restart|svc_controlmanager_enable|svc_controlmanager_disable)
-	svc_key=controlmanager; svc_action=${cmd##*_} ;;
 restart_firewall) svc_key=firewall; svc_action=restart ;;
 restart_rpcd) svc_key=rpcd; svc_action=restart ;;
 restart_uhttpd) svc_key=uhttpd; svc_action=restart ;;
