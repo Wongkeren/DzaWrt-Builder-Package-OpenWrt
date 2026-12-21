@@ -7,6 +7,12 @@ trap 'rm -rf "$T"' EXIT
 R=$(cat /tmp/parental.rev 2>/dev/null)
 dz_sync_config
 . "$DZ_CONF"
+# r8: master mati jangan menyusun apa pun (dulu tetap resolve
+# whitelist, membangun grup, dan menyiapkan DoH walau mati).
+if [ "${PARENTAL:-0}" != 1 ]; then
+  dz_force_off master-off
+  exit 0
+fi
 [ -n "$PORN" ] || case " $DEF " in *" dewasa "*) PORN=1;; *) PORN=0;; esac  # konfigurasi lama: Web Porn dulu bagian dari DEF
 ALL="ads dewasa games sosmed streaming tiktok youtube whatsapp ewallet kustom mlbb freefire pubg codm roblox hoyoverse supercell steam epic pcgame konsol facebook instagram telegram line twitter discord snapchat pinterest reddit netflix disney prime hbo vidio wetv vision asia spotify musik twitch meeting remote"
 # Susun di direktori staging. Penyaring lama tetap jalan sampai konfigurasi baru lolos validasi;
@@ -42,6 +48,14 @@ $(cat $T/doh.list)
     UP="$UP
 server=127.0.0.1#$((5380+DOH_N))"
     DOH_N=$((DOH_N+1))
+    # r8 anti-DNS-nyangkut: IP plain penyedia yang sama ikut jadi
+    # upstream CADANGAN sesudah DoH. Dulu upstream hanya proxy
+    # 127.0.0.1#5380; proxy hidup tetapi tidak mendengar = semua
+    # DNS timeout dan internet mati. Dengan strict-order di
+    # konfigurasi grup, DoH tetap dicoba dulu dan plain hanya
+    # dipakai bila DoH gagal/timeout. Penyaringan grup (local=)
+    # tidak berubah sama sekali.
+    [ -n "$3" ] && add_plain "$3"
   elif [ -n "$3" ]; then
     add_plain "$3"
   fi
@@ -57,7 +71,7 @@ if [ -n "${DNS_PRESETS:-}" ] || [ -n "${DNS_MANUAL_PLAIN:-}" ] || [ -n "${DNS_MA
     fi
   done
   [ -n "${DNS_MANUAL_PLAIN:-}" ] && add_plain "$DNS_MANUAL_PLAIN"
-  [ -n "${DNS_MANUAL_DOH:-}" ] && add_doh "$DNS_MANUAL_DOH" "${DNS_MANUAL_BOOT:-}" ""
+  [ -n "${DNS_MANUAL_DOH:-}" ] && add_doh "$DNS_MANUAL_DOH" "${DNS_MANUAL_BOOT:-}" "$(echo "${DNS_MANUAL_BOOT:-}" | tr ',' ' ')"
   UP=${UP#
 }
   if [ -n "$UP" ]; then
@@ -71,9 +85,11 @@ else
   case "${DNS_MODE:-default}" in
     plain) add_plain "$DNS_PLAIN"; UP=${UP#
 }; [ -n "$UP" ] && EFF=plain;;
-    doh) add_doh "$DNS_DOH" "${DNS_BOOT:-}" ""; UP=${UP#
+    doh) add_doh "$DNS_DOH" "${DNS_BOOT:-}" "$(echo "${DNS_BOOT:-}" | tr ',' ' ')"; UP=${UP#
 }
-      if [ "$DOH_N" -gt 0 ]; then EFF=doh
+      if [ "$DOH_N" -gt 0 ]; then
+        # r8: cadangan plain ikut upstream -> status jujur mix.
+        if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[0-9][0-9]$'; then EFF=mix; else EFF=doh; fi
       else logger -t parental "DoH dipilih tetapi https-dns-proxy belum terpasang, memakai DNS bawaan router"; fi;;
   esac
 fi
@@ -276,7 +292,7 @@ group() { # $1 = daftar kategori, $2 = 1 bila varian Performa Game; hasil di G
   G=$(($(wc -l < $T/groups)+1)); echo "$G:$1:$_gf" >> $T/groups
   # Cache konfigurasi grup: kombinasi kategori yang sama tidak disusun ulang.
   mkdir -p /tmp/parental-cache
-  GK=$( { echo "r4metaai|$1|game=$_gf|${GAME_APPS:-}|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black $T/game.domains 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
+  GK=$( { echo "r8dns|$1|game=$_gf|${GAME_APPS:-}|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black $T/game.domains 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
   if [ -f /tmp/parental-cache/g.$GK ]; then
     sed "s/^port=.*/port=$((5400+G))/; s|^pid-file=.*|pid-file=$FINAL/d$G.pid|; s|^log-facility=.*|log-facility=$QD/q$G.log|" /tmp/parental-cache/g.$GK > $T/d$G.conf
   else
@@ -290,7 +306,7 @@ group() { # $1 = daftar kategori, $2 = 1 bila varian Performa Game; hasil di G
     _gw=$T/gwhite.$G
   fi
   { echo "port=$((5400+G))"; echo "pid-file=$FINAL/d$G.pid"; for i in $LAN_IF; do echo "interface=$i"; done
-    printf 'bind-dynamic\nno-resolv\n'; echo "$UP"; printf 'cache-size=1000\nmax-ttl=10\nmax-cache-ttl=10\nneg-ttl=1\n'
+    printf 'bind-dynamic\nno-resolv\nstrict-order\n'; echo "$UP"; printf 'cache-size=1000\nmax-ttl=10\nmax-cache-ttl=10\nneg-ttl=1\n'
     [ "${QLOG:-1}" = 1 ] && { echo "log-queries=extra"; echo "log-facility=$QD/q$G.log"; }
     # DNS terenkripsi (DoH) & iCloud Private Relay dimatikan agar filter tidak bisa dilewati
     [ -n "$1" ] && for h in use-application-dns.net mask.icloud.com mask-h2.icloud.com dns.google dns64.dns.google cloudflare-dns.com chrome.cloudflare-dns.com mozilla.cloudflare-dns.com one.one.one.one family.cloudflare-dns.com security.cloudflare-dns.com dns.quad9.net dns10.quad9.net dns.adguard-dns.com family.adguard-dns.com dns.nextdns.io doh.opendns.com doh.familyshield.opendns.com doh.cleanbrowsing.org freedns.controld.com protective.joindns4.eu child.joindns4.eu noads.joindns4.eu child-noads.joindns4.eu dns.alidns.com doh.pub cloudflare-ech.com; do echo "local=/$h/"; done

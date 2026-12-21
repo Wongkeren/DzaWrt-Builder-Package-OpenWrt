@@ -6,6 +6,22 @@ USE_PROCD=1
 start_service() {
 	. /usr/lib/dzaparental/common.sh
 	dz_sync_config
+	. "$DZ_CONF"
+	# r8: Saklar Utama mati = TIDAK menjalankan apa pun. Dulu engine,
+	# https-dns-proxy, dnsmasq grup, dan sched tetap jalan walau
+	# master mati, sehingga proxy/DNS bisa nyangkut dan internet
+	# mati padahal dzaparental nonaktif. Sekarang dibersihkan paksa
+	# dan service berhenti tanpa instance.
+	if [ "${PARENTAL:-0}" != 1 ]; then
+		dz_force_off master-off
+		[ -e /tmp/parental.applying ] || cp /tmp/parental.rev /tmp/parental.applied 2>/dev/null
+		return 0
+	fi
+	# Master nyala: layanan https-dns-proxy bawaan jangan merebut
+	# port 5380 dan jangan menulis ulang DNS utama; instance DoH
+	# dzaparental sendiri yang dipakai.
+	dz_kill_doh
+	dz_clean_main_dns
 	if ! /usr/lib/dzaparental/engine.sh; then
 		# r7 restart-safety: engine gagal TIDAK BOLEH meninggalkan
 		# redirect DNS ke dnsmasq grup yang tidak jalan. Hapus
@@ -55,9 +71,10 @@ start_service() {
 }
 
 stop_service() {
-	nft delete table inet parental 2>/dev/null
-	nft delete table inet parental_jeda 2>/dev/null
-	/usr/lib/dzaparental/sni.sh clear
+	. /usr/lib/dzaparental/common.sh
+	# r8: stop = off paksa penuh (nft, jeda, SNI, https-dns-proxy,
+	# dnsmasq grup yatim, DNS utama dikembalikan).
+	dz_force_off stop
 }
 
 service_triggers() {

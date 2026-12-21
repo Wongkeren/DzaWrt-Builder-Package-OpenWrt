@@ -35,7 +35,17 @@ apply_rev() { cat /tmp/parental.rev 2>/dev/null || echo 0; }
 # wajib ada tabel nft parental. Tanpa ini kegagalan diam-diam dan
 # badge hanya bilang TIDAK AKTIF tanpa sebab.
 apply_verify() {
-	[ "$(uci -q get parental.main.enabled 2>/dev/null)" = 1 ] || return 0
+	# r8: saklar mati wajib benar-benar mati. Bila nft/SNI/proxy
+	# masih tersisa sesudah apply, bersihkan paksa lalu cek lagi.
+	if [ "$(uci -q get parental.main.enabled 2>/dev/null)" != 1 ]; then
+		if nft list tables inet 2>/dev/null | grep -qx 'table inet parental' || \
+		   [ -f /tmp/parental/sni ] || \
+		   pgrep -f 'https.dns.proxy.* -p 53[89][0-9]' >/dev/null 2>&1; then
+			dz_force_off verify
+		fi
+		nft list tables inet 2>/dev/null | grep -qx 'table inet parental' && return 1
+		return 0
+	fi
 	nft list tables inet 2>/dev/null | grep -qx 'table inet parental' && return 0
 	[ -s /tmp/parental.apply.error ] || echo "Tabel nft parental tidak terpasang sesudah penerapan; cek logread -e parental" > /tmp/parental.apply.error
 	return 1
@@ -246,6 +256,9 @@ log_json_parse() {
 			d=tolower($(j+1)); if (d !~ /^[a-z0-9_.-]+$/) next
 			c=$(j+3); gsub(/[^0-9a-fA-F:.]/,"",c); if (c=="") c="-"
 			seq++
+			# r8: query tanpa reply tidak boleh menumpuk di memori
+			# parser; buang pend berumur >1 jam tiap 5000 query.
+			if (seq % 5000 == 0) for (k in pend) { split(pend[k],q,SUBSEP); if (q[4] < tk-10000) delete pend[k] }
 			mi=(index(ms,$1)+2)/3
 			if (mi>=1 && mi<=12 && $2 ~ /^[0-9]+$/) {
 				m=mi; if (m>cm+0) m-=12
@@ -315,15 +328,34 @@ log_json_parse() {
 # parse hanya boleh satu yang jalan (flock; penunggu membaca cache
 # segar), prioritas CPU diturunkan (nice) di parser.
 log_json() {
-	local cache=/tmp/parental-logjson.cache now mt
+	local cache=/tmp/parental-logjson.cache sigf=/tmp/parental-logjson.sig
+	local now mt sig f
+	# r8: cache sah selama berkas log tidak berubah (ukuran+mtime),
+	# bukan hanya 30 detik; dashboard dibuka berulang tidak
+	# mem-parse ulang log yang sama.
+	sig=$(for f in "$D"/log/q*.log; do [ -f "$f" ] && stat -c '%n %s %Y' "$f" 2>/dev/null; done | sha256sum | cut -d' ' -f1)
+	if [ -s "$cache" ] && [ -n "$sig" ] && [ "$sig" = "$(cat "$sigf" 2>/dev/null)" ]; then
+		cat "$cache"; return
+	fi
 	now=$(date +%s); mt=$(stat -c %Y "$cache" 2>/dev/null || echo 0)
 	if [ -s "$cache" ] && [ $((now - mt)) -lt 30 ]; then cat "$cache"; return; fi
 	exec 7>/var/lock/parental-logjson.lock 2>/dev/null || { log_json_parse; return; }
-	flock 7 2>/dev/null
+	# Antre parse dibatasi 30 detik; lewat itu sajikan cache lama
+	# (atau kosong) daripada menahan rpcd/dashboard sampai hang.
+	if ! flock -w 30 7 2>/dev/null; then
+		if [ -s "$cache" ]; then cat "$cache"
+		else echo '{"log":[],"total":0,"blocked":0,"rows":0,"shown":0,"clients":[],"domains":[],"blocked_domains":[]}'; fi
+		return
+	fi
+	sig=$(for f in "$D"/log/q*.log; do [ -f "$f" ] && stat -c '%n %s %Y' "$f" 2>/dev/null; done | sha256sum | cut -d' ' -f1)
+	if [ -s "$cache" ] && [ -n "$sig" ] && [ "$sig" = "$(cat "$sigf" 2>/dev/null)" ]; then
+		cat "$cache"; return
+	fi
 	now=$(date +%s); mt=$(stat -c %Y "$cache" 2>/dev/null || echo 0)
 	if [ -s "$cache" ] && [ $((now - mt)) -lt 30 ]; then cat "$cache"; return; fi
 	if log_json_parse > "$cache.tmp.$$" && [ -s "$cache.tmp.$$" ]; then
 		mv "$cache.tmp.$$" "$cache"
+		echo "$sig" > "$sigf"
 	else
 		rm -f "$cache.tmp.$$"
 		[ -s "$cache" ] || echo '{"log":[],"total":0,"blocked":0,"rows":0,"shown":0,"clients":[],"domains":[],"blocked_domains":[]}' > "$cache"
@@ -384,6 +416,7 @@ case "${1:-status}" in
 		echo "Filter utama : $([ "$PARENTAL" = 1 ] && echo AKTIF || echo MATI) (anti-iklan: $([ "$ADS" = 1 ] && echo AKTIF || echo MATI), Web Porn: $([ "$PORN" = 1 ] && echo DIBLOKIR || echo DIIZINKAN))"
 		if nft list tables inet 2>/dev/null | grep -qx 'table inet parental'; then
 			echo "nft parental : AKTIF ($(wc -l < /tmp/parental/groups 2>/dev/null || echo 0) grup dnsmasq)"
+		elif [ "$PARENTAL" != 1 ]; then echo "nft parental : MATI (Saklar Utama mati, off paksa)"
 		else echo "nft parental : TIDAK AKTIF (jalankan: /etc/init.d/dzaparental restart)"; fi
 		if [ "${SNI_ENABLED:-1}" != 1 ]; then echo "SNI          : DIMATIKAN dari konfigurasi"
 		elif [ -f /tmp/parental/sni ]; then echo "SNI          : AKTIF (kategori: $(cat /tmp/parental/sni.cats 2>/dev/null))"
