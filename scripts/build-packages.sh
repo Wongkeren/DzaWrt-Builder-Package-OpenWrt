@@ -119,7 +119,8 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- dzaparental 5.2-r7 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
+  echo "- dzaparental 5.2-r8 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
+  echo "- dzaparental 5.2-r8: Saklar Utama mati = off paksa seketika (service berhenti tanpa instance, tabel nft parental + jeda dihapus, SNI dibersihkan, https-dns-proxy dan dnsmasq grup dimatikan, DNS utama router yang menunjuk 127.0.0.1#538x dikembalikan ke bawaan WAN); DNS anti-nyangkut (upstream DoH kini punya cadangan IP plain penyedia yang sama dengan strict-order, DoH dicoba dulu dan plain hanya bila DoH gagal; watchdog tiap menit memulai ulang instance proxy yang portnya tidak mendengar; layanan https-dns-proxy bawaan tidak lagi merebut port 5380/menulis DNS utama); log dashboard di-cache selama berkas log tidak berubah dan antre parse dibatasi 30 detik. Aturan blokir tidak diubah."
   echo "- dzaparental 5.2-r7: parser log dashboard diperbaiki (semua varian baris dnsmasq terbaca, agregasi streaming, baris terkirim dibatasi 4000 gabungan terbaru, total/diblokir/top dari seluruh log) dan anti-hang — hasil parse log di-cache 30 detik, parse hanya satu yang jalan dengan prioritas CPU rendah, log query dibatasi 16 MB per berkas, aturan nft dimuat terakhir saat restart agar DNS tidak diarahkan ke dnsmasq grup yang belum jalan, resolve statis berbatas waktu keras, dan engine gagal kembali ke DNS bawaan router."
   echo "- Panel DzaWrt 1.2.9-r3: tema bawaan gelap Navy + LED Auto, konfigurasi terang lama dimigrasi sekali ke padanan gelap, dan kartu/banner aplikasi LuCI lain (mis. Tomato Tunnel) mengikuti background tema."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
@@ -146,7 +147,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- dzaparental 5.2-r7 hanya memperbaiki parser/tampilan log dashboard dan keamanan restart dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; r7 teruji sandbox, belum uji hardware ulang; 25.12.6 belum uji hardware. Log query dibatasi 16 MB per berkas (baris terakhir dipertahankan) agar dashboard tidak membebani CPU."
+  echo "- dzaparental 5.2-r8 hanya memperbaiki off-paksa Saklar Utama, ketahanan DNS/DoH, dan cache log dashboard di atas r7 (parser log + anti-hang) dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; r8 teruji sandbox, belum uji hardware ulang; 25.12.6 belum uji hardware. Log query dibatasi 16 MB per berkas (baris terakhir dipertahankan) agar dashboard tidak membebani CPU."
   echo "- Batasan dzaparental: aplikasi VPN, DoH tidak dikenal, dan ECH dapat melewati sebagian lapisan blokir."
   echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
   echo

@@ -16,7 +16,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
-- **dzaparental 5.2-r7 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa.
+- **dzaparental 5.2-r8 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa.
 - **jarviswrt 2.9-r3** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r3** — panel DzaWrt.
 

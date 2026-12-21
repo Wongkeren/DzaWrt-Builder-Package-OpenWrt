@@ -275,3 +275,85 @@ dz_rotate_logs() {
 dz_json_escape() {
 	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037'
 }
+
+# r8 OFF PAKSA (permintaan Farid): Saklar Utama mati harus benar-benar
+# mati SEKETIKA, bukan menunggu antrean apply dan bukan menyisakan
+# proses. Kejadian hardware 21-12: saklar sudah mati tetapi
+# https-dns-proxy masih hidup, port 5380 tidak mendengar, dan DNS
+# utama router masih menunjuk 127.0.0.1#5380 sehingga internet mati
+# walau dzaparental nonaktif. Helper ini dipakai init (stop dan
+# start saat master mati), engine (guard master mati), backend LuCI
+# (klik MATI langsung dibersihkan sinkron), dan verifikasi apply.
+# Aturan blokir tidak disentuh: yang dibersihkan hanya runtime.
+
+# Kembalikan DNS utama (dnsmasq router) yang pernah diarahkan paket
+# https-dns-proxy ke 127.0.0.1#5380-5399. Hanya entri port DoH
+# dzaparental yang dibuang; server DNS lain pilihan pengguna utuh.
+# Bila tidak ada server tersisa, noresolv dimatikan agar dnsmasq
+# kembali memakai DNS bawaan WAN/router.
+dz_clean_main_dns() {
+	local changed=0 sec servers keep s sec_changed
+	for sec in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
+		servers=$(uci -q get "dhcp.$sec.server" 2>/dev/null)
+		[ -n "$servers" ] || continue
+		keep=""; sec_changed=0
+		for s in $servers; do
+			case "$s" in
+			127.0.0.1#53[89][0-9]|::1#53[89][0-9]) sec_changed=1 ;;
+			*) keep="$keep $s" ;;
+			esac
+		done
+		[ "$sec_changed" = 1 ] || continue
+		changed=1
+		uci -q delete "dhcp.$sec.server"
+		for s in $keep; do uci add_list "dhcp.$sec.server=$s"; done
+		[ -n "$keep" ] || uci set "dhcp.$sec.noresolv=0"
+	done
+	# Paket https-dns-proxy tidak boleh menulis ulang dnsmasq utama;
+	# dzaparental menjalankan instance DoH-nya sendiri per grup.
+	if uci -q get https-dns-proxy.config >/dev/null 2>&1 && \
+	   [ "$(uci -q get https-dns-proxy.config.dnsmasq_config_update)" != "-" ]; then
+		uci set https-dns-proxy.config.dnsmasq_config_update='-'
+		uci commit https-dns-proxy
+	fi
+	if [ "$changed" = 1 ]; then
+		uci commit dhcp
+		/etc/init.d/dnsmasq restart >/dev/null 2>&1
+		logger -t parental "DNS utama dikembalikan dari 127.0.0.1#538x (proxy DoH mati)"
+	fi
+}
+
+# Matikan https-dns-proxy: layanan bawaannya DAN instance yatim di
+# port DoH dzaparental (5380-5399). Instance procd dzaparental yang
+# sehat dimatikan procd saat service stop; yang dibunuh di sini
+# adalah sisa yang tidak terdaftar / tidak mendengar portnya.
+dz_kill_doh() {
+	[ -x /etc/init.d/https-dns-proxy ] && \
+		/etc/init.d/https-dns-proxy stop >/dev/null 2>&1
+	local p
+	for p in $(pgrep -f 'https.dns.proxy.* -p 53[89][0-9]' 2>/dev/null); do
+		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
+	done
+}
+
+dz_force_off() { # $1 = alasan (master-off|stop|verify|reset)
+	nft delete table inet parental 2>/dev/null
+	nft delete table inet parental_jeda 2>/dev/null
+	[ -x /usr/lib/dzaparental/sni.sh ] && \
+		/usr/lib/dzaparental/sni.sh clear >/dev/null 2>&1
+	dz_kill_doh
+	# dnsmasq grup yatim bila procd gagal menghentikannya.
+	local p
+	for p in $(pgrep -f 'dnsmasq -C /tmp/parental/d[0-9]*\.conf' 2>/dev/null); do
+		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
+	done
+	dz_clean_main_dns
+	rm -f /tmp/parental/sni /tmp/parental/doh.list /tmp/parental/doh.bin \
+		/tmp/parental.sni.sig /tmp/parental.sig /tmp/parental.jeda
+	mkdir -p /tmp/parental
+	echo idle > /tmp/parental/sni.state
+	echo "Saklar Utama mati (off paksa)" > /tmp/parental/sni.reason
+	: > /tmp/parental/sni.cats
+	echo default > /tmp/parental.dns
+	logger -t parental "off paksa (${1:-off}): nft+SNI+https-dns-proxy+dnsmasq grup dibersihkan, DNS utama dikembalikan"
+}

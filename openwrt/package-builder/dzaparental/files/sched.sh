@@ -6,6 +6,28 @@
 dz_sync_config
 . "$DZ_CONF"
 dz_rotate_logs
+# r8 watchdog DoH: proxy hidup tetapi portnya tidak mendengar
+# membuat DNS grup timeout. Cek tiap menit; instance yang portnya
+# hilang dibunuh agar procd respawn menjalankannya lagi. Jeda
+# 2 menit antar tindakan agar tidak berputar membunuh.
+if [ "$PARENTAL" = 1 ] && [ -s /tmp/parental/doh.list ] && command -v netstat >/dev/null; then
+  _listen=$(netstat -lnu 2>/dev/null; netstat -lnt 2>/dev/null)
+  _bad=""
+  while IFS='|' read -r _port _url _boot; do
+    [ -n "$_port" ] || continue
+    echo "$_listen" | grep -q ":$_port[[:space:]]" || _bad="$_bad $_port"
+  done < /tmp/parental/doh.list
+  if [ -n "$_bad" ]; then
+    _now=$(date +%s); _last=$(cat /tmp/parental.dohwatch 2>/dev/null || echo 0)
+    if [ $((_now - _last)) -ge 120 ]; then
+      echo "$_now" > /tmp/parental.dohwatch
+      logger -t parental "https-dns-proxy tidak mendengar port$_bad; instance dimulai ulang"
+      for _p in $(pgrep -f 'https.dns.proxy.* -p 53[89][0-9]' 2>/dev/null); do
+        kill "$_p" 2>/dev/null
+      done
+    fi
+  fi
+fi
 # Unduh daftar online otomatis (4.1-r3): cek ringan tiap menit,
 # autoupdate.sh yang memutuskan (belum pernah/basi + internet
 # terdeteksi + backoff). Di latar belakang agar jam malam tidak

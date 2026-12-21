@@ -102,6 +102,7 @@ call)
 		read -r _input
 		lock_cfg
 		for f in "$D"/log/q*.log; do [ -f "$f" ] && : > "$f"; done
+		rm -f /tmp/parental-logjson.cache /tmp/parental-logjson.sig
 		unlock_cfg
 		echo '{"result":true}'
 		;;
@@ -157,6 +158,16 @@ call)
 			exit 0
 		fi
 		unlock_cfg
+		# r8: klik MATI langsung off paksa SEKARANG (sinkron),
+		# tidak menunggu antrean apply: service dihentikan, nft,
+		# SNI, https-dns-proxy, dnsmasq grup dibersihkan, DNS
+		# utama dikembalikan. Apply sesudahnya hanya menandai
+		# revisi selesai (start saat master mati tidak menjalankan
+		# apa pun).
+		if [ -n "$enabled" ] && [ "$(bool01 "$enabled")" = 0 ]; then
+			/etc/init.d/dzaparental stop >/dev/null 2>&1
+			dz_force_off master-off
+		fi
 		# Saklar Utama baru dinyalakan: langsung cek unduh daftar
 		# otomatis (belum ada/basi + internet terdeteksi -> unduh;
 		# offline -> status menunggu internet + retry backoff).
@@ -406,6 +417,9 @@ call)
 		: > "$D/white"; : > "$D/black"
 		chmod 600 "$D/white" "$D/black"
 		unlock_cfg
+		# Reset = master mati: off paksa langsung juga.
+		/etc/init.d/dzaparental stop >/dev/null 2>&1
+		dz_force_off reset
 		queue_reply
 		;;
 	*)
