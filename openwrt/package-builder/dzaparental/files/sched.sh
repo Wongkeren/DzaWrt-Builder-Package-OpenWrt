@@ -28,6 +28,23 @@ if [ "$PARENTAL" = 1 ] && [ -s /tmp/parental/doh.list ] && command -v netstat >/
     fi
   fi
 fi
+# r9: deteksi loop/bentrok DNS runtime tiap menit. Menangkap
+# perubahan sesudah parental jalan (mis. DNS utama diubah menunjuk
+# Nikki 1053 padahal grup memakai DNS utama, atau Nikki DNS
+# dimatikan sehingga upstream lokal mati): langsung batalkan aman
+# (off paksa) agar query tidak muter sampai hang. Grup yang
+# upstream-nya plain/DoH sendiri tidak terpengaruh DNS utama/Nikki.
+if [ "$PARENTAL" = 1 ] && [ "$1" != force ] && ! dz_runtime_dns_loop; then
+  _loop_reason="DNS bentrok/loop terdeteksi saat jalan, dzaparental dibatalkan aman: $DZ_DNS_DROPPED. Perbaiki upstream DNS/DNS utama (jangan arahkan ke Nikki/OpenClash/port grup parental), lalu restart dzaparental."
+  logger -t parental "$_loop_reason"
+  dz_force_off dns-loop
+  mkdir -p /tmp/parental
+  echo gagal > /tmp/parental/sni.state
+  echo "$_loop_reason" > /tmp/parental/sni.reason
+  echo "$_loop_reason" > /tmp/parental.apply.error
+  echo "$_loop_reason" > /tmp/parental.dnsloop
+  exit 0
+fi
 # Unduh daftar online otomatis (4.1-r3): cek ringan tiap menit,
 # autoupdate.sh yang memutuskan (belum pernah/basi + internet
 # terdeteksi + backoff). Di latar belakang agar jam malam tidak

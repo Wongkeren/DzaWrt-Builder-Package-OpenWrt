@@ -94,7 +94,37 @@ else
   esac
 fi
 [ -n "$UP" ] || UP="server=127.0.0.1#53"
-[ "$DOH_N" -gt 0 ] && echo "$P" > $T/doh.bin
+# r9: deteksi loop/bentrok DNS SEBELUM resolve statis dan sebelum
+# aturan apa pun dimuat. Upstream yang menunjuk DNS lain lokal
+# (Nikki 1053/OpenClash 7874/proxy asing), dnsmasq grup sendiri
+# (5401+), atau DNS utama yang rantainya menunjuk balik dibatalkan
+# dulu agar query tidak muter sampai hang. Masih ada upstream aman
+# = filter lanjut; tidak ada = penerapan dibatalkan aman (off
+# paksa, internet hidup, alasan tampil), bukan hang.
+if ! dz_dns_guard_upstream "$T/doh.list"; then
+  _loop_reason="DNS bentrok/loop terdeteksi, penerapan dibatalkan aman: $DZ_DNS_DROPPED. Perbaiki upstream DNS dzaparental/DNS utama (jangan arahkan ke Nikki/OpenClash/port grup parental), lalu nyalakan lagi."
+  logger -t parental "$_loop_reason"
+  dz_force_off dns-loop
+  mkdir -p $FINAL
+  echo gagal > $FINAL/sni.state
+  echo "$_loop_reason" > $FINAL/sni.reason
+  echo "$_loop_reason" > /tmp/parental.apply.error
+  echo "$_loop_reason" > /tmp/parental.dnsloop
+  exit 1
+fi
+if [ -n "$DZ_DNS_DROPPED" ]; then
+  logger -t parental "upstream DNS bentrok dibatalkan, filter lanjut dengan upstream aman: $DZ_DNS_DROPPED"
+  echo "$DZ_DNS_DROPPED" > /tmp/parental.dnsloop
+else
+  rm -f /tmp/parental.dnsloop
+fi
+# EFF dihitung ulang dari upstream hasil guard (jujur untuk status).
+if [ "${DZ_DNS_FALLBACK:-0}" = 1 ]; then EFF=default
+elif [ "$DOH_N" -gt 0 ]; then
+  if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[0-9][0-9]$'; then EFF=mix; else EFF=doh; fi
+elif echo "$UP" | grep -qv '^server=127\.0\.0\.1#53$'; then EFF=plain
+else EFF=default; fi
+[ "$DOH_N" -gt 0 ] && [ -s "$T/doh.list" ] && echo "$P" > $T/doh.bin
 echo $EFF > /tmp/parental.dns
 # Whitelist harus menang di SEMUA lapisan, termasuk IP/nft: CIDR Meta
 # (meta.yaml) ikut men-drop IP muse.ai walau DNS+SNI sudah lolos
@@ -292,7 +322,7 @@ group() { # $1 = daftar kategori, $2 = 1 bila varian Performa Game; hasil di G
   G=$(($(wc -l < $T/groups)+1)); echo "$G:$1:$_gf" >> $T/groups
   # Cache konfigurasi grup: kombinasi kategori yang sama tidak disusun ulang.
   mkdir -p /tmp/parental-cache
-  GK=$( { echo "r8dns|$1|game=$_gf|${GAME_APPS:-}|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black $T/game.domains 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
+  GK=$( { echo "r9dns|$1|game=$_gf|${GAME_APPS:-}|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black $T/game.domains 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
   if [ -f /tmp/parental-cache/g.$GK ]; then
     sed "s/^port=.*/port=$((5400+G))/; s|^pid-file=.*|pid-file=$FINAL/d$G.pid|; s|^log-facility=.*|log-facility=$QD/q$G.log|" /tmp/parental-cache/g.$GK > $T/d$G.conf
   else
@@ -507,6 +537,20 @@ for f in $QD/q*.log; do [ -f "$f" ] || continue; n=${f##*/q}; n=${n%.log}; grep 
   echo "iifname != { $IFS_Q } accept"; cat $T/nat; echo "}"; echo "}"
 } > $T/rules.nft
 nft_err=$(nft -c -f $T/rules.nft 2>&1) || { logger -t parental "Aturan nft tidak sah, aturan lama dipertahankan: $nft_err"; mkdir -p $FINAL; echo gagal > $FINAL/sni.state; echo "engine berhenti sebelum SNI: aturan nft tidak sah (cek logread -e parental)" > $FINAL/sni.reason; echo "Aturan nft tidak sah: $(echo "$nft_err" | head -n 1)" > /tmp/parental.apply.error; exit 1; }
+# r9: port dnsmasq grup (5401+) yang direbut layanan DNS lain
+# membuat instance grup gagal bind berputar dan redirect DNS
+# klien jatuh ke layanan asing. Batalkan aman sebelum swap/nft.
+if ! _badport=$(dz_group_port_conflict "$T/groups"); then
+  _loop_reason="Port DNS grup parental $_badport direbut layanan DNS lain, penerapan dibatalkan aman agar tidak bentrok/hang. Matikan layanan DNS lain di port itu atau ubah portnya, lalu nyalakan dzaparental lagi."
+  logger -t parental "$_loop_reason"
+  dz_force_off dns-loop
+  mkdir -p $FINAL
+  echo gagal > $FINAL/sni.state
+  echo "$_loop_reason" > $FINAL/sni.reason
+  echo "$_loop_reason" > /tmp/parental.apply.error
+  echo "$_loop_reason" > /tmp/parental.dnsloop
+  exit 1
+fi
 # Tukar staging menjadi direktori aktif. r7: aturan nft dimuat
 # PALING AKHIR, sesudah SNI + flush. Dulu nft (termasuk redirect
 # DNS port 53 ke dnsmasq grup 5401+) dimuat sebelum SNI/flush,
