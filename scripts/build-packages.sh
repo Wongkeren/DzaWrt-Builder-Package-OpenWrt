@@ -119,7 +119,8 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- dzaparental 5.2-r5 + LuCI, panel DzaWrt 1.2.9-r2, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3)."
+  echo "- dzaparental 5.2-r5 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3)."
+  echo "- Panel DzaWrt 1.2.9-r3: tema bawaan gelap Navy + LED Auto, konfigurasi terang lama dimigrasi sekali ke padanan gelap, dan kartu/banner aplikasi LuCI lain (mis. Tomato Tunnel) mengikuti background tema."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
   echo

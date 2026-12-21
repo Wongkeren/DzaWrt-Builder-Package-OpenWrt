@@ -4404,7 +4404,8 @@ D_RAMJS
 
 # --- 6. Tema warna kombinasi (dasar putih / gelap) ---------------------
 # Semua pilihan adalah KOMBINASI warna (tidak ada warna tunggal).
-# Pilihan disimpan di custom.conf (THEME=1..8, THEMEV=3), diubah lewat menu Kustomisasi:
+# Pilihan disimpan di custom.conf (THEME=1..8, THEMEV=4), diubah lewat menu Kustomisasi:
+# Bawaan gelap Navy + LED Auto (5); konfigurasi terang lama THEMEV<4 dimigrasi sekali ke padanan gelap.
 #   Dasar PUTIH : 1 LED Auto   2 Pelangi   3 Navy   4 Pelangi Air
 #   Dasar GELAP : 5 Navy + LED Auto   6 Navy + Pelangi Air   7 Hitam + Emas   8 Hitam + Neon
 theme_ok() {
@@ -4422,7 +4423,7 @@ theme_name() {
     6)  echo "Navy + Pelangi Air (pita pelangi mengalir)" ;;
     7)  echo "Hitam + Emas (mewah)" ;;
     8)  echo "Hitam + Neon (cyan dan magenta)" ;;
-    *)  echo "Putih + Navy (bersih dan rapi)" ;;
+    *)  echo "Navy + LED Auto (dasar navy, aksen berganti warna)" ;;
   esac
 }
 
@@ -4626,7 +4627,7 @@ color-scheme:dark;
 D_T15
       ;;
     *)
-      theme_vars 3
+      theme_vars 5
       ;;
   esac
 }
@@ -4875,6 +4876,38 @@ div[class*="notice"] *, div[class*="banner"] * {
   fill: #ffffff !important;
   text-shadow: 0 1px 2px rgba(0,0,0,.55);
 }
+
+
+/* Aplikasi LuCI lain (Tomato Tunnel, Nikki, OpenClash, dll.): wadah/kartu/banner
+   bawaan aplikasi yang putih mengikuti panel tema. Panel berwarna DzaWrt sendiri
+   (kelas dz*) tidak disentuh. Selektor spesifik + !important menang atas CSS aplikasi. */
+html body #maincontent .card:not([class*="dz"]),
+html body #maincontent .panel:not([class*="dz"]),
+html body #maincontent .box:not([class*="dz"]),
+html body #maincontent .well:not([class*="dz"]),
+html body #maincontent .hero:not([class*="dz"]),
+html body #maincontent .banner:not([class*="dz"]),
+html body #maincontent .notice:not([class*="dz"]),
+html body #maincontent .alert:not([class*="dz"]),
+html body #maincontent .toolbar:not([class*="dz"]),
+html body #maincontent [class*="card"]:not([class*="dz"]):not([class*="ttm"]),
+html body #maincontent [class*="panel"]:not([class*="dz"]):not([class*="ttm"]),
+html body #maincontent [class*="banner"]:not([class*="dz"]),
+html body #maincontent [class*="hero"]:not([class*="dz"]),
+html body #maincontent [class*="notice"]:not([class*="dz"]),
+html body #maincontent [class*="tomato"]:not([class*="dz"]),
+html body #maincontent [class*="tt-"]:not([class*="dz"]):not([class*="ttm"]) {
+  background-color: var(--dz-panel) !important;
+  background-image: none !important;
+  color: var(--dz-tx) !important;
+  border-color: var(--dz-line) !important;
+}
+html body #maincontent [class*="tomato"] :not(button):not(.btn):not([class*="label"]):not([class*="badge"]),
+html body #maincontent [class*="tt-"] :not(button):not(.btn):not([class*="label"]):not([class*="badge"]) {
+  color: var(--dz-tx) !important;
+}
+html body #maincontent [class*="tomato"] small,
+html body #maincontent [class*="tt-"] small { color: var(--dz-tx3) !important; }
 
 /* Footer */
 .main-right > footer, footer { background: transparent !important; }
@@ -9887,7 +9920,7 @@ do_backup() {
 DEF_FW="OpenWrt 25.12.6 | Raspberry Premium"
 DEF_KERNEL="DzaWrt"
 DEF_BANNER="DzaWrt"
-DEF_THEME=3
+DEF_THEME=5
 DEF_LOGO=0; DEF_LOGOTXT="DzaWrt"; DEF_LOGOH=34; DEF_LOGOEXT=""; DEF_LOGOW=160; DEF_LOGOF=0
 CF="$STATE/custom.conf"
 CUST_DIRTY=0
@@ -10003,10 +10036,13 @@ load_custom() {
   [ -f "$CF" ] || return 0
   _lv=$(sed -n 's/^THEME=//p' "$CF" | head -n1)
   _tv=$(sed -n 's/^THEMEV=//p' "$CF" | head -n1)
-  if [ "$_tv" != 3 ]; then
-    if [ "$_tv" = 2 ]; then
+  if [ "$_tv" != 4 ]; then
+    if [ "$_tv" = 3 ]; then
+      # THEMEV=3: tema terang lama -> padanan gelap agar semua halaman konsisten
+      case "$_lv" in 1|3) _lv=5 ;; 2|4) _lv=6 ;; esac
+    elif [ "$_tv" = 2 ]; then
       # penomoran 15 tema: putih 5-11 sudah dihapus (jadi Navy), gelap 12-15 jadi 5-8
-      case "$_lv" in 5|6|7|8|9|10|11) _lv=3 ;; 12) _lv=5 ;; 13) _lv=6 ;; 14) _lv=7 ;; 15) _lv=8 ;; esac
+      case "$_lv" in 5|6|7|8|9|10|11) _lv=5 ;; 12) _lv=5 ;; 13) _lv=6 ;; 14) _lv=7 ;; 15) _lv=8 ;; esac
     else
       # konfigurasi lama (7 tema): 6 -> Navy + LED Auto, 7 -> Navy + Pelangi Air
       case "$_lv" in 6) _lv=5 ;; 7) _lv=6 ;; *) _lv= ;; esac
@@ -10032,7 +10068,7 @@ load_custom() {
 
 save_custom() {
   mkdir -p "$STATE" || return 1
-  { printf 'FW=%s\n' "$CUST_FW"; printf 'KERNEL=%s\n' "$CUST_KERNEL"; printf 'BANNER=%s\n' "$CUST_BANNER"; printf 'THEME=%s\n' "$CUST_THEME"; printf 'THEMEV=3\n'; printf 'LOGO=%s\n' "$CUST_LOGO"; printf 'LOGOTXT=%s\n' "$CUST_LOGOTXT"; printf 'LOGOH=%s\n' "$CUST_LOGOH"; printf 'LOGOEXT=%s\n' "$CUST_LOGOEXT"; printf 'LOGOW=%s\n' "$CUST_LOGOW"; printf 'LOGOF=%s\n' "$CUST_LOGOF"; hdr_emit; } > "$CF" || return 1
+  { printf 'FW=%s\n' "$CUST_FW"; printf 'KERNEL=%s\n' "$CUST_KERNEL"; printf 'BANNER=%s\n' "$CUST_BANNER"; printf 'THEME=%s\n' "$CUST_THEME"; printf 'THEMEV=4\n'; printf 'LOGO=%s\n' "$CUST_LOGO"; printf 'LOGOTXT=%s\n' "$CUST_LOGOTXT"; printf 'LOGOH=%s\n' "$CUST_LOGOH"; printf 'LOGOEXT=%s\n' "$CUST_LOGOEXT"; printf 'LOGOW=%s\n' "$CUST_LOGOW"; printf 'LOGOF=%s\n' "$CUST_LOGOF"; hdr_emit; } > "$CF" || return 1
   CUST_DIRTY=1
   return 0
 }
