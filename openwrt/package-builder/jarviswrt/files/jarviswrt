@@ -156,7 +156,7 @@ status)
 		echo "Web UI   : NONAKTIF (jarviswrt webui on untuk mengizinkan)"
 	fi
 	echo "Layanan  :"
-	for _k in openclash tomato nikki adguard firewall rpcd uhttpd; do
+	for _k in openclash tomato nikki adguard controlmanager firewall rpcd uhttpd; do
 		_i=$(printf '%s' "$data" | jsonfilter -e "@.services.$_k.installed" 2>/dev/null)
 		_r=$(printf '%s' "$data" | jsonfilter -e "@.services.$_k.running" 2>/dev/null)
 		_e=$(printf '%s' "$data" | jsonfilter -e "@.services.$_k.enabled" 2>/dev/null)

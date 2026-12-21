@@ -15,9 +15,10 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
-- **jarviswrt 2.9-r4** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
+- **controlmanager + luci-app-control-manager 1.0-r1 (Control Manager)** — penyaring DNS ringan: dashboard, Query Log, Filters (blocklist GitHub, whitelist, custom rules, rewrites), Web Porn tertanam, blokir per perangkat per kategori + jadwal, pengaturan DNS DoH/plain. Model baru ringan tanpa init boot; saklar bawaan OFF, DNS utama router tidak disentuh.
+- **jarviswrt 2.9-r5** — engine remote OpenWrt lokal/jauh (termasuk deteksi/kontrol Control Manager). Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r4** — panel DzaWrt.
-- **optimasi-starlink + luci-app-optimasi-starlink 1.0-r4** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, master bawaan OFF.
+- **optimasi-starlink + luci-app-optimasi-starlink 1.0-r5** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, master bawaan OFF; DNS Cepat dilewati bila AdGuard Home/Control Manager aktif.
 
 ## Versi dan format
 
@@ -26,7 +27,7 @@ Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, d
 | 24.10.8 | .ipk | latest-package-24.10.8 |
 | 25.12.6 | .apk | latest-package-25.12.6 |
 
-Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / jarviswrt / dzawrt / optimasi-starlink.
+Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / control-manager / jarviswrt / dzawrt / optimasi-starlink.
 
 ## Kompatibilitas hardware
 
@@ -52,6 +53,18 @@ Syarat umum, urut dari awal:
 5. Unggah file package ke folder `/tmp` router (WinSCP, atau LuCI → System → Software → Upload Package).
 6. Pasang lewat terminal SSH. OpenWrt 24.10.8: `opkg update && opkg install /tmp/*.ipk`. OpenWrt 25.12.6: `apk update && apk add --allow-untrusted /tmp/*.apk`.
 7. Segarkan halaman LuCI. Selesai.
+
+### Control Manager (penyaring DNS)
+
+Syarat: OpenWrt 24.10.8 (.ipk) atau 25.12.6 (.apk), internet saat pasang (dependensi dnsmasq-full, nftables, https-dns-proxy, curl ikut terunduh), konfigurasi sudah dicadangkan.
+
+Langkah aman berurutan:
+
+1. Pasang sepasang `control-manager` + `luci-app-control-manager` seperti langkah umum. Saklar utama bawaan OFF — ini normal dan aman.
+2. Reboot router dengan saklar tetap OFF. Pastikan boot normal dan LuCI bisa dibuka.
+3. Buka LuCI → Services → Control Manager → nyalakan saklar utama di Dashboard. Blocklist GitHub diunduh saat pertama dinyalakan; gagal unduh tetap aman (cache/daftar tertanam dipakai).
+4. Cek Query Log dari HP/perangkat, lalu atur tab Perangkat (kategori per perangkat), Filters (whitelist/custom rules), dan DNS (upstream) sesuai kebutuhan.
+5. Matikan saklar kapan saja: filter dilepas dan internet langsung normal. Sesudah reboot, filter menyala lagi hanya bila saklar ON.
 
 ### JarvisWrt (remote lokal dan jauh)
 
@@ -99,4 +112,4 @@ Pertanyaan, laporan masalah, dan permintaan fitur silakan dibuka melalui tab **I
 
 ## Optimasi Starlink (dibuat oleh DzaWrt)
 
-Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r4, pilihan bawaan mati, master switch OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.
+Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r5, pilihan bawaan mati, master switch OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home/Control Manager aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.

@@ -14,7 +14,7 @@ var FITUR = [
 ];
 var BANTUAN = [
  ['🍰 SQM Cake','Mengatur antrean internet agar adil. Tanpa SQM, satu HP download besar membuat ping game/meeting melonjak. Isi kecepatan download/upload sesuai paket Starlink-mu (100 Mbps = 100000 kbit/s), sedikit di bawah hasil speedtest agar terasa.'],
- ['🌐 DNS Cepat','DNS menerjemahkan nama situs jadi alamat. Google + Quad9 ditanya bersamaan, yang tercepat menjawab dipakai, jadi buka situs lebih sigap dan tidak macet bila satu DNS lambat. Bila AdGuard Home aktif, fitur ini dilewati otomatis agar tidak bentrok — atur upstream Google + Quad9 di AdGuard Home (Settings → DNS → Upstream, aktifkan Parallel requests).'],
+ ['🌐 DNS Cepat','DNS menerjemahkan nama situs jadi alamat. Google + Quad9 ditanya bersamaan, yang tercepat menjawab dipakai, jadi buka situs lebih sigap dan tidak macet bila satu DNS lambat. Bila AdGuard Home atau Control Manager aktif, fitur ini dilewati otomatis agar tidak bentrok — atur upstream Google + Quad9 di penyaring DNS Anda (Control Manager: tab DNS, aktifkan Parallel requests).'],
  ['🛰️ Bypass Siap','Bypass mode = router bawaan Starlink dimatikan, dish langsung ke OpenWrt dan OpenWrt pegang semua. Fitur ini menyiapkan rute ke 192.168.100.1 supaya halaman dish tetap bisa dibuka sesudah bypass. Nyalakan sebelum/sesudah mengaktifkan bypass di aplikasi Starlink.'],
  ['📏 MTU Aman','MTU adalah ukuran paket data. Nilai 1500 + MSS clamp mencegah paket terlalu besar pecah atau nyangkut di jalur Starlink, yang gejalanya situs tertentu lambat/gagal dibuka.'],
  ['📡 Pantau Dish','Mengecek dish di 192.168.100.1 terjangkau dari router. Ini cek jangkauan sederhana, bukan telemetri resmi Starlink (sinyal/halangan tetap lihat aplikasi Starlink).'],
