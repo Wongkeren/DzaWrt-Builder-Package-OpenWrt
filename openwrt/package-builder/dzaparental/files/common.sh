@@ -6,7 +6,7 @@
 # Daftar bawaan ada di /usr/share/dzaparental (milik paket), data pengguna
 # (white/black/remote/log) tetap di /etc/parental.
 
-DZ_VERSION="5.8"
+DZ_VERSION="5.9"
 D=/etc/parental
 DZ_SHARE=/usr/share/dzaparental
 DZ_RUNTIME=/tmp/parental-runtime
@@ -355,53 +355,20 @@ dz_clean_main_dns() {
 	fi
 }
 
-# 5.5 DNS UTAMA KE DZAPARENTAL (permintaan Farid): saat Saklar
-# Utama nyala dan proxy DoH internal jalan, DNS utama router
-# (dnsmasq utama, tab Forwards di LuCI) diarahkan ke
-# 127.0.0.1#55353 dengan noresolv=1, jadi terlihat jelas DNS
-# router lewat dzaparental. Server DNS utama pilihan pengguna
-# sebelumnya (mis. 8.8.8.8/8.8.4.4) disimpan sekali ke
-# /etc/parental/main-dns.bak dan dikembalikan persis saat saklar
-# mati, tanpa noresolv tersisa. Idempoten: sudah persis
-# 127.0.0.1#55353+noresolv = tidak commit, tidak restart dnsmasq
-# (anti churn/loop boot). Hanya dipasang bila instance DoH
-# 55353 benar-benar akan jalan (doh.list); mode plain/default
-# tanpa DoH tidak diarahkan ke port mati.
+# 5.9 DNS UTAMA TIDAK LAGI DIARAHKAN KE DZAPARENTAL.
+# Bukti hardware Farid 21-12-2026: pasang aman tanpa set DNS,
+# sesudah DNS utama lokal diganti 127.0.0.1#55353 + noresolv
+# (fitur 5.5-5.8) reboot gagal boot (ping mati), berulang.
+# Pengarahan itu dihapus total: tidak ada jalur kode yang memasang
+# 127.0.0.1#55353 ke DNS utama router. Klien LAN tetap terfilter
+# penuh: nft mengarahkan DNS klien ke dnsmasq grup dzaparental
+# yang upstream-nya proxy DoH internal 55353+. DNS utama router
+# (tab Forwards) tetap pilihan pengguna (mis. Google) dan tidak
+# disentuh saat start/stop/restart, jadi tidak ada commit dhcp /
+# restart dnsmasq berantai saat boot. Sisa pengarahan versi lama
+# dibersihkan sekali oleh dz_restore_main_dns/dz_clean_main_dns
+# (idempoten: sudah bersih = tidak commit, tidak restart).
 DZ_MAIN_DNS_BAK=/etc/parental/main-dns.bak
-dz_set_main_dns_doh() {
-	grep -q '^55353|' /tmp/parental/doh.list 2>/dev/null || return 0
-	local changed=0 sec servers noresolv bak_saved=0
-	for sec in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
-		servers=$(uci -q get "dhcp.$sec.server" 2>/dev/null)
-		noresolv=$(uci -q get "dhcp.$sec.noresolv" 2>/dev/null)
-		[ "$servers" = "127.0.0.1#55353" ] && [ "$noresolv" = 1 ] && continue
-		# Simpan keadaan pengguna; jangan timpa cadangan dengan
-		# keadaan dzaparental sendiri (127.0.0.1#55353). Bila
-		# pengguna mengganti DNS utama saat dzaparental mati,
-		# cadangan diperbarui ke pilihan terbarunya.
-		if [ "$bak_saved" = 0 ] && [ "$servers" != "127.0.0.1#55353" ]; then
-			bak_saved=1
-			mkdir -p /etc/parental
-			: > "$DZ_MAIN_DNS_BAK.tmp"
-			local s2
-			for s2 in $(uci -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
-				echo "$s2|$(uci -q get "dhcp.$s2.server" 2>/dev/null)|$(uci -q get "dhcp.$s2.noresolv" 2>/dev/null)" >> "$DZ_MAIN_DNS_BAK.tmp"
-			done
-			mv "$DZ_MAIN_DNS_BAK.tmp" "$DZ_MAIN_DNS_BAK"
-			chmod 600 "$DZ_MAIN_DNS_BAK"
-		fi
-		uci -q delete "dhcp.$sec.server"
-		uci add_list "dhcp.$sec.server=127.0.0.1#55353"
-		uci set "dhcp.$sec.noresolv=1"
-		changed=1
-	done
-	if [ "$changed" = 1 ]; then
-		uci commit dhcp
-		dz_dnsmasq_restart_deferred
-		logger -t parental "DNS utama diarahkan ke dzaparental 127.0.0.1#55353 (noresolv)"
-	fi
-}
-
 # Kembalikan DNS utama persis seperti sebelum dzaparental
 # mengarahkannya (cadangan main-dns.bak), tanpa noresolv buatan
 # dzaparental. Tanpa cadangan: perilaku bersih lama (buang entri
