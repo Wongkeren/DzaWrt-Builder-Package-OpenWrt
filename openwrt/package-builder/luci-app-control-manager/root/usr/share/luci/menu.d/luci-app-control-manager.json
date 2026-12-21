@@ -1,0 +1,1 @@
+{"admin/services/control-manager":{"action":{"path":"control-manager/overview","type":"view"},"depends":{"acl":["luci-app-control-manager"],"uci":{"controlmanager":true}},"order":90,"title":"Control Manager"}}

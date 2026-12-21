@@ -923,6 +923,7 @@ jw_svc_candidates() { # $1=kunci
 	tomato) echo "tomato tomato-tunnel tomatotunnel" ;;
 	nikki) echo "nikki" ;;
 	adguard) echo "adguardhome adguard-home" ;;
+	controlmanager) echo "controlmanager" ;;
 	firewall) echo "firewall" ;;
 	rpcd) echo "rpcd" ;;
 	uhttpd) echo "uhttpd" ;;
@@ -936,6 +937,7 @@ jw_svc_label() { # $1=kunci -> nama tampil untuk pesan
 	tomato) echo "Tomato" ;;
 	nikki) echo "Nikki" ;;
 	adguard) echo "AdGuard Home" ;;
+	controlmanager) echo "Control Manager" ;;
 	firewall) echo "Firewall" ;;
 	rpcd) echo "rpcd" ;;
 	uhttpd) echo "uhttpd" ;;
@@ -947,6 +949,12 @@ jw_svc_label() { # $1=kunci -> nama tampil untuk pesan
 # Override lama JARVISWRT_NIKKI_INIT/JARVISWRT_UHTTPD_INIT dihormati.
 jw_svc_init() { # $1=kunci
 	local name
+	# Control Manager sengaja tanpa init script (keamanan boot):
+	# terpasang = CLI /usr/bin/controlmanager ada.
+	if [ "$1" = controlmanager ]; then
+		[ -x /usr/bin/controlmanager ] && { echo "/usr/bin/controlmanager"; return 0; }
+		return 1
+	fi
 	case "$1" in
 	nikki) [ -x "$JW_NIKKI_INIT" ] && { echo "$JW_NIKKI_INIT"; return 0; } ;;
 	uhttpd) [ -x "$JW_UHTTPD_INIT" ] && { echo "$JW_UHTTPD_INIT"; return 0; } ;;
@@ -987,6 +995,10 @@ jw_svc_running() { # $1=kunci $2=nama init
 	tomato) set -- tomato tomato-tunnel tomatotunnel ;;
 	nikki) set -- mihomo clash nikki ;;
 	adguard) set -- AdGuardHome adguardhome adguard-home ;;
+	controlmanager)
+		# Jalan = tabel nft filter terpasang (tanpa init/procd).
+		command -v nft >/dev/null 2>&1 && nft list table inet controlmanager >/dev/null 2>&1 && return 0
+		return 1 ;;
 	rpcd) set -- rpcd ;;
 	uhttpd)
 		pidof uhttpd >/dev/null 2>&1 && return 0
@@ -1004,12 +1016,14 @@ jw_svc_running() { # $1=kunci $2=nama init
 jw_services_json() {
 	local first=1 key init name installed running enabled
 	printf '{'
-	for key in openclash tomato nikki adguard firewall rpcd uhttpd; do
+	for key in openclash tomato nikki adguard controlmanager firewall rpcd uhttpd; do
 		init=$(jw_svc_init "$key")
 		if [ -n "$init" ]; then
 			installed=true; name=$(basename "$init")
 			if jw_svc_running "$key" "$name"; then running=true; else running=false; fi
-			if jw_svc_enabled "$name"; then enabled=true; else enabled=false; fi
+			if [ "$key" = controlmanager ]; then
+				[ "$(uci -q get controlmanager.main.enabled 2>/dev/null)" = 1 ] && enabled=true || enabled=false
+			elif jw_svc_enabled "$name"; then enabled=true; else enabled=false; fi
 		else
 			installed=false; running=false; enabled=false
 		fi
@@ -1055,6 +1069,22 @@ jw_svc_setuci() { # $1=kunci $2=0|1
 
 jw_svc_action() { # $1=kunci $2=restart|enable|disable
 	local init rc=0 i=0
+	# Control Manager tanpa init: enable=start, disable=stop, restart=apply.
+	if [ "$1" = controlmanager ]; then
+		[ -x /usr/bin/controlmanager ] || return 2
+		JW_SVC_INIT_NAME="controlmanager"
+		case "$2" in
+		enable) timeout 90 /usr/bin/controlmanager start >/dev/null 2>&1 || rc=1 ;;
+		disable) timeout 30 /usr/bin/controlmanager stop >/dev/null 2>&1 || rc=1 ;;
+		restart) timeout 90 /usr/bin/controlmanager apply >/dev/null 2>&1 || rc=1 ;;
+		esac
+		if [ "$2" = disable ]; then
+			jw_svc_running controlmanager controlmanager && rc=1
+		elif [ "$2" = enable ]; then
+			jw_svc_running controlmanager controlmanager || rc=1
+		fi
+		return $rc
+	fi
 	init=$(jw_svc_init "$1") || return 2
 	JW_SVC_INIT_NAME=$(basename "$init")
 	case "$2" in
@@ -1176,11 +1206,12 @@ jw_luci_path_entry() { # $1=pola $2=standar
 }
 
 jw_luci_paths_json() {
-	printf '{"openclash":%s,"tomato":%s,"nikki":%s,"adguard":%s,"jarviswrt":%s,"tinyfm":%s}' \
+	printf '{"openclash":%s,"tomato":%s,"nikki":%s,"adguard":%s,"controlmanager":%s,"jarviswrt":%s,"tinyfm":%s}' \
 		"$(jw_luci_path_entry 'openclash' 'admin/services/openclash')" \
 		"$(jw_luci_path_entry 'tomato|tomato-tunnel|tomatotunnel' '')" \
 		"$(jw_luci_path_entry 'nikki' 'admin/services/nikki')" \
 		"$(jw_luci_path_entry 'adguardhome|adguard-home|adguard' 'admin/services/adguardhome')" \
+		"$(jw_luci_path_entry 'controlmanager' 'admin/services/control-manager')" \
 		"$(jw_luci_path_entry 'jarviswrt' 'admin/services/jarviswrt')" \
 		"$(jw_luci_path_entry 'tinyfm|tinyfilemanager' 'admin/system/tinyfm')"
 }

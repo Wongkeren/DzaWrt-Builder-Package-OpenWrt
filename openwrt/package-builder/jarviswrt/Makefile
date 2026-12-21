@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=jarviswrt
 PKG_VERSION:=2.9
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -82,7 +82,7 @@ define Package/jarviswrt/description
   whitelist (status, devices, restart_nikki, wifi_on, wifi_off,
   reboot, poweroff, webui_on, webui_off, mode_termfile, mode_webui,
   file_list, file_download, file_upload, file_mkdir, file_delete, file_rename, svc_openclash/tomato/nikki/
-  adguard restart/enable/disable, restart_firewall, restart_rpcd,
+  adguard/controlmanager restart/enable/disable (Control Manager tanpa init: start/stop/apply via CLI, deteksi tabel nft + menu LuCI admin/services/control-manager), restart_firewall, restart_rpcd,
   restart_uhttpd — pemetaan init script tetap, layanan absen =
   not_installed) dijalankan sekali oleh
   /usr/bin/jarviswrt-cmd lewat SSH yang sudah ada (JSON
@@ -110,7 +110,7 @@ define Package/jarviswrt/description
   Kunci rahasia acak dibuat saat install pertama (mode 600),
   reboot/poweroff dua langkah token sekali pakai 60 detik, log
   perintah terbatas tanpa kunci. Tanpa shell bebas.
-  Status menyertakan services (openclash/tomato/nikki/adguard/
+  Status menyertakan services (openclash/tomato/nikki/adguard/controlmanager/
   firewall/rpcd/uhttpd: installed/running/enabled), tinyfm
   (installed/port/path + luci_path dari menu.d asli mis.
   admin/system/tinyfm, luci_detected, behind_luci_login, auth),
@@ -170,7 +170,7 @@ define Package/jarviswrt/postinst
 # tanpa menulis config sistem, tanpa proses menetap.
 echo ""
 echo "============================================================"
-echo " JarvisWrt 2.9-r1 terpasang (mesin saja, tanpa menu LuCI)"
+echo " JarvisWrt 2.9-r5 terpasang (mesin saja, tanpa menu LuCI)"
 echo "============================================================"
 echo " Saklar Remote bawaan OFF (manual, tidak menyala sendiri)."
 echo " STB boot bersih dulu; Jarvis hanya aktif bila dinyalakan."
