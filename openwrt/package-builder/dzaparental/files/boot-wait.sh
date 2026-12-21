@@ -1,21 +1,29 @@
 #!/bin/sh
-# dzaparental 6.0 — penunda boot: tunggu IP LAN naik + DHCP/DNS
+# dzaparental 6.2 — penunda boot: tunggu IP LAN naik + DHCP/DNS
 # utama siap, baru terapkan filter (saklar nyala) atau bersihkan
 # sisa DNS lama (saklar mati). Selama menunggu tidak menyentuh
 # nft/iptables/uci/dnsmasq sama sekali, jadi boot/LuCI/ping LAN
-# tidak bisa diganggu dzaparental. Batas tunggu 300 detik: sesudah
-# itu tetap jalan agar filter tidak hilang selamanya bila LAN
-# memang tidak naik.
+# tidak bisa diganggu dzaparental.
+# 6.2: waiter INERT sampai LAN siap, TANPA batas waktu paksa.
+# Dulu sesudah 300 detik waiter tetap menerapkan filter walau LAN
+# tidak pernah naik (foto HDMI Farid: Ethernet link down sebelum
+# procd ubus, ping/LuCI mati) — menerapkan filter/DNS di keadaan
+# LAN mati hanya menambah churn dan tidak menolong apa pun.
+# Sekarang waiter menunggu terus (poll ringan) sampai LAN/DHCP
+# benar-benar siap, token diganti, atau sudah diterapkan manual.
+# Filter tidak hilang: begitu LAN naik, filter langsung diterapkan.
 . /usr/lib/dzaparental/common.sh
 tok="$1"
-waited=0
+# 6.2: sinkron konfigurasi SEKALI sebelum menunggu. Selama poll
+# waiter tidak menulis apa pun (dulu dz_sync_config jalan tiap
+# 5 detik menulis runtime conf terus-menerus).
+dz_sync_config
+. "$DZ_CONF"
 while :; do
 	# Token diganti waiter/start lain atau sudah diterapkan manual:
 	# berhenti diam-diam, jangan restart berantai.
 	[ "$(cat /tmp/parental.boot.waiter 2>/dev/null)" = "$tok" ] || exit 0
 	[ -e /tmp/parental.boot.applied ] && exit 0
-	dz_sync_config
-	. "$DZ_CONF"
 	if dz_lan_ready "${LAN_IF:-br-lan}"; then
 		# Jeda menetap singkat sesudah LAN/DHCP naik.
 		sleep "${DZ_BOOT_SETTLE:-10}"
@@ -23,9 +31,7 @@ while :; do
 		[ -e /tmp/parental.boot.applied ] && exit 0
 		break
 	fi
-	[ "$waited" -ge "${DZ_BOOT_MAX:-300}" ] && break
 	sleep "${DZ_BOOT_POLL:-5}"
-	waited=$((waited + ${DZ_BOOT_POLL:-5}))
 done
 rm -f /tmp/parental.boot.waiter
 dz_sync_config

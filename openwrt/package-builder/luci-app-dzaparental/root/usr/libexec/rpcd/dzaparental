@@ -1,21 +1,41 @@
 #!/bin/sh
-# dzaparental 4.1 — backend ubus/rpcd untuk luci-app-dzaparental.
+# dzaparental 6.2 — backend ubus/rpcd untuk luci-app-dzaparental.
 # Akses dilindungi login LuCI + ACL rpcd (tidak ada PIN terpisah).
 # Semua perubahan ditulis ke UCI /etc/config/parental lalu diterapkan
 # lewat `dzaparental apply` (serial, digabung per revisi).
+# 6.2 plugin ringan: jalur `list` (dipanggil rpcd saat start/reload)
+# TIDAK lagi men-source common.sh — hanya jshn + cetak JSON metode,
+# jadi start rpcd/boot tidak bisa digantung plugin ini. common.sh
+# di-source malas hanya di jalur `call`.
 . /usr/share/libubox/jshn.sh
-. /usr/lib/dzaparental/common.sh
 
-lock_cfg() { lock /var/lock/parental-cfg; }
+# 6.2: lock konfigurasi berbatas waktu. Dulu `lock` tanpa batas:
+# bila lock dipegang proses lain, panggilan LuCI menggantung tanpa
+# akhir. Sekarang tunggu maks 10 detik; gagal = catat log dan
+# lanjut (tulisan UCI tetap diverifikasi baca-balik di tiap jalur).
+lock_cfg() {
+	lock -w 10 /var/lock/parental-cfg 2>/dev/null ||
+		logger -t parental "lock konfigurasi timeout 10 detik, lanjut tanpa lock"
+}
+# 6.2: panggilan CLI dari plugin berbatas waktu agar status/log
+# tidak menggantung XHR/rpcd bila CLI lambat di STB.
+dz_cli() { # <detik> <arg...>
+	_t=$1; shift
+	if command -v timeout >/dev/null 2>&1; then
+		timeout "$_t" /usr/sbin/dzaparental "$@"
+	else
+		/usr/sbin/dzaparental "$@"
+	fi
+}
 
 # r6: simpan = tulis UCI cepat + antre apply + kembali seketika.
 # Apply lambat di STB tidak boleh menahan XHR (timeout membatalkan
 # request antrean rpcd sebelum UCI tertulis — bukti hardware 15:56).
 # UI polling apply_status sampai revisi ini selesai diterapkan.
 queue_reply() {
-	rev=$(/usr/sbin/dzaparental apply)
+	rev=$(dz_cli 15 apply)
 	printf '{"result":true,"rev":%s,"status":' "${rev:-0}"
-	/usr/sbin/dzaparental status-json
+	dz_cli 20 status-json
 	echo '}'
 }
 unlock_cfg() { lock -u /var/lock/parental-cfg; }
@@ -85,18 +105,19 @@ list)
 	json_dump
 	;;
 call)
+	. /usr/lib/dzaparental/common.sh
 	case "$2" in
 	status)
 		read -r _input
-		/usr/sbin/dzaparental status-json
+		dz_cli 20 status-json
 		;;
 	apply_status)
 		read -r _input
-		/usr/sbin/dzaparental apply-status
+		dz_cli 10 apply-status
 		;;
 	log)
 		read -r _input
-		/usr/sbin/dzaparental log-json
+		dz_cli 30 log-json
 		;;
 	clear_log)
 		read -r _input
@@ -365,12 +386,12 @@ call)
 		;;
 	update_lists)
 		read -r _input
-		/usr/sbin/dzaparental update >/dev/null
+		dz_cli 120 update >/dev/null
 		echo '{"result":true}'
 		;;
 	backup_config)
 		read -r _input
-		out=$(/usr/sbin/dzaparental backup 2>/dev/null)
+		out=$(dz_cli 60 backup 2>/dev/null)
 		case "$out" in
 			*"Cadangan tersimpan"*) echo '{"result":true,"path":"/root/dzaparental-backup.tgz"}' ;;
 			*) echo '{"error":"Cadangan gagal dibuat"}' ;;
@@ -379,11 +400,11 @@ call)
 	restore_config)
 		read -r _input
 		lock_cfg
-		rev=$(/usr/sbin/dzaparental restore --async 2>/dev/null); rc=$?
+		rev=$(dz_cli 60 restore --async 2>/dev/null); rc=$?
 		unlock_cfg
 		if [ $rc = 0 ]; then
 			printf '{"result":true,"rev":%s,"status":' "${rev:-0}"
-			/usr/sbin/dzaparental status-json; echo '}'
+			dz_cli 20 status-json; echo '}'
 		else echo '{"error":"Cadangan tidak ditemukan atau gagal dipulihkan"}'; fi
 		;;
 	reset_config)
