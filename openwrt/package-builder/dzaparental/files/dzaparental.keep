@@ -1,9 +1,0 @@
-# dzaparental 4.1 — data pengguna yang dipertahankan saat sysupgrade.
-# (UCI /etc/config/parental + white/black sudah conffiles paket.)
-/etc/parental/white
-/etc/parental/black
-/etc/parental/remote/
-/etc/parental/lists/
-/etc/parental/log/
-/etc/parental/migrated-v3/
-/etc/parental.offload
