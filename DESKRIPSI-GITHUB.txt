@@ -1,1 +1,1 @@
-Builder package OpenWrt profesional oleh DzaWrt, developer mandiri OpenWrt: Control Manager 1.0-r1 (penyaring DNS ringan tanpa init boot), JarvisWrt 2.9-r5, panel DzaWrt 1.2.9-r4, optimasi-starlink 1.0-r5 untuk OpenWrt 24.10.8 (.ipk) dan 25.12.6 (.apk) via GitHub Actions.
+Builder package OpenWrt profesional oleh DzaWrt, developer mandiri OpenWrt: JarvisWrt 2.9-r6, panel DzaWrt 1.2.9-r4, optimasi-starlink 1.0-r6 untuk OpenWrt 24.10.8 (.ipk) dan 25.12.6 (.apk) via GitHub Actions.
