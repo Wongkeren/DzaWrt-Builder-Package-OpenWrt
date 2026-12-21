@@ -227,23 +227,31 @@ dz_sync_config() {
 # Umur dihitung dengan aritmetika hari-sipil murni (BusyBox awk tanpa mktime).
 # Dijalankan paling sering sekali sehari (penanda tanggal), kecuali dipaksa.
 dz_rotate_logs() {
+	DZ_NICE=""; command -v nice >/dev/null && DZ_NICE="nice -n 10"
 	local days=${LOG_RETENTION_DAYS:-30} force=$1
 	case "$days" in ''|*[!0-9]*) days=30 ;; esac
+	# r7: pengaman ukuran dicek TIAP panggilan (sched tiap menit),
+	# bukan hanya rotasi harian. Log query extra tumbuh cepat;
+	# 30 MB+ membuat parse dashboard dan tulis eMMC dnsmasq berat
+	# sampai internet hang. Batas 16 MB/berkas, sisakan 150000
+	# baris terakhir (dnsmasq membuka log append, aman dipotong).
+	local f
+	for f in "$D"/log/q*.log; do
+		[ -f "$f" ] || continue
+		if [ "$(wc -c < "$f")" -gt 16777216 ]; then
+			tail -n 150000 "$f" > "$f.n" && cat "$f.n" > "$f"; rm -f "$f.n"
+		fi
+	done
 	local stamp=/tmp/parental.logrotate.stamp today
 	today=$(date +%Y%m%d)
 	if [ "$force" != force ] && [ "$(cat "$stamp" 2>/dev/null)" = "$today" ]; then
 		return 0
 	fi
 	echo "$today" > "$stamp"
-	local f
 	for f in "$D"/log/q*.log; do
 		[ -f "$f" ] || continue
-		# pengaman ruang: >50 MB sisakan 200000 baris terakhir
-		if [ "$(wc -c < "$f")" -gt 52428800 ]; then
-			tail -n 200000 "$f" > "$f.n" && cat "$f.n" > "$f"; rm -f "$f.n"
-		fi
 		[ "$days" -gt 0 ] || continue
-		awk -v days="$days" -v now="$(date +%s)" -v cy="$(date +%Y)" -v cm="$(date +%m)" '
+		${DZ_NICE:-} awk -v days="$days" -v now="$(date +%s)" -v cy="$(date +%Y)" -v cm="$(date +%m)" '
 			BEGIN { ms="JanFebMarAprMayJunJulAugSepOctNovDec" }
 			function epoch(y,m,d,hh,mm,ss,   era,yoe,mp,doy,doe) {
 				if (m <= 2) { y--; m += 12 }
