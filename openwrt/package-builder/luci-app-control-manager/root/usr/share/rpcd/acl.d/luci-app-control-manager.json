@@ -1,1 +1,0 @@
-{"luci-app-control-manager":{"description":"Grant access to Control Manager DzaWrt","read":{"ubus":{"controlmanager":["status","dashboard","querylog","clients"]},"uci":["controlmanager"]},"write":{"ubus":{"controlmanager":["action"]},"uci":["controlmanager"]}}}
