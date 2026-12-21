@@ -53,7 +53,7 @@ if [ "$PARENTAL" = 1 ] && [ "$1" != force ] && ! dz_runtime_dns_loop; then
   echo "$_latch" > /tmp/parental.dnsloop.latch
   logger -t parental "$_loop_reason"
   dz_off_normal dns-loop
-  ( sleep 2; "${DZ_INIT:-/etc/init.d/dzaparental}" stop >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+  ( sleep 2; "${DZ_INIT:-/usr/lib/dzaparental/dzaparental}" stop >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
   mkdir -p /tmp/parental
   echo gagal > /tmp/parental/sni.state
   echo "$_loop_reason" > /tmp/parental/sni.reason

@@ -1,12 +1,17 @@
 #!/bin/sh /etc/rc.common
-# dzaparental 4.1 — layanan procd: grup dnsmasq per kategori + DoH + jam malam.
+# dzaparental 6.3 — layanan procd MANUAL: grup dnsmasq per kategori
+# + DoH + jam malam. Berkas ini dipasang di /usr/lib/dzaparental/
+# dzaparental, BUKAN /etc/init.d, dan tidak pernah di-enable:
+# tidak ada rc.d, procd tidak menjalankannya saat boot (bukti
+# hardware Farid 21-12-2026: fresh install 6.2 saklar OFF reboot
+# tetap stuck sesudah procd ubus). Hanya dijalankan sesudah sistem
+# hidup: toggle LuCI/CLI, atau hotplug LAN ifup + boot-wait bila
+# Saklar Utama nyala. START tetap ditulis untuk rc.common manual.
 START=99
 USE_PROCD=1
 
 start_service() {
 	. /usr/lib/dzaparental/common.sh
-	dz_sync_config
-	. "$DZ_CONF"
 	# 6.0 BOOT INERT: start pertama sesudah boot (uptime <180,
 	# penanda /tmp belum ada karena /tmp bersih tiap reboot) tidak
 	# menyentuh nft/iptables/uci/dnsmasq/proses apa pun, saklar
@@ -23,6 +28,8 @@ start_service() {
 		return 0
 	fi
 	: > /tmp/parental.boot.seen
+	dz_sync_config
+	. "$DZ_CONF"
 	# r8: Saklar Utama mati = TIDAK menjalankan apa pun. Dulu engine,
 	# proxy DoH, dnsmasq grup, dan sched tetap jalan walau
 	# master mati, sehingga proxy/DNS bisa nyangkut dan internet
@@ -114,61 +121,12 @@ stop_service() {
 	dz_off_normal stop
 }
 
-service_triggers() {
-	# 5.4 anti loop boot: HANYA trigger parental. Trigger network/
-	# firewall membuat perubahan jaringan/firewall saat boot
-	# me-reload dzaparental berantai (STB seperti gagal boot).
-	procd_add_reload_trigger parental
-}
-
+# 6.3: TIDAK ada service_triggers/reload trigger procd sama sekali.
+# Dulu trigger parental membuat setiap uci commit parental berpotensi
+# me-reload layanan (guard 5.8 menahannya, tapi registrasinya tetap
+# ada di procd sejak boot). Sekarang perubahan konfigurasi hanya
+# diterapkan jalur eksplisit: worker apply LuCI/CLI me-restart
+# layanan sendiri. reload manual = restart biasa.
 reload_service() {
-	# 5.8 anti loop boot TOTAL. Reload trigger parental datang dari
-	# SETIAP uci commit parental: backend LuCI (commit + worker
-	# apply restart sendiri), migrate postinst/uci-defaults (commit
-	# beruntun), dan edit manual. Tanpa guard, satu toggle = dua
-	# restart penuh beradu dan commit saat boot = restart berantai.
-	# Abaikan reload bila: (a) masa tenang boot <180 detik (start
-	# awal sudah membaca konfigurasi terbaru), (b) hash konfigurasi
-	# sama dengan yang sudah diterapkan, (c) worker apply sedang/
-	# akan restart (rev belum applied), (d) start terakhir <60
-	# detik lalu, (e) reload terakhir <60 detik lalu. Edit UCI
-	# manual + commit sesudah boot tetap me-restart seperti biasa.
-	. /usr/lib/dzaparental/common.sh
-	if [ "$(dz_uptime)" -lt 180 ]; then
-		logger -t parental "reload trigger diabaikan (masa tenang boot)"
-		return 0
-	fi
-	local hash
-	hash=$(sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1)
-	if [ -n "$hash" ] && [ "$hash" = "$(cat /tmp/parental.config.hash 2>/dev/null)" ]; then
-		return 0
-	fi
-	# Beri worker apply kesempatan menandai revisi (backend commit
-	# mendahului apply_async sepersekian detik), lalu cek ulang.
-	sleep "${DZ_RELOAD_DELAY:-3}"
-	if [ -e /tmp/parental.applying ] || \
-	   [ "$(cat /tmp/parental.rev 2>/dev/null || echo 0)" != "$(cat /tmp/parental.applied 2>/dev/null || echo 0)" ]; then
-		logger -t parental "reload trigger diabaikan (worker apply yang me-restart)"
-		return 0
-	fi
-	hash=$(sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1)
-	if [ -n "$hash" ] && [ "$hash" = "$(cat /tmp/parental.config.hash 2>/dev/null)" ]; then
-		return 0
-	fi
-	local now last started
-	now=$(date +%s)
-	started=$(cat /tmp/parental.start.stamp 2>/dev/null)
-	case "$started" in ''|*[!0-9]*) started=0 ;; esac
-	if [ $((now-started)) -lt 60 ]; then
-		logger -t parental "reload trigger diabaikan (baru saja start)"
-		return 0
-	fi
-	last=$(cat /tmp/parental.reload.stamp 2>/dev/null)
-	case "$last" in ''|*[!0-9]*) last=0 ;; esac
-	if [ $((now-last)) -lt 60 ]; then
-		logger -t parental "reload trigger diabaikan (jeda anti-loop 60 detik)"
-		return 0
-	fi
-	echo "$now" > /tmp/parental.reload.stamp
 	restart
 }

@@ -2,7 +2,8 @@
 [ -n "$IPKG_INSTROOT" ] || {
 	mkdir -p /etc/parental/log /etc/parental/remote /etc/parental/lists
 	/usr/lib/dzaparental/migrate.sh
-	/etc/init.d/dzaparental enable
+	rm -f /etc/rc.d/S*dzaparental /etc/rc.d/K*dzaparental
+	rm -f /etc/init.d/dzaparental /etc/uci-defaults/99-dzaparental-migrate
 	# Fresh install: layanan belum terdaftar di procd, jadi restart
 	# mencetak "Command failed: ubus call service delete ... (Not
 	# found)" yang menakutkan walau paket terpasang beres (laporan
@@ -12,10 +13,12 @@
 	# layanan walau belum ada instance terdaftar (fresh install
 	# Farid tetap kena Command failed dengan cek nama saja).
 	# stderr init juga dibuang: pesan procd bukan error install.
-	if ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
-		/etc/init.d/dzaparental restart 2>/dev/null
+	if [ "$(uci -q get parental.main.enabled)" != 1 ]; then
+		:
+	elif ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
+		/usr/lib/dzaparental/dzaparental restart 2>/dev/null
 	else
-		/etc/init.d/dzaparental start 2>/dev/null
+		/usr/lib/dzaparental/dzaparental start 2>/dev/null
 	fi
 	# TIDAK mengunduh daftar saat install (keputusan Farid 15:03,
 	# install harus terasa cepat). Unduhan otomatis jalan saat
