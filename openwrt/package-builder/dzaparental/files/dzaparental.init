@@ -44,18 +44,14 @@ start_service() {
 		logger -t parental "engine gagal; filter mati, DNS bawaan router dipakai"
 		return 1
 	fi
-	# 5.5: Saklar nyala + DoH internal jalan = DNS utama router
-	# diarahkan ke dzaparental 127.0.0.1#55353 + noresolv
-	# (idempoten, cadangan pengguna disimpan sekali). Tanpa DoH
-	# (plain/default) DNS utama dikembalikan/dibersihkan, tidak
-	# diarahkan ke port mati. Saklar mati: dz_force_off
-	# mengembalikan cadangan tanpa noresolv.
-	if grep -q '^55353|' /tmp/parental/doh.list 2>/dev/null; then
-		dz_set_main_dns_doh
-	else
-		dz_restore_main_dns
-		dz_clean_main_dns
-	fi
+	# 5.9: DNS utama router TIDAK diarahkan ke 127.0.0.1#55353.
+	# Bukti hardware: tanpa set DNS pasang/boot aman, sesudah DNS
+	# utama diganti 127.0.0.1#55353 reboot gagal boot. Klien tetap
+	# terfilter lewat dnsmasq grup (upstream DoH internal 55353+).
+	# Di sini hanya membersihkan sisa pengarahan versi 5.5-5.8
+	# sekali (idempoten, tanpa commit/restart bila sudah bersih).
+	dz_restore_main_dns
+	dz_clean_main_dns
 	if [ -s /tmp/parental/doh.list ]; then
 		# Satu instance proxy DoH internal per URL DoH terpilih:
 		# baris "port|url|bootstrap" dari engine.

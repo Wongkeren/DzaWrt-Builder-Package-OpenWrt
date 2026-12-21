@@ -16,7 +16,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
-- **dzaparental 5.8 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa. Saat saklar utama nyala dan DoH internal jalan, DNS utama router diarahkan ke dzaparental `127.0.0.1#55353` (noresolv); saat mati, DNS utama pengguna dikembalikan persis tanpa noresolv.
+- **dzaparental 5.9 + luci-app-dzaparental** — parental control DzaWrt. Selalu dipasang sepasang. Aturan per perangkat menang atas aturan global, whitelist menang di semua lapisan, dilengkapi menu Game untuk performa. DNS utama router tidak diubah (tetap pilihan pengguna, mis. Google) demi boot aman — pengarahan DNS utama ke `127.0.0.1#55353` di 5.5-5.8 terbukti membuat reboot gagal boot dan dihapus di 5.9. Klien LAN tetap terfilter lewat dnsmasq grup dzaparental yang upstream-nya proxy DoH internal `55353+`; sisa pengarahan versi lama dibersihkan sekali saat start.
 - **jarviswrt 2.9-r3** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r4** — panel DzaWrt.
 
