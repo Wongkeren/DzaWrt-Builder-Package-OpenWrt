@@ -351,17 +351,24 @@ function saveMainNow(patch) {
 			v.game_enabled, v.game_apps);
 	});
 }
-function loadAll() {
+let logBusy = false, logAt = 0;
+function loadAll(force) {
 	/* Status dulu, render langsung: badge/kartu Anti Iklan & Web Porn
 	   dari config, tidak menunggu log query (apalagi query terblokir).
-	   Log menyusul asinkron lalu render ulang statistiknya. */
+	   Log menyusul asinkron lalu render ulang statistiknya.
+	   r7 anti-hang: parse log di router itu berat; jangan minta log
+	   beruntun (refresh/error berulang) — satu permintaan berjalan
+	   saja dan jeda minimal 30 detik, kecuali tombol Muat ulang. */
 	return callStatus().then(function(st) {
 		S = st;
 		listDraft = { white: null, black: null };
 		listBase = { white: null, black: null };
 		render();
-		return callLog().then(function(res) { setLog(res); render(); },
-			function() { /* log gagal: status tetap tampil */ });
+		const now = Date.now();
+		if (logBusy || (!force && now - logAt < 30000)) return null;
+		logBusy = true; logAt = now;
+		return callLog().then(function(res) { logBusy = false; setLog(res); render(); },
+			function() { logBusy = false; /* log gagal: status tetap tampil */ });
 	});
 }
 function effLabel(eff) {
@@ -1321,7 +1328,7 @@ function tabLog() {
 	c.appendChild(box);
 	const row = el('div', 'dz-row');
 	const reload = el('button', 'btn cbi-button', 'Muat ulang log');
-	reload.addEventListener('click', function() { loadAll(); });
+	reload.addEventListener('click', function() { loadAll(true); });
 	row.appendChild(reload);
 	const csv = el('button', 'btn cbi-button', 'Ekspor CSV');
 	csv.addEventListener('click', function() {
@@ -1516,7 +1523,7 @@ function render() {
 		nav.appendChild(b);
 	});
 	const reload = el('button', 'dz-tab', 'Muat ulang');
-	reload.addEventListener('click', function() { loadAll(); });
+	reload.addEventListener('click', function() { loadAll(true); });
 	nav.appendChild(reload);
 	root.appendChild(nav);
 	/* Tab yang error tidak boleh membuat halaman blank (bug
@@ -1538,7 +1545,7 @@ function render() {
 			'Kesalahan tampilan: ' + (e && e.message ? e.message : e) +
 			'. Pengaturan tersimpan tidak berubah; muat ulang halaman.'));
 		const again = el('button', 'btn cbi-button cbi-button-action', 'Muat ulang');
-		again.addEventListener('click', function() { loadAll(); });
+		again.addEventListener('click', function() { loadAll(true); });
 		err.appendChild(again);
 		root.appendChild(err);
 	}

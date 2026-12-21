@@ -119,8 +119,8 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- dzaparental 5.2-r6 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
-  echo "- dzaparental 5.2-r6: parser log dashboard diperbaiki — semua varian baris dnsmasq (extra/plain/proto/hostname) terbaca, agregasi streaming untuk log besar, baris terkirim dibatasi 4000 gabungan terbaru, total/diblokir/top dihitung dari seluruh log persisten."
+  echo "- dzaparental 5.2-r7 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
+  echo "- dzaparental 5.2-r7: parser log dashboard diperbaiki (semua varian baris dnsmasq terbaca, agregasi streaming, baris terkirim dibatasi 4000 gabungan terbaru, total/diblokir/top dari seluruh log) dan anti-hang — hasil parse log di-cache 30 detik, parse hanya satu yang jalan dengan prioritas CPU rendah, log query dibatasi 16 MB per berkas, aturan nft dimuat terakhir saat restart agar DNS tidak diarahkan ke dnsmasq grup yang belum jalan, resolve statis berbatas waktu keras, dan engine gagal kembali ke DNS bawaan router."
   echo "- Panel DzaWrt 1.2.9-r3: tema bawaan gelap Navy + LED Auto, konfigurasi terang lama dimigrasi sekali ke padanan gelap, dan kartu/banner aplikasi LuCI lain (mis. Tomato Tunnel) mengikuti background tema."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
@@ -146,7 +146,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- dzaparental 5.2-r6 hanya memperbaiki parser/tampilan log dashboard dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; r6 teruji sandbox, belum uji hardware ulang; 25.12.6 belum uji hardware."
+  echo "- dzaparental 5.2-r7 hanya memperbaiki parser/tampilan log dashboard dan keamanan restart dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; r7 teruji sandbox, belum uji hardware ulang; 25.12.6 belum uji hardware. Log query dibatasi 16 MB per berkas (baris terakhir dipertahankan) agar dashboard tidak membebani CPU."
   echo "- Batasan dzaparental: aplikasi VPN, DoH tidak dikenal, dan ECH dapat melewati sebagian lapisan blokir."
   echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
   echo

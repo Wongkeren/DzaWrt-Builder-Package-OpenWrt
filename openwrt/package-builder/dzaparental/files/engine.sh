@@ -90,26 +90,39 @@ echo $EFF > /tmp/parental.dns
 # Set dicek (accept) sebelum semua drop CIDR di chain grup. IP bersama
 # CDN bisa ikut lolos di lapisan IP, tetapi DNS+SNI tetap memblokir
 # domain lain di IP yang sama.
+# r7: resolve statis WAJIB berbatas waktu keras. coreutils-timeout
+# tidak dinyatakan sebagai dependensi paket; tanpa timeout, nslookup
+# ke upstream yang sedang sakit menggantung lama di tengah restart
+# (dnsmasq grup belum jalan, internet mati). Watchdog membunuh
+# nslookup sesudah 2 detik bila timeout tidak tersedia.
+_nslookup() { # $1=domain $2=server; keluaran: daftar IP
+  if command -v timeout >/dev/null; then
+    timeout 2 nslookup "$1" "$2" 2>/dev/null
+  else
+    nslookup "$1" "$2" 2>/dev/null & _np=$!
+    ( sleep 2; kill $_np 2>/dev/null ) & _nk=$!
+    wait $_np 2>/dev/null; kill $_nk 2>/dev/null
+  fi | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}'
+}
 WHITE4=""; WHITE6=""
 if [ -s $DZ_WHITE_EFF ]; then
   _wsrv=$(echo "$UP" | sed -n 's/^server=\([0-9][0-9.]*\)$/\1/p' | head -n 1)
   [ -n "$_wsrv" ] || _wsrv=1.1.1.1
-  # Resolve whitelist PARALEL + cache 10 menit (r6): jalur lama
+  # Resolve whitelist PARALEL + cache 1 jam (r6/r7): jalur lama
   # serial timeout 5 dtk/domain (s.d. 50 domain) adalah penyumbang
   # terbesar apply lambat di STB. IP dinamis tetap dijaga nftset=.
   mkdir -p /tmp/parental-cache
   _wh=$( { cat $DZ_WHITE_EFF; echo "$_wsrv"; } | sha256sum | cut -d' ' -f1 )
   _wc=/tmp/parental-cache/white-ips.$_wh
-  if [ -f "$_wc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_wc" 2>/dev/null || echo 0) )) -lt 600 ]; then
+  if [ -f "$_wc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_wc" 2>/dev/null || echo 0) )) -lt 3600 ]; then
     . "$_wc"
   else
-    _wto=""; command -v timeout >/dev/null && _wto="timeout 3"
     _wd=$(mktemp -d /tmp/parental-white.XXXXXX)
     _wn=0
     for _w in $(head -n 50 $DZ_WHITE_EFF); do
       _wn=$((_wn+1))
-      ( $_wto nslookup "$_w" "$_wsrv" 2>/dev/null | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}' > $_wd/$_wn ) &
-      [ $((_wn % 10)) = 0 ] && wait
+      ( _nslookup "$_w" "$_wsrv" > $_wd/$_wn ) &
+      [ $((_wn % 20)) = 0 ] && wait
     done
     wait
     for _ip in $(cat $_wd/* 2>/dev/null); do
@@ -135,15 +148,14 @@ if [ -s $D/black ] && [ "${PARENTAL:-0}" = 1 ]; then
   mkdir -p /tmp/parental-cache
   _bh=$( { cat $D/black; echo "$_bsrv"; } | sha256sum | cut -d' ' -f1 )
   _bc=/tmp/parental-cache/black-ips.$_bh
-  if [ -f "$_bc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_bc" 2>/dev/null || echo 0) )) -lt 600 ]; then
+  if [ -f "$_bc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_bc" 2>/dev/null || echo 0) )) -lt 3600 ]; then
     . "$_bc"
   else
-    _bto=""; command -v timeout >/dev/null && _bto="timeout 3"
     _bd=$(mktemp -d /tmp/parental-black.XXXXXX); _bn=0
     for _b in $(head -n 50 $D/black); do
       _bn=$((_bn+1))
-      ( $_bto nslookup "$_b" "$_bsrv" 2>/dev/null | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}' > $_bd/$_bn ) &
-      [ $((_bn % 10)) = 0 ] && wait
+      ( _nslookup "$_b" "$_bsrv" > $_bd/$_bn ) &
+      [ $((_bn % 20)) = 0 ] && wait
     done
     wait
     for _ip in $(cat $_bd/* 2>/dev/null); do
@@ -222,15 +234,14 @@ if [ "${PARENTAL:-0}" = 1 ] && [ "${GAME_ENABLED:-0}" = 1 ] && [ -n "${GAME_APPS
     mkdir -p /tmp/parental-cache
     _gh=$( { cat $T/game.domains; echo "$_gsrv"; } | sha256sum | cut -d' ' -f1 )
     _gc=/tmp/parental-cache/game-ips.$_gh
-    if [ -f "$_gc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_gc" 2>/dev/null || echo 0) )) -lt 600 ]; then
+    if [ -f "$_gc" ] && [ $(( $(date +%s) - $(stat -c %Y "$_gc" 2>/dev/null || echo 0) )) -lt 3600 ]; then
       . "$_gc"
     else
-      _gto=""; command -v timeout >/dev/null && _gto="timeout 3"
       _gd=$(mktemp -d /tmp/parental-game.XXXXXX); _gn=0
       for _g in $(head -n 60 $T/game.domains); do
         _gn=$((_gn+1))
-        ( $_gto nslookup "$_g" "$_gsrv" 2>/dev/null | awk '/^Name:/{f=1;next} f&&/^Address/{print $NF}' > $_gd/$_gn ) &
-        [ $((_gn % 10)) = 0 ] && wait
+        ( _nslookup "$_g" "$_gsrv" > $_gd/$_gn ) &
+        [ $((_gn % 20)) = 0 ] && wait
       done
       wait
       for _ip in $(cat $_gd/* 2>/dev/null); do
@@ -480,19 +491,16 @@ for f in $QD/q*.log; do [ -f "$f" ] || continue; n=${f##*/q}; n=${n%.log}; grep 
   echo "iifname != { $IFS_Q } accept"; cat $T/nat; echo "}"; echo "}"
 } > $T/rules.nft
 nft_err=$(nft -c -f $T/rules.nft 2>&1) || { logger -t parental "Aturan nft tidak sah, aturan lama dipertahankan: $nft_err"; mkdir -p $FINAL; echo gagal > $FINAL/sni.state; echo "engine berhenti sebelum SNI: aturan nft tidak sah (cek logread -e parental)" > $FINAL/sni.reason; echo "Aturan nft tidak sah: $(echo "$nft_err" | head -n 1)" > /tmp/parental.apply.error; exit 1; }
-# Tukar staging menjadi direktori aktif, baru terapkan nft + SNI.
+# Tukar staging menjadi direktori aktif. r7: aturan nft dimuat
+# PALING AKHIR, sesudah SNI + flush. Dulu nft (termasuk redirect
+# DNS port 53 ke dnsmasq grup 5401+) dimuat sebelum SNI/flush,
+# padahal instance dnsmasq grup baru dijalankan procd sesudah
+# engine selesai — selama jeda itu DNS klien diarahkan ke port
+# yang belum ada pendengarnya dan internet terasa mati, apalagi
+# bila SNI/flush lambat karena CPU sibuk. Isi rules.nft tidak
+# berubah sama sekali, hanya urutan pemuatannya.
 rm -rf $FINAL.old; [ -d $FINAL ] && mv $FINAL $FINAL.old
 mv $T $FINAL; trap - EXIT; T=$FINAL
-if ! nft_err=$(nft -f $T/rules.nft 2>&1); then
-  logger -t parental "Gagal memuat aturan nft: $nft_err"
-  echo "Gagal memuat aturan nft: $(echo "$nft_err" | head -n 1)" > /tmp/parental.apply.error
-  mkdir -p $FINAL; echo gagal > $FINAL/sni.state
-  echo "engine berhenti sebelum SNI: gagal memuat aturan nft (cek logread -e parental)" > $FINAL/sni.reason
-  rm -rf $FINAL; [ -d $FINAL.old ] && mv $FINAL.old $FINAL
-  exit 1
-fi
-rm -rf $FINAL.old
-/usr/lib/dzaparental/sched.sh force
 if [ "${SNI_ENABLED:-1}" = 1 ]; then
   /usr/lib/dzaparental/sni.sh apply || logger -t parental "Lapisan SNI tidak aktif; DNS + IP tetap jalan"
 else
@@ -500,4 +508,18 @@ else
 fi
 # putus koneksi lama agar aturan baru langsung berlaku (hanya perangkat yang diubah bila ada)
 /usr/lib/dzaparental/flush.sh $(cat /tmp/parental.flush-macs 2>/dev/null); rm -f /tmp/parental.flush-macs
+if ! nft_err=$(nft -f $T/rules.nft 2>&1); then
+  logger -t parental "Gagal memuat aturan nft: $nft_err"
+  echo "Gagal memuat aturan nft: $(echo "$nft_err" | head -n 1)" > /tmp/parental.apply.error
+  # Gagal = kembali ke DNS bawaan router tanpa filter, jangan
+  # tinggalkan redirect ke dnsmasq grup yang tidak jalan.
+  nft delete table inet parental 2>/dev/null
+  mkdir -p $FINAL; echo gagal > $FINAL/sni.state
+  echo "engine gagal memuat aturan nft; filter mati, DNS bawaan router dipakai (cek logread -e parental)" > $FINAL/sni.reason
+  rm -rf $FINAL; [ -d $FINAL.old ] && mv $FINAL.old $FINAL
+  exit 1
+fi
+rm -rf $FINAL.old
+# Jam malam sesudah tabel nft ada (sched menulis set jadwal).
+/usr/lib/dzaparental/sched.sh force
 exit 0

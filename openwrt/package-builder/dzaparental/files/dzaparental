@@ -36,7 +36,7 @@ apply_rev() { cat /tmp/parental.rev 2>/dev/null || echo 0; }
 # badge hanya bilang TIDAK AKTIF tanpa sebab.
 apply_verify() {
 	[ "$(uci -q get parental.main.enabled 2>/dev/null)" = 1 ] || return 0
-	nft list table inet parental >/dev/null 2>&1 && return 0
+	nft list tables inet 2>/dev/null | grep -qx 'table inet parental' && return 0
 	[ -s /tmp/parental.apply.error ] || echo "Tabel nft parental tidak terpasang sesudah penerapan; cek logread -e parental" > /tmp/parental.apply.error
 	return 1
 }
@@ -175,7 +175,7 @@ status_json() {
 	fi
 	rev=$(apply_rev); applied=$(cat /tmp/parental.applied 2>/dev/null || echo 0)
 	apply_error=$(cat /tmp/parental.apply.error 2>/dev/null)
-	nft list table inet parental >/dev/null 2>&1 && nft_active=1
+	nft list tables inet 2>/dev/null | grep -qx 'table inet parental' && nft_active=1
 	[ -f /tmp/parental/groups ] && groups=$(wc -l < /tmp/parental/groups)
 	game_devs=$(awk -F'|' -v en="${PARENTAL:-0}" -v ge="${GAME_ENABLED:-0}" -v ga="${GAME_APPS:-}" \
 		'en==1 && ge==1 && ga!="" && $2=="filter" {printf "%s%s",(n++?",":""),$1}' "$DZ_DEVICES")
@@ -210,7 +210,7 @@ status_json() {
 	echo ']}'
 }
 
-log_json() {
+log_json_parse() {
 	# Log query persisten /etc/parental/log, digabung per domain+perangkat.
 	# r6: parser menerima semua varian baris dnsmasq yang nyata ditemui:
 	#   extra : "Dec 21 09:00:01 dnsmasq[1]: 7 192.168.1.2/5000 query[A] d from ip"
@@ -229,8 +229,9 @@ log_json() {
 		echo '{"log":[],"total":0,"blocked":0,"rows":0,"shown":0,"clients":[],"domains":[],"blocked_domains":[]}'
 		return
 	fi
-	local tmp=/tmp/parental-logjson.$$
-	awk -v cm="$(date +%m)" '
+	local tmp=/tmp/parental-logjson.$$ nice_cmd=""
+	command -v nice >/dev/null && nice_cmd="nice -n 10"
+	$nice_cmd awk -v cm="$(date +%m)" '
 	BEGIN{ms="JanFebMarAprMayJunJulAugSepOctNovDec";R["b"]=4;R["u"]=3;R["n"]=2;R["o"]=1}
 	{
 		# cari field dnsmasq[pid]:
@@ -289,7 +290,7 @@ log_json() {
 	sum=$(grep '^S|' "$tmp")
 	total=$(echo "$sum" | cut -d'|' -f2); blocked=$(echo "$sum" | cut -d'|' -f3)
 	rows=$(echo "$sum" | cut -d'|' -f4)
-	grep '^[0-9]' "$tmp" | sort -nr | head -n 4000 > "$tmp.rows"
+	grep '^[0-9]' "$tmp" | $nice_cmd sort -nr | head -n 4000 > "$tmp.rows"
 	shown=$(wc -l < "$tmp.rows"); shown=$(echo "$shown" | tr -d ' ')
 	printf '{"log":['
 	awk -F'|' '{printf "%s[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",%s]",(NR>1?",":""),$2,$3,$4,$5,$6,$7}' "$tmp.rows"
@@ -305,6 +306,29 @@ log_json() {
 		awk -F'|' '{printf "%s[\"%s\",%s]",(NR>1?",":""),$2,$1}'
 	echo ']}'
 	rm -f "$tmp" "$tmp.rows"
+}
+
+# r7 anti-hang: parse log puluhan MB di STB lambat memakan CPU
+# belasan detik; dashboard/refresh beruntun dulu menjalankan parse
+# penuh berkali-kali bersamaan sampai dnsmasq/Nikki kelaparan CPU
+# dan internet terasa mati. Sekarang hasil di-cache 30 detik dan
+# parse hanya boleh satu yang jalan (flock; penunggu membaca cache
+# segar), prioritas CPU diturunkan (nice) di parser.
+log_json() {
+	local cache=/tmp/parental-logjson.cache now mt
+	now=$(date +%s); mt=$(stat -c %Y "$cache" 2>/dev/null || echo 0)
+	if [ -s "$cache" ] && [ $((now - mt)) -lt 30 ]; then cat "$cache"; return; fi
+	exec 7>/var/lock/parental-logjson.lock 2>/dev/null || { log_json_parse; return; }
+	flock 7 2>/dev/null
+	now=$(date +%s); mt=$(stat -c %Y "$cache" 2>/dev/null || echo 0)
+	if [ -s "$cache" ] && [ $((now - mt)) -lt 30 ]; then cat "$cache"; return; fi
+	if log_json_parse > "$cache.tmp.$$" && [ -s "$cache.tmp.$$" ]; then
+		mv "$cache.tmp.$$" "$cache"
+	else
+		rm -f "$cache.tmp.$$"
+		[ -s "$cache" ] || echo '{"log":[],"total":0,"blocked":0,"rows":0,"shown":0,"clients":[],"domains":[],"blocked_domains":[]}' > "$cache"
+	fi
+	cat "$cache"
 }
 
 restore_config() {
@@ -358,7 +382,7 @@ case "${1:-status}" in
 		dz_sync_config; . "$DZ_CONF"
 		echo "dzaparental $DZ_VERSION"
 		echo "Filter utama : $([ "$PARENTAL" = 1 ] && echo AKTIF || echo MATI) (anti-iklan: $([ "$ADS" = 1 ] && echo AKTIF || echo MATI), Web Porn: $([ "$PORN" = 1 ] && echo DIBLOKIR || echo DIIZINKAN))"
-		if nft list table inet parental >/dev/null 2>&1; then
+		if nft list tables inet 2>/dev/null | grep -qx 'table inet parental'; then
 			echo "nft parental : AKTIF ($(wc -l < /tmp/parental/groups 2>/dev/null || echo 0) grup dnsmasq)"
 		else echo "nft parental : TIDAK AKTIF (jalankan: /etc/init.d/dzaparental restart)"; fi
 		if [ "${SNI_ENABLED:-1}" != 1 ]; then echo "SNI          : DIMATIKAN dari konfigurasi"
