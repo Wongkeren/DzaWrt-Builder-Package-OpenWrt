@@ -1,13 +1,12 @@
 # DzaWrt Builder Package OpenWrt
 
-Builder package OpenWrt profesional, dikembangkan dan dikelola secara mandiri oleh **DzaWrt** — spesialis OpenWrt, parental control, dan manajemen router rumahan.
+Builder package OpenWrt profesional, dikembangkan dan dikelola secara mandiri oleh **DzaWrt** — spesialis OpenWrt dan manajemen router rumahan.
 
 Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format tidak dicampur, dan hasil siap unduh dari Release terbaru per versi.
 
 ## Keahlian
 
 - Pengembangan package OpenWrt gaya resmi (engine + aplikasi LuCI)
-- Parental control per perangkat: pemblokiran DNS, SNI, dan QUIC
 - Remote manajemen router lokal dan jarak jauh
 - Build multi-versi: OpenWrt 24.10.8 (.ipk) dan 25.12.6 (.apk)
 - Otomasi build dan rilis yang rapi dan dapat diulang
@@ -16,9 +15,9 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
-- **dzaparental 6.4 + luci-app-dzaparental** — parental control DzaWrt, selalu dipasang sepasang. 6.4 kembali persis basis 5.2-r3 yang terbukti boot di hardware (init procd, https-dns-proxy untuk DoH, trigger reload parental/network/firewall, hotplug autoupdate, plugin rpcd dan UI sama) — era 5.4-6.3 (proxy DoH internal, off-paksa, pengarahan DNS utama, boot inert, tanpa init) terbukti berulang gagal boot di STB, jadi dibuang. Perubahan dari 5.2-r3 hanya dua: port https-dns-proxy 55353+ (dulu 5380+) dan log query gaya AdGuard Home aman berjuta data (parser semua varian baris dnsmasq, agregasi streaming, baris terkirim dibatasi 4000 gabungan terbaru, cache selama log tidak berubah + parse tunggal flock prioritas rendah, rotasi >16 MB sisakan 150000 baris terakhir). Aturan blokir tidak diubah (engine.sh/sni.sh identik 5.2-r3).
-- **jarviswrt 2.9-r3** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
+- **jarviswrt 2.9-r4** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r4** — panel DzaWrt.
+- **optimasi-starlink + luci-app-optimasi-starlink 1.0-r4** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, master bawaan OFF.
 
 ## Versi dan format
 
@@ -27,7 +26,7 @@ Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, d
 | 24.10.8 | .ipk | latest-package-24.10.8 |
 | 25.12.6 | .apk | latest-package-25.12.6 |
 
-Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / dzaparental / jarviswrt / dzawrt / optimasi-starlink.
+Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / jarviswrt / dzawrt / optimasi-starlink.
 
 ## Kompatibilitas hardware
 
@@ -53,12 +52,6 @@ Syarat umum, urut dari awal:
 5. Unggah file package ke folder `/tmp` router (WinSCP, atau LuCI → System → Software → Upload Package).
 6. Pasang lewat terminal SSH. OpenWrt 24.10.8: `opkg update && opkg install /tmp/*.ipk`. OpenWrt 25.12.6: `apk update && apk add --allow-untrusted /tmp/*.apk`.
 7. Segarkan halaman LuCI. Selesai.
-
-### dzaparental (parental control)
-
-Syarat: pasang selalu sepasang `dzaparental` + `luci-app-dzaparental`. Dependensi resmi yang wajib ikut terpasang otomatis: dnsmasq-full, socat, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, coreutils-timeout, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base. Bila dnsmasq biasa masih terpasang, ganti dengan dnsmasq-full (keduanya tidak bisa bersamaan). Sejak 5.4 DoH dilayani proxy internal dzaparental sendiri; paket https-dns-proxy tidak diperlukan lagi dan boleh dicopot sesudah 5.4 terpasang (`opkg remove https-dns-proxy` / `apk del https-dns-proxy`).
-
-Langkah: pasang pasangan package seperti langkah umum di atas → buka LuCI → Services → dzaparental → nyalakan saklar utama → tunggu daftar blokir terunduh → atur aturan per perangkat. Saklar utama mati berarti dzaparental benar-benar mati.
 
 ### JarvisWrt (remote lokal dan jauh)
 
@@ -86,7 +79,7 @@ Langkah: pasang package `dzawrt` seperti langkah umum → segarkan LuCI → pane
 1. Buka tab **Actions** → **Builder Package OpenWrt** → **Run workflow**.
 2. Pilih paket yang ingin dibangun.
 3. Unduh hasil dari **Releases** sesuai versi OpenWrt router Anda.
-4. Pasang package sesuai format versi Anda. Pasangan dzaparental wajib dipasang bersamaan, dan versi package harus sama dengan versi OpenWrt router.
+4. Pasang package sesuai format versi Anda, dan versi package harus sama dengan versi OpenWrt router.
 
 ## Catatan penting
 
@@ -106,4 +99,4 @@ Pertanyaan, laporan masalah, dan permintaan fitur silakan dibuka melalui tab **I
 
 ## Optimasi Starlink (dibuat oleh DzaWrt)
 
-Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r3, pilihan bawaan mati, master switch OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home/dzaparental aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.
+Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r4, pilihan bawaan mati, master switch OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.

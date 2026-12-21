@@ -143,7 +143,6 @@ status)
 	fi
 	echo "SSH        : port $(get ssh_port), $([ "$(get ssh_listening)" = true ] && echo mendengarkan || echo 'TIDAK mendengarkan (cek dropbear)')"
 	if jw_nikki_running; then echo "Nikki    : jalan"; else echo "Nikki    : tidak jalan / tidak terpasang"; fi
-	parental=$(get parental); [ -n "$parental" ] && echo "Parental : $parental"
 	echo "Perangkat: $(get devices_count) (DHCP leases)"
 	if jw_termfile; then
 		echo "Web UI   : TERTUTUP (mode Hanya Terminal+File; ganti: jarviswrt mode webui)"

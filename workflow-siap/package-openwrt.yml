@@ -6,7 +6,7 @@ on:
         description: Paket
         type: choice
         default: semua
-        options: [semua, dzaparental, jarviswrt, dzawrt, optimasi-starlink]
+        options: [semua, jarviswrt, dzawrt, optimasi-starlink]
 permissions:
   contents: write
   actions: write
