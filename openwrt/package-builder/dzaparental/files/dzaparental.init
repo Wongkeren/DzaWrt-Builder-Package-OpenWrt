@@ -1,89 +1,25 @@
 #!/bin/sh /etc/rc.common
-# dzaparental 6.3 — layanan procd MANUAL: grup dnsmasq per kategori
-# + DoH + jam malam. Berkas ini dipasang di /usr/lib/dzaparental/
-# dzaparental, BUKAN /etc/init.d, dan tidak pernah di-enable:
-# tidak ada rc.d, procd tidak menjalankannya saat boot (bukti
-# hardware Farid 21-12-2026: fresh install 6.2 saklar OFF reboot
-# tetap stuck sesudah procd ubus). Hanya dijalankan sesudah sistem
-# hidup: toggle LuCI/CLI, atau hotplug LAN ifup + boot-wait bila
-# Saklar Utama nyala. START tetap ditulis untuk rc.common manual.
+# dzaparental 4.1 — layanan procd: grup dnsmasq per kategori + DoH + jam malam.
 START=99
 USE_PROCD=1
 
 start_service() {
 	. /usr/lib/dzaparental/common.sh
-	# 6.0 BOOT INERT: start pertama sesudah boot (uptime <180,
-	# penanda /tmp belum ada karena /tmp bersih tiap reboot) tidak
-	# menyentuh nft/iptables/uci/dnsmasq/proses apa pun, saklar
-	# nyala maupun mati. Pekerjaan ditunda boot-wait.sh sampai IP
-	# LAN naik + DHCP/DNS utama siap (saran Farid), baru filter
-	# diterapkan / sisa DNS lama dibersihkan. Start manual sesudah
-	# boot (penanda ada atau uptime >=180) jalan seperti biasa.
-	if [ ! -e /tmp/parental.boot.seen ] && [ "$(dz_uptime)" -lt 180 ]; then
-		: > /tmp/parental.boot.seen
-		date +%s > /tmp/parental.start.stamp
-		sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
-		dz_spawn_boot_waiter
-		logger -t parental "boot: dzaparental diam dulu, menunggu LAN/DHCP siap"
-		return 0
-	fi
-	: > /tmp/parental.boot.seen
 	dz_sync_config
-	. "$DZ_CONF"
-	# r8: Saklar Utama mati = TIDAK menjalankan apa pun. Dulu engine,
-	# proxy DoH, dnsmasq grup, dan sched tetap jalan walau
-	# master mati, sehingga proxy/DNS bisa nyangkut dan internet
-	# mati padahal dzaparental nonaktif. Sekarang dilepas normal
-	# dan service berhenti tanpa instance.
-	if [ "${PARENTAL:-0}" != 1 ]; then
-		dz_off_normal master-off
-		date +%s > /tmp/parental.start.stamp
-		sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
-		[ -e /tmp/parental.applying ] || cp /tmp/parental.rev /tmp/parental.applied 2>/dev/null
-		: > /tmp/parental.boot.applied
-		return 0
-	fi
-	# 5.4: TIDAK menyentuh layanan https-dns-proxy sama sekali.
-	# DoH dilayani proxy internal dzaparental (port 55353+).
-	# 5.8: engine berbatas waktu keras di dalam start_service.
-	# Engine yang menggantung (resolve/iptables lock/list) tidak
-	# boleh menahan procd start tanpa batas saat boot; gagal =
-	# jalur aman di bawah (nft/SNI dibersihkan, DNS dikembalikan).
-	if command -v timeout >/dev/null 2>&1; then
-		timeout "${DZ_ENGINE_TIMEOUT:-120}" /usr/lib/dzaparental/engine.sh
-	else
-		/usr/lib/dzaparental/engine.sh
-	fi
-	if [ $? -ne 0 ]; then
-		# r7 restart-safety: engine gagal TIDAK BOLEH meninggalkan
-		# redirect DNS ke dnsmasq grup yang tidak jalan. Hapus
-		# tabel nft + SNI agar klien kembali ke DNS bawaan router
-		# (tanpa filter) dan internet tetap hidup.
-		nft delete table inet parental 2>/dev/null
-		nft delete table inet parental_jeda 2>/dev/null
-		/usr/lib/dzaparental/sni.sh clear
-		# 5.5: engine gagal = proxy DoH tidak jalan, DNS utama
-		# tidak boleh tertinggal menunjuk 127.0.0.1#55353 mati.
-		dz_restore_main_dns
-		logger -t parental "engine gagal; filter mati, DNS bawaan router dipakai"
-		return 1
-	fi
-	# 6.0: DNS utama diarahkan ke 127.0.0.1#55353 hanya di sini:
-	# engine sudah berhasil dan (start boot sudah ditunda
-	# boot-wait) IP LAN/DHCP sudah naik. dz_set_main_dns_doh
-	# sendiri memeriksa LAN siap + proxy DoH ada, idempoten.
-	dz_set_main_dns_doh "${LAN_IF:-br-lan}"
-	if [ -s /tmp/parental/doh.list ]; then
-		# Satu instance proxy DoH internal per URL DoH terpilih:
-		# baris "port|url|bootstrap" dari engine.
-		local port url boot n=0
+	/usr/lib/dzaparental/engine.sh || return 1
+	if [ -s /tmp/parental/doh.bin ] && [ -s /tmp/parental/doh.list ]; then
+		# Satu instance https-dns-proxy per URL DoH terpilih (4.1
+		# multi-pilih): baris "port|url|bootstrap" dari engine.
+		local doh_bin port url boot n=0
+		doh_bin=$(cat /tmp/parental/doh.bin)
 		while IFS='|' read -r port url boot; do
 			[ -n "$port" ] && [ -n "$url" ] || continue
 			n=$((n+1))
 			procd_open_instance "doh$n"
-			procd_set_param command /usr/lib/dzaparental/doh-proxy.sh \
-				serve "$port" "$url" "${boot:-1.1.1.1,8.8.8.8}"
-			procd_set_param respawn 3600 10 5
+			procd_set_param command "$doh_bin" \
+				-a 127.0.0.1 -p "$port" -b "${boot:-1.1.1.1,8.8.8.8}" \
+				-r "$url" -u nobody -g nogroup
+			procd_set_param respawn
 			procd_set_param stderr 1
 			procd_close_instance
 		done < /tmp/parental/doh.list
@@ -92,7 +28,7 @@ start_service() {
 		[ -f "$f" ] || continue
 		procd_open_instance "$(basename "$f" .conf)"
 		procd_set_param command "$(command -v dnsmasq)" -C "$f" -k --user=root
-		procd_set_param respawn 3600 10 5
+		procd_set_param respawn
 		procd_set_param stderr 1
 		procd_close_instance
 	done
@@ -100,33 +36,24 @@ start_service() {
 	procd_open_instance sched
 	procd_set_param command /bin/sh -c \
 		'while sleep 60; do /usr/lib/dzaparental/sched.sh; done'
-	procd_set_param respawn 3600 10 5
+	procd_set_param respawn
 	procd_close_instance
 	# Restart di luar antrean apply (boot/reload trigger): tandai
 	# revisi terpasang. Saat worker apply berjalan, worker sendiri
 	# yang menandai sesudah restart selesai.
 	[ -e /tmp/parental.applying ] || cp /tmp/parental.rev /tmp/parental.applied 2>/dev/null
-	# 5.8: penanda start + hash konfigurasi untuk guard reload.
-	rm -f /tmp/parental.dnsloop.latch
-	date +%s > /tmp/parental.start.stamp
-	sha256sum /etc/config/parental 2>/dev/null | cut -d' ' -f1 > /tmp/parental.config.hash
-	: > /tmp/parental.boot.applied
 }
 
 stop_service() {
-	. /usr/lib/dzaparental/common.sh
-	# 6.1: stop = mati normal (nft, jeda, SNI dilepas, DNS
-	# utama dikembalikan; instance dihentikan procd, tanpa
-	# membunuh proses, off-paksa dihapus).
-	dz_off_normal stop
+	nft delete table inet parental 2>/dev/null
+	nft delete table inet parental_jeda 2>/dev/null
+	/usr/lib/dzaparental/sni.sh clear
 }
 
-# 6.3: TIDAK ada service_triggers/reload trigger procd sama sekali.
-# Dulu trigger parental membuat setiap uci commit parental berpotensi
-# me-reload layanan (guard 5.8 menahannya, tapi registrasinya tetap
-# ada di procd sejak boot). Sekarang perubahan konfigurasi hanya
-# diterapkan jalur eksplisit: worker apply LuCI/CLI me-restart
-# layanan sendiri. reload manual = restart biasa.
+service_triggers() {
+	procd_add_reload_trigger parental network firewall
+}
+
 reload_service() {
 	restart
 }

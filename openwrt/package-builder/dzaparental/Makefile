@@ -25,10 +25,9 @@ define Package/dzaparental
   #   flock (update.sh) -> flock; wget https daftar online -> BusyBox wget +
   #   libustream-mbedtls + ca-bundle; dnsmasq per grup -> dnsmasq-full
   #   (Provides: dnsmasq, menggantikan varian dnsmasq biasa);
-  #   socat+curl untuk proxy DoH internal dzaparental sendiri (5.4,
-  #   tanpa paket https-dns-proxy). base64/timeout TIDAK dipakai mesin 4.0,
+  #   https-dns-proxy untuk DoH. base64/timeout TIDAK dipakai mesin 4.0,
   #   jadi tidak dinyatakan. uci/ubus/jshn/logger = base system.
-  DEPENDS:=+dnsmasq-full +socat +nftables +iptables-nft +ip6tables-nft +iptables-mod-filter +conntrack +coreutils-sha256sum +ca-bundle +libustream-mbedtls +curl +ip +flock +coreutils-timeout
+  DEPENDS:=+dnsmasq-full +https-dns-proxy +nftables +iptables-nft +ip6tables-nft +iptables-mod-filter +conntrack +coreutils-sha256sum +ca-bundle +libustream-mbedtls +curl +ip +flock
   PKGARCH:=all
 endef
 
@@ -37,7 +36,7 @@ define Package/dzaparental/description
   parental, SNI iptables-nft, kategori/sub Games-Sosmed-Streaming,
   whitelist menang DNS+SNI, blocklist, anti-iklan, Web Porn, log query
   persisten dengan rotasi umur, jam malam, DoH. Konfigurasi UCI
-  /etc/config/parental, tanpa init boot/rc.d (layanan manual procd sesudah LAN siap), hook prerm/postinst benar, migrasi
+  /etc/config/parental, init procd, hook prerm/postinst benar, migrasi
   /etc/parental lama ke UCI sekali jalan. Tanpa PIN default, tanpa GUI
   HTTPS 18099 (GUI ada di luci-app-dzaparental).
 endef
@@ -64,15 +63,13 @@ define Package/dzaparental/install
 	$(INSTALL_BIN) ./files/engine.sh $(1)/usr/lib/dzaparental/engine.sh
 	$(INSTALL_BIN) ./files/sni.sh $(1)/usr/lib/dzaparental/sni.sh
 	$(INSTALL_BIN) ./files/sched.sh $(1)/usr/lib/dzaparental/sched.sh
-	$(INSTALL_BIN) ./files/doh-proxy.sh $(1)/usr/lib/dzaparental/doh-proxy.sh
-	$(INSTALL_BIN) ./files/boot-wait.sh $(1)/usr/lib/dzaparental/boot-wait.sh
 	$(INSTALL_BIN) ./files/flush.sh $(1)/usr/lib/dzaparental/flush.sh
 	$(INSTALL_BIN) ./files/update.sh $(1)/usr/lib/dzaparental/update.sh
 	$(INSTALL_BIN) ./files/autoupdate.sh $(1)/usr/lib/dzaparental/autoupdate.sh
 	# Unduh daftar otomatis saat interface naik (4.1-r3); berkas
 	# milik paket, copot paket = hook ikut hilang, tanpa cron.
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
-	$(INSTALL_BIN) ./files/hotplug-iface $(1)/etc/hotplug.d/iface/99-dzaparental
+	$(INSTALL_BIN) ./files/hotplug-iface $(1)/etc/hotplug.d/iface/99-dzaparental-autoupdate
 	$(INSTALL_BIN) ./files/migrate.sh $(1)/usr/lib/dzaparental/migrate.sh
 	$(INSTALL_DIR) $(1)/usr/share/dzaparental/lists
 	$(INSTALL_DATA) ./files/lists/games.yaml $(1)/usr/share/dzaparental/lists/games.yaml
@@ -89,18 +86,8 @@ define Package/dzaparental/install
 	$(INSTALL_DATA) ./files/lists/antiiklan.yaml $(1)/usr/share/dzaparental/lists/antiiklan.yaml
 	$(INSTALL_DATA) ./files/lists/adult.yaml $(1)/usr/share/dzaparental/lists/adult.yaml
 	$(INSTALL_DATA) ./files/subs $(1)/usr/share/dzaparental/subs
-	# 6.3 TANPA INIT BOOT (bukti hardware Farid 21-12-2026: fresh
-	# install 6.2 saklar OFF lalu reboot tetap stuck sesudah procd
-	# ubus, Ethernet link down, ping/LuCI mati — sama seperti
-	# JarvisWrt dulu). Skrip layanan TIDAK dipasang ke /etc/init.d
-	# dan TIDAK di-enable: tidak ada rc.d, procd tidak menjalankan
-	# apa pun dari dzaparental saat boot, saklar nyala maupun mati.
-	# Skrip tetap ada sebagai engine manual di /usr/lib/dzaparental
-	# (nama berkas dzaparental agar nama layanan procd tetap
-	# dzaparental) dan hanya dijalankan sesudah sistem hidup:
-	# toggle LuCI/CLI, atau hotplug LAN ifup + boot-wait bila
-	# Saklar Utama nyala (filter resume sesudah LAN/DHCP siap).
-	$(INSTALL_BIN) ./files/dzaparental.init $(1)/usr/lib/dzaparental/dzaparental
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/dzaparental.init $(1)/etc/init.d/dzaparental
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/dzaparental.config $(1)/etc/config/parental
 	$(INSTALL_DIR) $(1)/etc/parental
@@ -109,9 +96,8 @@ define Package/dzaparental/install
 	$(INSTALL_DIR) $(1)/etc/parental/lists
 	$(INSTALL_CONF) ./files/white $(1)/etc/parental/white
 	$(INSTALL_CONF) ./files/black $(1)/etc/parental/black
-	# 6.3: TIDAK ada uci-defaults. Migrasi hanya dari postinst
-	# (konteks install manual, sistem sudah hidup); config UCI
-	# bawaan paket sudah format terkini untuk image tertanam.
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/99-dzaparental-migrate $(1)/etc/uci-defaults/99-dzaparental-migrate
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/dzaparental.keep $(1)/lib/upgrade/keep.d/dzaparental
 endef
@@ -124,41 +110,7 @@ define Package/dzaparental/postinst
 [ -n "$$IPKG_INSTROOT" ] || {
 	mkdir -p /etc/parental/log /etc/parental/remote /etc/parental/lists
 	/usr/lib/dzaparental/migrate.sh
-	# 6.3: bersihkan kehadiran boot versi lama (<=6.2): symlink
-	# rc.d hasil enable + init lama + uci-defaults lama. opkg/apk
-	# tidak menghapus symlink rc.d buatan enable, jadi dibuang
-	# eksplisit di sini agar reboot berikutnya benar-benar tanpa
-	# dzaparental di jalur boot.
-	rm -f /etc/rc.d/S*dzaparental /etc/rc.d/K*dzaparental
-	rm -f /etc/init.d/dzaparental /etc/uci-defaults/99-dzaparental-migrate
-
-	# 6.4: bersihkan sisa persisten pengarahan DNS utama era
-	# 5.5-6.2 (127.0.0.1#55353/#538x + noresolv) BILA saklar mati.
-	# Sisa ini hidup di /etc/config/dhcp melewati uninstall/fresh
-	# install, jadi reboot berikutnya dnsmasq utama menunjuk port
-	# mati. Hanya edit UCI (berlaku boot berikutnya), tanpa
-	# restart dnsmasq saat install, tanpa menyentuh layanan lain.
-	# Server pengguna lain dipertahankan; kosong = Google
-	# 8.8.8.8/8.8.4.4 (bawaan Farid). Saklar nyala tidak disentuh:
-	# engine yang mengelola DNS utama sesudah LAN siap.
-	if [ "$$(uci -q get parental.main.enabled)" != 1 ]; then
-		_dz_dirty=0
-		for _s in $$(uci -q get dhcp.@dnsmasq[0].server); do
-			case "$$_s" in
-				127.0.0.1#553*|127.0.0.1#538*)
-					uci del_list dhcp.@dnsmasq[0].server="$$_s" && _dz_dirty=1 ;;
-			esac
-		done
-		if [ -z "$$(uci -q get dhcp.@dnsmasq[0].server)" ]; then
-			uci add_list dhcp.@dnsmasq[0].server='8.8.8.8'
-			uci add_list dhcp.@dnsmasq[0].server='8.8.4.4'
-			_dz_dirty=1
-		fi
-		if [ -n "$$(uci -q get dhcp.@dnsmasq[0].noresolv)" ]; then
-			uci -q delete dhcp.@dnsmasq[0].noresolv && _dz_dirty=1
-		fi
-		[ "$$_dz_dirty" = 1 ] && uci commit dhcp
-	fi
+	/etc/init.d/dzaparental enable
 	# Fresh install: layanan belum terdaftar di procd, jadi restart
 	# mencetak "Command failed: ubus call service delete ... (Not
 	# found)" yang menakutkan walau paket terpasang beres (laporan
@@ -168,20 +120,10 @@ define Package/dzaparental/postinst
 	# layanan walau belum ada instance terdaftar (fresh install
 	# Farid tetap kena Command failed dengan cek nama saja).
 	# stderr init juga dibuang: pesan procd bukan error install.
-	# 6.0: install TIDAK memulai layanan bila Saklar Utama mati
-	# (fresh install belum aktif = nol sentuhan runtime).
-	# 6.3: TIDAK ada enable sama sekali; saklar nyala = start
-	# manual sekarang (sistem sudah hidup), resume sesudah reboot
-	# lewat hotplug LAN ifup, bukan init boot. Saklar mati =
-	# stop bila instance lama masih jalan, selain itu diam total.
-	if [ "$$(uci -q get parental.main.enabled)" = 1 ]; then
-		if ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
-			/usr/lib/dzaparental/dzaparental restart 2>/dev/null
-		else
-			/usr/lib/dzaparental/dzaparental start 2>/dev/null
-		fi
-	elif ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
-		/usr/lib/dzaparental/dzaparental stop 2>/dev/null
+	if ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
+		/etc/init.d/dzaparental restart 2>/dev/null
+	else
+		/etc/init.d/dzaparental start 2>/dev/null
 	fi
 	# TIDAK mengunduh daftar saat install (keputusan Farid 15:03,
 	# install harus terasa cepat). Unduhan otomatis jalan saat
@@ -203,9 +145,9 @@ case "$$1" in
 			# seperti postinst: jangan cetak "Command failed"
 			# saat layanan memang sudah tidak jalan.
 			if ubus call service list '{"name":"dzaparental"}' 2>/dev/null | grep -Eq '"instances":\{[^}]'; then
-				/usr/lib/dzaparental/dzaparental stop 2>/dev/null
+				/etc/init.d/dzaparental stop 2>/dev/null
 			fi
-			rm -f /etc/rc.d/S*dzaparental /etc/rc.d/K*dzaparental /etc/init.d/dzaparental
+			/etc/init.d/dzaparental disable
 			# SNI dibersihkan eksplisit juga, jangan hanya mengandalkan stop
 			# (init bisa gagal berhenti bila procd bermasalah).
 			[ -x /usr/lib/dzaparental/sni.sh ] && /usr/lib/dzaparental/sni.sh clear

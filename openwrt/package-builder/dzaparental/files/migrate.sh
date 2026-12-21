@@ -1,27 +1,6 @@
 #!/bin/sh
-# 6.2: migrasi boot DIAM TOTAL bila sudah migrated. Dulu blok awal
-# tetap men-source common.sh, dz_ensure_dirs, membaca UCI, dan bisa
-# commit parental di tiap pemanggilan boot/postinst — churn yang
-# tidak perlu di detik-detik boot. Sekarang: sudah migrated_v4=1
-# DAN semua opsi tambahan (default_cats/metaai_exempt/game_*) ada
-# DAN tidak ada opsi game per-perangkat warisan = keluar seketika,
-# hanya beberapa baca UCI, tanpa source/tulis/commit apa pun.
-# Konfigurasi yang belum lengkap tetap jatuh ke jalur migrasi penuh
-# di bawah (sekali jalan, satu commit).
-if [ "$(uci -q get parental.main.migrated_v4 2>/dev/null)" = 1 ] &&
-   uci -q get parental.main.default_cats >/dev/null 2>&1 &&
-   uci -q get parental.main.metaai_exempt >/dev/null 2>&1 &&
-   uci -q get parental.main.game_enabled >/dev/null 2>&1 &&
-   uci -q get parental.main.game_apps >/dev/null 2>&1 &&
-   ! uci -q show parental 2>/dev/null | grep -q '\.game='; then
-	exit 0
-fi
-# 6.0: restart uhttpd/cron/firewall warisan TIDAK dijalankan
-# selama masa boot (<180 dtk, uci-defaults): layanan itu membaca
-# konfigurasi saat start-nya sendiri, restart di tengah boot
-# hanya churn yang bisa mengganggu LAN/LuCI.
 # dzaparental 4.1 — migrasi sekali jalan dari skrip satu-file v3.x ke UCI.
-# Dipanggil hanya dari postinst (6.3: tanpa uci-defaults/boot); penanda UCI migrated_v4 membuat
+# Dipanggil dari uci-defaults dan postinst; penanda UCI migrated_v4 membuat
 # pemanggilan berikutnya tidak melakukan apa-apa (pengaturan v4 tidak ditimpa).
 . /usr/lib/dzaparental/common.sh
 dz_ensure_dirs
@@ -32,28 +11,27 @@ dz_ensure_dirs
 # kategori di UI dan `uci show parental` konsisten; nilai yang sudah
 # ada tidak disentuh.
 if [ -f /etc/config/parental ] && uci -q get parental.main >/dev/null 2>&1; then
-	_mig_dirty=0
 	uci -q get parental.main.default_cats >/dev/null 2>&1 || {
 		uci set parental.main.default_cats=''
-		_mig_dirty=1
+		uci commit parental
 	}
 	# Pengecualian bawaan Muse/Meta AI (4.1-r4): config lama tanpa
 	# option ini dianggap NYALA; buat option-nya supaya saklar UI dan
 	# `uci show parental` konsisten. Nilai yang sudah ada tidak disentuh.
 	uci -q get parental.main.metaai_exempt >/dev/null 2>&1 || {
 		uci set parental.main.metaai_exempt='1'
-		_mig_dirty=1
+		uci commit parental
 	}
 	# Performa Game 5.2: config 5.1 belum punya opsi ini. Bawaan
 	# MATI (perilaku blokir persis 5.1); nilai yang sudah ada
 	# tidak disentuh, setting lain tidak diubah sama sekali.
 	uci -q get parental.main.game_enabled >/dev/null 2>&1 || {
 		uci set parental.main.game_enabled='0'
-		_mig_dirty=1
+		uci commit parental
 	}
 	uci -q get parental.main.game_apps >/dev/null 2>&1 || {
 		uci set parental.main.game_apps='mlbb,freefire,pubg,hoyoverse'
-		_mig_dirty=1
+		uci commit parental
 	}
 	# 5.2-r2: Mode Game global saja (saran Farid). Opsi game
 	# per-perangkat dari 5.2-r1 dibersihkan; setting perangkat
@@ -66,13 +44,8 @@ if [ -f /etc/config/parental ] && uci -q get parental.main >/dev/null 2>&1; then
 			_game_dirty=1
 		fi
 	done
-	[ "$_game_dirty" = 1 ] && _mig_dirty=1
-	# 5.8: satu commit saja. Commit parental beruntun = reload
-	# trigger procd beruntun (restart berantai saat postinst/boot).
-	[ "$_mig_dirty" = 1 ] && uci commit parental
+	[ "$_game_dirty" = 1 ] && uci commit parental
 fi
-# 5.4: migrasi TIDAK menyentuh layanan https-dns-proxy sama
-# sekali (sentuhan itu memicu loop reload procd saat boot).
 [ "$(uci -q get parental.main.migrated_v4)" = 1 ] && exit 0
 [ -f /etc/config/parental ] || exit 0
 uci -q get parental.main >/dev/null || {
@@ -160,11 +133,11 @@ rm -f /usr/bin/parental-update /usr/bin/parental-engine /usr/bin/parental-sni \
 	/www/luci-static/resources/view/parental.js
 if uci -q get uhttpd.parental >/dev/null; then
 	uci -q delete uhttpd.parental && uci commit uhttpd
-	[ "$(dz_uptime)" -ge 180 ] && ( sleep 5; /etc/init.d/uhttpd restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+	/etc/init.d/uhttpd restart >/dev/null 2>&1
 fi
 if [ -f /etc/crontabs/root ] && grep -q '/usr/bin/parental-' /etc/crontabs/root; then
 	sed -i '\#^[^#]*/usr/bin/parental-\(update\|sched\)#d' /etc/crontabs/root
-	[ "$(dz_uptime)" -ge 180 ] && ( sleep 5; /etc/init.d/cron restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+	/etc/init.d/cron restart >/dev/null 2>&1
 fi
 if [ -f /etc/sysupgrade.conf ]; then
 	sed -i '\#^/usr/bin/parental-#d; \#^/etc/init\.d/parental$#d; \#^/www/parental/#d; \#^/usr/share/luci/menu\.d/luci-app-parental\.json$#d; \#^/www/luci-static/resources/view/parental\.js$#d' \
@@ -172,8 +145,13 @@ if [ -f /etc/sysupgrade.conf ]; then
 fi
 rm -f /tmp/luci-indexcache* /tmp/luci-modulecache*
 
-# 5.4: DoH dilayani proxy internal dzaparental (port 55353+);
-# layanan https-dns-proxy tidak disentuh dan boleh dicopot pengguna.
+# https-dns-proxy bawaan mengubah dnsmasq utama; dzaparental menjalankan
+# instance DoH sendiri di :55353, jadi layanan bawaannya dimatikan sekali ini.
+if [ -x /etc/init.d/https-dns-proxy ]; then
+	uci -q set https-dns-proxy.config.dnsmasq_config_update='-' && uci commit https-dns-proxy
+	/etc/init.d/https-dns-proxy stop >/dev/null 2>&1
+	/etc/init.d/https-dns-proxy disable >/dev/null 2>&1
+fi
 
 # Flow offloading membuat paket melewati filter; matikan (dicatat untuk
 # dikembalikan saat paket dicopot, sama seperti v3.58).
@@ -184,7 +162,7 @@ if [ "$(uci -q get firewall.@defaults[0].flow_offloading)" = 1 ]; then
 	uci set firewall.@defaults[0].flow_offloading=0
 	uci set firewall.@defaults[0].flow_offloading_hw=0
 	uci commit firewall
-	[ "$(dz_uptime)" -ge 180 ] && ( sleep 5; /etc/init.d/firewall restart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+	/etc/init.d/firewall restart >/dev/null 2>&1
 	logger -t parental "dzaparental: flow offloading dimatikan agar filter tidak dilewati"
 fi
 

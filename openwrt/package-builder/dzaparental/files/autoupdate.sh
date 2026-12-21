@@ -24,13 +24,6 @@ if command -v flock >/dev/null; then
 	flock -n 8 || exit 0
 fi
 
-# 5.8 masa tenang boot: unduh daftar + restart layanan tidak di
-# 180 detik pertama (kecuali force dari Saklar Utama). Sched tiap
-# menit mencoba lagi sesudah boot menetap.
-if [ "$1" != force ]; then
-  _up=${DZ_UPTIME:-$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)}
-  [ "${_up:-999999}" -lt 180 ] && exit 0
-fi
 now=$(date +%s)
 # Daftar dianggap perlu diunduh bila belum ada hasil unduhan sama
 # sekali, atau .updated lebih tua dari STALE detik. Jam belum sinkron
