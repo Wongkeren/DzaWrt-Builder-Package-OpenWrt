@@ -4,7 +4,7 @@
 #
 # Perbaikan kegagalan run pertama (2026-12-20):
 # - Dependensi dari feed packages/luci (curl, conntrack, coreutils-*,
-#   https-dns-proxy, luci-base, ...) wajib di-feeds-install dulu;
+#   socat, luci-base, ...) wajib di-feeds-install dulu;
 #   tanpa itu compile berhenti exit 2 karena dependensi tidak ada.
 # - Paket wajib dipilih di .config (CONFIG_PACKAGE_*=m) sebelum compile.
 # - Prasyarat host SDK dipasang via apt.
@@ -68,7 +68,7 @@ retry ./scripts/feeds update base luci packages
 # (dnsmasq-full, nftables, iptables-*, ca-bundle, ip, jsonfilter, ...)
 # ada di feed base, jadi feed base wajib ikut di-update dan di-install.
 retry ./scripts/feeds install \
-  luci-base https-dns-proxy curl conntrack sqm-scripts \
+  luci-base socat curl conntrack sqm-scripts \
   coreutils-sha256sum coreutils-base64 coreutils-mkfifo \
   coreutils-timeout flock \
   dnsmasq-full nftables iptables-nft ip6tables-nft iptables-mod-filter \
@@ -119,8 +119,9 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- dzaparental 5.3 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
-  echo "- dzaparental 5.3: perbaikan loop boot procd — layanan https-dns-proxy bawaan dinetralkan sekali (force_dns/notrack_dns mati, tidak menulis DNS utama) dan tidak lagi di-stop lewat init script-nya yang memicu reload berantai dzaparental; reload trigger beruntun saat boot dijeda 60 detik. Deteksi loop/bentrok DNS r9 dan off-paksa r8 dipertahankan. Aturan blokir tidak diubah."
+  echo "- dzaparental 5.4 + LuCI, panel DzaWrt 1.2.9-r3, JarvisWrt 2.9-r3 engine-only (semua berkredit pembuat DzaWrt; aturan blocking sama seperti 5.2-r3, tidak diubah)."
+  echo "- dzaparental 5.4: proxy DoH internal milik dzaparental sendiri (socat+curl, port 5353+, POST application/dns-message, bootstrap tanpa DNS router) menggantikan paket https-dns-proxy. dzaparental tidak lagi menyentuh layanan https-dns-proxy sama sekali (tidak stop/disable/delete/commit/membunuh prosesnya) dan trigger reload procd hanya parental (bukan network/firewall), memutus loop boot r8-r9/5.3 yang membuat STB seperti gagal boot. Saat saklar dimatikan opsi noresolv dihapus total dan DNS utama kembali bawaan WAN/router; saat nyala upstream grup 127.0.0.1#5353. Paket https-dns-proxy boleh dicopot sesudah 5.4 terpasang. Deteksi loop/bentrok DNS r9 dan off-paksa r8 dipertahankan. Aturan blokir tidak diubah."
+  echo "- dzaparental 5.3: perbaikan loop boot procd (digantikan 5.4)."
   echo "- dzaparental 5.2-r9: deteksi loop/bentrok DNS — upstream yang menunjuk DNS lokal lain (Nikki 1053/OpenClash 7874/proxy asing), dnsmasq grup parental sendiri (5401+), port DoH/grup yang direbut layanan lain, atau DNS utama yang rantainya menunjuk balik langsung dibatalkan dulu agar query tidak muter sampai hang; bila upstream aman masih ada filter lanjut, bila tidak ada penerapan dibatalkan aman (off paksa, internet tetap hidup, alasan tampil di dashboard/log). Cek yang sama berjalan tiap menit untuk perubahan sesudah parental jalan. Aturan blokir tidak diubah."
   echo "- dzaparental 5.2-r8: Saklar Utama mati = off paksa seketika (service berhenti tanpa instance, tabel nft parental + jeda dihapus, SNI dibersihkan, https-dns-proxy dan dnsmasq grup dimatikan, DNS utama router yang menunjuk 127.0.0.1#538x dikembalikan ke bawaan WAN); DNS anti-nyangkut (upstream DoH kini punya cadangan IP plain penyedia yang sama dengan strict-order, DoH dicoba dulu dan plain hanya bila DoH gagal; watchdog tiap menit memulai ulang instance proxy yang portnya tidak mendengar; layanan https-dns-proxy bawaan tidak lagi merebut port 5380/menulis DNS utama); log dashboard di-cache selama berkas log tidak berubah dan antre parse dibatasi 30 detik. Aturan blokir tidak diubah."
   echo "- dzaparental 5.2-r7: parser log dashboard diperbaiki (semua varian baris dnsmasq terbaca, agregasi streaming, baris terkirim dibatasi 4000 gabungan terbaru, total/diblokir/top dari seluruh log) dan anti-hang — hasil parse log di-cache 30 detik, parse hanya satu yang jalan dengan prioritas CPU rendah, log query dibatasi 16 MB per berkas, aturan nft dimuat terakhir saat restart agar DNS tidak diarahkan ke dnsmasq grup yang belum jalan, resolve statis berbatas waktu keras, dan engine gagal kembali ke DNS bawaan router."
@@ -140,7 +141,8 @@ cd dist && sha256sum * > SHA256SUMS.txt
   fi
   echo "3. Segarkan LuCI."
   echo
-  echo "dzaparental: pasang selalu sepasang dengan luci-app-dzaparental. Dependensi wajib: dnsmasq-full (ganti dnsmasq biasa), https-dns-proxy, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base; semua terpasang otomatis bila internet jalan. Lalu LuCI > Services > dzaparental > nyalakan saklar utama > tunggu daftar blokir terunduh > atur per perangkat."
+  echo "Sesudah dzaparental 5.4 terpasang, paket https-dns-proxy lama boleh dicopot: opkg remove https-dns-proxy (24.10.8) atau apk del https-dns-proxy (25.12.6). Jangan copot sebelum 5.4 terpasang bila versi lama masih dipakai."
+  echo "dzaparental: pasang selalu sepasang dengan luci-app-dzaparental. Dependensi wajib: dnsmasq-full (ganti dnsmasq biasa), socat, nftables, iptables-nft, ip6tables-nft, iptables-mod-filter, conntrack, coreutils-sha256sum, ca-bundle, libustream-mbedtls, curl, ip, flock, luci-base; semua terpasang otomatis bila internet jalan. Lalu LuCI > Services > dzaparental > nyalakan saklar utama > tunggu daftar blokir terunduh > atur per perangkat."
   echo
   echo "JarvisWrt lokal: HP/PC satu jaringan dengan STB, alamat 192.168.1.1, tanpa Tailscale. JarvisWrt jauh: WAJIB Tailscale di STB dan HP/PC, login akun yang sama, STB online di daftar Tailscale; jangan buka port router ke internet. Langkah: pasang package (switch Remote bawaan OFF) > di terminal STB ketik jarviswrt > nyalakan Remote > untuk jauh pasang Tailscale di STB, jalankan tailscale up, setujui link login, pasang Tailscale di HP/PC akun sama > catat alamat 100.x.x.x STB (tailscale ip -4) > isi alamat Lokal dan Jauh plus login SSH root di aplikasi JarvisWrt > uji lokal dulu, baru jauh."
   echo
@@ -149,7 +151,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- dzaparental 5.3 hanya memperbaiki loop boot procd di atas 5.2-r9 (deteksi loop/bentrok DNS) dan r8 (off-paksa Saklar Utama, ketahanan DNS/DoH, cache log dashboard) dan r7 (parser log + anti-hang) dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; 5.3 teruji sandbox, belum uji hardware ulang; 25.12.6 belum uji hardware. Log query dibatasi 16 MB per berkas (baris terakhir dipertahankan) agar dashboard tidak membebani CPU."
+  echo "- dzaparental 5.4 mengganti https-dns-proxy dengan proxy DoH internal dan memutus loop boot procd di atas 5.2-r9 (deteksi loop/bentrok DNS) dan r8 (off-paksa Saklar Utama, ketahanan DNS/DoH, cache log dashboard) dan r7 (parser log + anti-hang) dari 5.2-r3 yang terbukti di 24.10.8; aturan blokir tidak diubah; 5.4 teruji sandbox, belum uji hardware ulang; 25.12.6 belum uji hardware. Log query dibatasi 16 MB per berkas (baris terakhir dipertahankan) agar dashboard tidak membebani CPU."
   echo "- Batasan dzaparental: aplikasi VPN, DoH tidak dikenal, dan ECH dapat melewati sebagian lapisan blokir."
   echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
   echo

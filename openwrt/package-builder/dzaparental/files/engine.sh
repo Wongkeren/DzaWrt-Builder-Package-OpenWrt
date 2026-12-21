@@ -23,12 +23,13 @@ QD=$D/log; mkdir -p $QD; [ "${QLOG:-1}" = 1 ] || rm -f $QD/q*.log
 # (log lama dipertahankan, dashboard menampilkan keadaan mati).
 [ "${PARENTAL:-0}" = 1 ] || QLOG=0
 # DNS upstream (4.1 multi-pilih): preset yang dicentang (boleh >1) +
-# entri manual, masing-masing DoH lewat instance https-dns-proxy sendiri
-# (127.0.0.1#5380, #5381, ...) bila proxy terpasang, selain itu IP plain
+# entri manual, masing-masing DoH lewat proxy DoH internal dzaparental
+# sendiri (127.0.0.1#5353, #5354, ...; 5.4, tanpa https-dns-proxy),
+# selain itu IP plain
 # preset/manual. Tanpa preset & manual: perilaku lama 4.0 persis
 # (mode default/plain/doh dari dns_mode/dns_plain/dns_doh).
 UP=""; EFF=default; DOH_N=0; : > $T/doh.list
-P=$(command -v https-dns-proxy || command -v https_dns_proxy)
+P=""; command -v socat >/dev/null 2>&1 && [ -x /usr/lib/dzaparental/doh-proxy.sh ] && P=/usr/lib/dzaparental/doh-proxy.sh
 add_plain() { # $1 = daftar IP spasi
   local x
   for x in $1; do
@@ -44,13 +45,13 @@ add_doh() { # $1 = URL DoH, $2 = IP bootstrap koma, $3 = IP plain cadangan
     case "
 $(cat $T/doh.list)
 " in *"|$1|"*) return ;; esac
-    echo "$((5380+DOH_N))|$1|${2:-1.1.1.1,8.8.8.8}" >> $T/doh.list
+    echo "$((5353+DOH_N))|$1|${2:-1.1.1.1,8.8.8.8}" >> $T/doh.list
     UP="$UP
-server=127.0.0.1#$((5380+DOH_N))"
+server=127.0.0.1#$((5353+DOH_N))"
     DOH_N=$((DOH_N+1))
     # r8 anti-DNS-nyangkut: IP plain penyedia yang sama ikut jadi
     # upstream CADANGAN sesudah DoH. Dulu upstream hanya proxy
-    # 127.0.0.1#5380; proxy hidup tetapi tidak mendengar = semua
+    # port DoH internal; proxy hidup tetapi tidak mendengar = semua
     # DNS timeout dan internet mati. Dengan strict-order di
     # konfigurasi grup, DoH tetap dicoba dulu dan plain hanya
     # dipakai bila DoH gagal/timeout. Penyaringan grup (local=)
@@ -75,11 +76,11 @@ if [ -n "${DNS_PRESETS:-}" ] || [ -n "${DNS_MANUAL_PLAIN:-}" ] || [ -n "${DNS_MA
   UP=${UP#
 }
   if [ -n "$UP" ]; then
-    plain_n=$(echo "$UP" | grep -vc '^server=127\.0\.0\.1#53[0-9][0-9]$')
+    plain_n=$(echo "$UP" | grep -vc '^server=127\.0\.0\.1#53[5-7][0-9]$')
     if [ "$DOH_N" -gt 0 ] && [ "$plain_n" -gt 0 ]; then EFF=mix
     elif [ "$DOH_N" -gt 0 ]; then EFF=doh
     else EFF=plain; fi
-    [ "$DOH_N" -gt 0 ] && [ -z "$P" ] && logger -t parental "DoH dipilih tetapi https-dns-proxy belum terpasang, memakai IP plain preset/manual"
+    [ "$DOH_N" -gt 0 ] && [ -z "$P" ] && logger -t parental "DoH dipilih tetapi proxy DoH internal belum siap (socat), memakai IP plain preset/manual"
   fi
 else
   case "${DNS_MODE:-default}" in
@@ -89,8 +90,8 @@ else
 }
       if [ "$DOH_N" -gt 0 ]; then
         # r8: cadangan plain ikut upstream -> status jujur mix.
-        if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[0-9][0-9]$'; then EFF=mix; else EFF=doh; fi
-      else logger -t parental "DoH dipilih tetapi https-dns-proxy belum terpasang, memakai DNS bawaan router"; fi;;
+        if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
+      else logger -t parental "DoH dipilih tetapi proxy DoH internal belum siap (socat), memakai DNS bawaan router"; fi;;
   esac
 fi
 [ -n "$UP" ] || UP="server=127.0.0.1#53"
@@ -121,10 +122,9 @@ fi
 # EFF dihitung ulang dari upstream hasil guard (jujur untuk status).
 if [ "${DZ_DNS_FALLBACK:-0}" = 1 ]; then EFF=default
 elif [ "$DOH_N" -gt 0 ]; then
-  if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[0-9][0-9]$'; then EFF=mix; else EFF=doh; fi
+  if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
 elif echo "$UP" | grep -qv '^server=127\.0\.0\.1#53$'; then EFF=plain
 else EFF=default; fi
-[ "$DOH_N" -gt 0 ] && [ -s "$T/doh.list" ] && echo "$P" > $T/doh.bin
 echo $EFF > /tmp/parental.dns
 # Whitelist harus menang di SEMUA lapisan, termasuk IP/nft: CIDR Meta
 # (meta.yaml) ikut men-drop IP muse.ai walau DNS+SNI sudah lolos
