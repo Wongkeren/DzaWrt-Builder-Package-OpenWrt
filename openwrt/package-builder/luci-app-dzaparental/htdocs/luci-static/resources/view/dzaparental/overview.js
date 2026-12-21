@@ -18,7 +18,7 @@ function creditEl(cls, txt) {
 }
 const callStatus = rpc.declare({ object: 'dzaparental', method: 'status' });
 const callApplyStatus = rpc.declare({ object: 'dzaparental', method: 'apply_status' });
-const callLog = rpc.declare({ object: 'dzaparental', method: 'log', expect: { log: [] } });
+const callLog = rpc.declare({ object: 'dzaparental', method: 'log' });
 const callClearLog = rpc.declare({ object: 'dzaparental', method: 'clear_log' });
 const callSetMain = rpc.declare({ object: 'dzaparental', method: 'set_main',
 	params: [ 'enabled', 'ads', 'porn', 'sni', 'quic', 'qlog', 'metaai_exempt', 'log_retention_days', 'game_enabled', 'game_apps' ] });
@@ -118,7 +118,16 @@ const DNS_PRESETS = [
 const ST = { b: [ 'Diblokir', '#e11d48' ], u: [ 'Diblokir', '#e11d48' ],
 	n: [ 'Tidak ada', '#f59e0b' ], o: [ 'Diizinkan', '#16a34a' ] };
 
-let S = null, LOG = [], TAB = 'Dashboard', root = null;
+let S = null, LOG = [], LOGSUM = null, TAB = 'Dashboard', root = null;
+/* Respons log r6: {log:[...terbatas 4000 gabungan terbaru], total,
+   blocked, rows, shown, clients, domains, blocked_domains} dihitung
+   server dari seluruh log persisten. Backend lama mengembalikan
+   array saja; keduanya diterima agar upgrade tidak blank. */
+function setLog(res) {
+	if (Array.isArray(res)) { LOG = res; LOGSUM = null; }
+	else if (res && Array.isArray(res.log)) { LOG = res.log; LOGSUM = res; }
+	else { LOG = []; LOGSUM = null; }
+}
 let listDraft = { white: null, black: null };
 let listBase = { white: null, black: null };
 /* Pilihan per-perangkat yang belum disimpan (mode+kategori). Tanpa ini,
@@ -351,7 +360,7 @@ function loadAll() {
 		listDraft = { white: null, black: null };
 		listBase = { white: null, black: null };
 		render();
-		return callLog().then(function(log) { LOG = log || []; render(); },
+		return callLog().then(function(res) { setLog(res); render(); },
 			function() { /* log gagal: status tetap tampil */ });
 	});
 }
@@ -479,6 +488,9 @@ function stats() {
 		return Object.keys(obj).sort(function(a, b) { return obj[b] - obj[a]; })
 			.slice(0, 10).map(function(k) { return [ fmt ? fmt(k) : k, obj[k] ]; });
 	}
+	if (LOGSUM) return { total: LOGSUM.total || 0, blocked: LOGSUM.blocked || 0,
+		clients: (LOGSUM.clients || []).map(function(r) { return [ who(r[0]), r[1] ]; }),
+		domains: LOGSUM.domains || [], blockedDomains: LOGSUM.blocked_domains || [] };
 	return { total: total, blocked: blocked,
 		clients: top(clients, who), domains: top(domains), blockedDomains: top(blockedDomains) };
 }
@@ -601,11 +613,15 @@ function tabDashboard() {
 	const c = card(el('h3', null, 'Data dashboard'));
 	c.appendChild(el('p', 'dz-muted',
 		'Data tersimpan permanen di /etc/parental/log (retensi ' + S.log_retention_days +
-		' hari, rotasi otomatis), tidak hilang saat router restart.'));
+		' hari, rotasi otomatis), tidak hilang saat router restart.' +
+		(LOGSUM && LOGSUM.rows > LOGSUM.shown
+			? ' Tab Log menampilkan ' + LOGSUM.shown + ' gabungan terbaru dari ' +
+			  LOGSUM.rows + '; total & diblokir dihitung dari seluruh log.'
+			: '')));
 	const del = el('button', 'btn cbi-button cbi-button-negative', 'Hapus data dashboard & log query');
 	del.addEventListener('click', function() {
 		if (!confirm('Hapus seluruh data dashboard dan log query? Tidak bisa dikembalikan.')) return;
-		refresh(callClearLog().then(function() { LOG = []; toast('Log dihapus.'); }));
+		refresh(callClearLog().then(function() { LOG = []; LOGSUM = null; toast('Log dihapus.'); }));
 	});
 	c.appendChild(del);
 	wrap.appendChild(c);
@@ -1320,7 +1336,7 @@ function tabLog() {
 	const del = el('button', 'btn cbi-button cbi-button-negative', 'Hapus log');
 	del.addEventListener('click', function() {
 		if (!confirm('Hapus seluruh log query?')) return;
-		refresh(callClearLog().then(function() { LOG = []; }));
+		refresh(callClearLog().then(function() { LOG = []; LOGSUM = null; }));
 	});
 	row.appendChild(del);
 	c.appendChild(row);
@@ -1646,7 +1662,7 @@ return view.extend({
 		return callStatus();
 	},
 	render: function(data) {
-		S = data; LOG = [];
+		S = data; LOG = []; LOGSUM = null;
 		const wrap = E('div', {});
 		const style = E('style', { type: 'text/css' }, CSS);
 		root = E('div', {});
@@ -1658,7 +1674,7 @@ return view.extend({
 			return wrap;
 		}
 		render();
-		callLog().then(function(log) { LOG = log || []; render(); },
+		callLog().then(function(res) { setLog(res); render(); },
 			function() { /* status sudah tampil tanpa log */ });
 		return wrap;
 	},

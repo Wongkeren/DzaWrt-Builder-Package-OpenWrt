@@ -212,42 +212,99 @@ status_json() {
 
 log_json() {
 	# Log query persisten /etc/parental/log, digabung per domain+perangkat.
-	printf '{"log":['
+	# r6: parser menerima semua varian baris dnsmasq yang nyata ditemui:
+	#   extra : "Dec 21 09:00:01 dnsmasq[1]: 7 192.168.1.2/5000 query[A] d from ip"
+	#   plain : "Dec 21 09:00:01 dnsmasq[1]: query[A] d from ip"
+	#   proto : extra + "udp"/"tcp" sesudah ip/port
+	#   hostname di depan dnsmasq[..] juga diterima.
+	# Parser lama hanya menerima extra persis; baris varian lain (log
+	# warisan format plain/hostname) terbuang diam-diam sehingga dashboard
+	# menampilkan 0 padahal berkas log besar. Agregasi sekarang streaming
+	# (memori per domain+perangkat, bukan per query) dan baris yang dikirim
+	# dibatasi 4000 gabungan terbaru agar JSON tidak melebihi batas
+	# ubus/rpcd pada log puluhan MB; total/diblokir/top dihitung server
+	# dari SELURUH log, jadi angka dashboard tetap utuh.
 	set -- "$D"/log/q*.log
-	if [ -f "$1" ]; then
-		awk -v cm="$(date +%m)" '
-		BEGIN{ms="JanFebMarAprMayJunJulAugSepOctNovDec";R["b"]=4;R["u"]=3;R["n"]=2;R["o"]=1}
-		$4 ~ /^dnsmasq\[[0-9]+\]:$/ && $6 ~ /\// {
-			k=FILENAME SUBSEP $5; v=$7
-			if (v=="query[A]" || v=="query[AAAA]") {
-				d=tolower($8); if (d !~ /^[a-z0-9_.-]+$/) next
-				c=$10; gsub(/[^0-9a-fA-F:.]/,"",c)
-				m=(index(ms,$1)+2)/3; if (m>cm+0) m-=12
-				split($3,t,":")
-				dom[k]=d; cl[k]=c; dt[k]=$1" "$2; tm[k]=$3; ty[k]=(v=="query[A]")
-				tk[k]=(m+12)*100000000+$2*1000000+t[1]*10000+t[2]*100+t[3]
-			} else if (k in dom && !(k in st)) {
-				if (v=="config" && $9=="is" && $10=="NXDOMAIN") st[k]="b"
-				else if ((v=="reply" || v=="cached") && $9=="is") {
-					if ($10=="0.0.0.0" || $10=="::") st[k]="u"
-					else if ($10=="NXDOMAIN") st[k]="n"
-				}
-			}
-		}
-		END{
-			for (k in dom) {
-				s=(k in st)?st[k]:"o"; key=dom[k] SUBSEP cl[k]
-				if (ty[k]) n[key]++
-				if (!(key in lk) || tk[k]>lk[key] || (tk[k]==lk[key] && R[s]>R[ls[key]])) {
-					lk[key]=tk[k]; ls[key]=s; ld[key]=dt[k]; lt[key]=tm[k]
-				}
-			}
-			for (key in lk) { split(key,p,SUBSEP)
-				printf "%.0f|%s|%s|%s|%s|%s|%d\n", lk[key], ld[key], lt[key], p[1], p[2], ls[key], (n[key]?n[key]:1) }
-		}' "$D"/log/q*.log | sort -t'|' -k1,1nr |
-		awk -F'|' '{printf "%s[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",%s]",(NR>1?",":""),$2,$3,$4,$5,$6,$7}'
+	if [ ! -f "$1" ]; then
+		echo '{"log":[],"total":0,"blocked":0,"rows":0,"shown":0,"clients":[],"domains":[],"blocked_domains":[]}'
+		return
 	fi
+	local tmp=/tmp/parental-logjson.$$
+	awk -v cm="$(date +%m)" '
+	BEGIN{ms="JanFebMarAprMayJunJulAugSepOctNovDec";R["b"]=4;R["u"]=3;R["n"]=2;R["o"]=1}
+	{
+		# cari field dnsmasq[pid]:
+		i=0
+		for (f=1; f<=NF; f++) if ($f ~ /^dnsmasq\[[0-9]+\]:$/) { i=f; break }
+		if (!i) next
+		j=i+1; serial=""
+		if ($j ~ /^[0-9]+$/ && $(j+1) ~ /\//) { serial=$j; j+=2
+			if ($j=="udp" || $j=="tcp") j++ }
+		v=$j
+		if (v=="query[A]" || v=="query[AAAA]") {
+			d=tolower($(j+1)); if (d !~ /^[a-z0-9_.-]+$/) next
+			c=$(j+3); gsub(/[^0-9a-fA-F:.]/,"",c); if (c=="") c="-"
+			seq++
+			mi=(index(ms,$1)+2)/3
+			if (mi>=1 && mi<=12 && $2 ~ /^[0-9]+$/) {
+				m=mi; if (m>cm+0) m-=12
+				split($3,t,":")
+				tk=(m+12)*100000000+$2*1000000+t[1]*10000+t[2]*100+t[3]
+				dt=$1" "$2; tm=$3
+			} else { tk=seq/1000000; dt="-"; tm="-" }
+			ty=(v=="query[A]")
+			key=d SUBSEP c
+			if (ty) { n[key]++; total++; cln[c]++; dmn[d]++ }
+			if (!(key in lk) || tk>=lk[key]) {
+				lk[key]=tk; ld[key]=dt; lt[key]=tm; ls[key]="o"
+			}
+			pk=(serial!="") ? FILENAME SUBSEP serial : FILENAME SUBSEP "p" SUBSEP d
+			pend[pk]=d SUBSEP c SUBSEP ty SUBSEP tk
+		} else if (v=="config" || v=="reply" || v=="cached") {
+			d=tolower($(j+1)); if ($(j+2)!="is") next
+			pk=(serial!="") ? FILENAME SUBSEP serial : FILENAME SUBSEP "p" SUBSEP d
+			if (!(pk in pend)) next
+			split(pend[pk],p,SUBSEP); delete pend[pk]
+			if (p[1]!=d) next
+			val=$(j+3)
+			if (v=="config" && val=="NXDOMAIN") s="b"
+			else if (val=="0.0.0.0" || val=="::") s="u"
+			else if (val=="NXDOMAIN") s="n"
+			else s="o"
+			if (p[3] && (s=="b" || s=="u")) { blocked++; bdn[d]++ }
+			key=d SUBSEP p[2]
+			if (p[4]==lk[key] && R[s]>R[ls[key]]) ls[key]=s
+		}
+	}
+	END{
+		rows=0
+		for (key in lk) { rows++; split(key,p,SUBSEP)
+			printf "%.6f|%s|%s|%s|%s|%s|%d\n", lk[key], ld[key], lt[key], p[1], p[2], ls[key], (n[key]?n[key]:1) }
+		printf "S|%d|%d|%d\n", total, blocked, rows
+		for (c in cln) printf "C|%d|%s\n", cln[c], c
+		for (d in dmn) printf "D|%d|%s\n", dmn[d], d
+		for (d in bdn) printf "B|%d|%s\n", bdn[d], d
+	}' "$D"/log/q*.log > "$tmp" 2>/dev/null
+	local sum total blocked rows shown
+	sum=$(grep '^S|' "$tmp")
+	total=$(echo "$sum" | cut -d'|' -f2); blocked=$(echo "$sum" | cut -d'|' -f3)
+	rows=$(echo "$sum" | cut -d'|' -f4)
+	grep '^[0-9]' "$tmp" | sort -nr | head -n 4000 > "$tmp.rows"
+	shown=$(wc -l < "$tmp.rows"); shown=$(echo "$shown" | tr -d ' ')
+	printf '{"log":['
+	awk -F'|' '{printf "%s[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",%s]",(NR>1?",":""),$2,$3,$4,$5,$6,$7}' "$tmp.rows"
+	printf '],"total":%s,"blocked":%s,"rows":%s,"shown":%s,"clients":[' \
+		"${total:-0}" "${blocked:-0}" "${rows:-0}" "${shown:-0}"
+	grep '^C|' "$tmp" | cut -d'|' -f2- | sort -nr | head -n 10 |
+		awk -F'|' '{printf "%s[\"%s\",%s]",(NR>1?",":""),$2,$1}'
+	printf '],"domains":['
+	grep '^D|' "$tmp" | cut -d'|' -f2- | sort -nr | head -n 10 |
+		awk -F'|' '{printf "%s[\"%s\",%s]",(NR>1?",":""),$2,$1}'
+	printf '],"blocked_domains":['
+	grep '^B|' "$tmp" | cut -d'|' -f2- | sort -nr | head -n 10 |
+		awk -F'|' '{printf "%s[\"%s\",%s]",(NR>1?",":""),$2,$1}'
 	echo ']}'
+	rm -f "$tmp" "$tmp.rows"
 }
 
 restore_config() {

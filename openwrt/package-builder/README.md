@@ -2,7 +2,7 @@
 
 Semua package dibuat oleh DzaWrt; kredit pembuat ada di metadata, deskripsi, dan tampilan/menu tiap package.
 
-- `dzaparental` + `luci-app-dzaparental` 5.2-r5, selalu sepasang.
+- `dzaparental` + `luci-app-dzaparental` 5.2-r6, selalu sepasang.
 - `jarviswrt` 2.9-r3 engine-only, Remote manual OFF, tanpa LuCI/ACL/rpcd/init.
 - `dzawrt` 1.2.9-r3 panel.
 
