@@ -287,7 +287,7 @@ dz_json_escape() {
 # Aturan blokir tidak disentuh: yang dibersihkan hanya runtime.
 
 # Kembalikan DNS utama (dnsmasq router) yang pernah diarahkan paket
-# proxy DoH lama ke 127.0.0.1#5380-5399 / internal 5353+. Hanya entri port DoH
+# proxy DoH lama ke 127.0.0.1#5380-5399 / internal 55353+. Hanya entri port DoH
 # dzaparental yang dibuang; server DNS lain pilihan pengguna utuh.
 # Permintaan Farid 5.4: saat dzaparental dimatikan TIDAK BOLEH ada
 # noresolv tersisa — opsi noresolv DIHAPUS total (bukan diset 0)
@@ -299,7 +299,7 @@ dz_clean_main_dns() {
 		keep=""; sec_changed=0
 		for s in $servers; do
 			case "$s" in
-			127.0.0.1#53[89][0-9]|::1#53[89][0-9]|127.0.0.1#53[5-7][0-9]|::1#53[5-7][0-9]) sec_changed=1 ;;
+			127.0.0.1#53[89][0-9]|::1#53[89][0-9]|127.0.0.1#553[5-7][0-9]|::1#553[5-7][0-9]) sec_changed=1 ;;
 			*) keep="$keep $s" ;;
 			esac
 		done
@@ -331,15 +331,15 @@ dz_clean_main_dns() {
 # commit konfigurasinya, tidak membunuh prosesnya. Sentuhan itu
 # (r8-r9/5.3) memicu trigger reload procd berantai saat boot
 # sampai STB seperti gagal boot. DoH kini dilayani proxy internal
-# dzaparental sendiri (doh-proxy.sh, port 5353+) sebagai instance
+# dzaparental sendiri (doh-proxy.sh, port 55353+) sebagai instance
 # procd dzaparental; paket https-dns-proxy boleh dicopot pengguna.
 # Yang dibunuh di sini hanya instance internal yatim milik sendiri.
 dz_kill_doh() {
 	local p
-	for p in $(pgrep -f 'doh-proxy\.sh serve 53[5-7][0-9]' 2>/dev/null); do
+	for p in $(pgrep -f 'doh-proxy\.sh serve 553[5-7][0-9]' 2>/dev/null); do
 		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
 	done
-	for p in $(pgrep -f 'UDP4-LISTEN:53[5-7][0-9]' 2>/dev/null); do
+	for p in $(pgrep -f 'UDP4-LISTEN:553[5-7][0-9]' 2>/dev/null); do
 		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
 	done
 }
@@ -407,7 +407,7 @@ dz_main_dns_chain_safe() {
 			addr=$(echo "$addr" | tr -d '[]')
 			dz_addr_is_local "$addr" "$locals" || continue
 			case "$port" in
-			53[5-7][0-9]) ;; # DoH internal dzaparental: rantai berakhir di HTTPS publik
+			553[5-7][0-9]) ;; # DoH internal dzaparental: rantai berakhir di HTTPS publik
 			540[1-9]|54[1-9][0-9])
 				DZ_MAIN_REASON="DNS utama menunjuk dnsmasq grup parental $addr#$port (loop)"
 				return 1 ;;

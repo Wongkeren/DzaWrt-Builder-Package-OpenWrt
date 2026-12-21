@@ -24,7 +24,7 @@ QD=$D/log; mkdir -p $QD; [ "${QLOG:-1}" = 1 ] || rm -f $QD/q*.log
 [ "${PARENTAL:-0}" = 1 ] || QLOG=0
 # DNS upstream (4.1 multi-pilih): preset yang dicentang (boleh >1) +
 # entri manual, masing-masing DoH lewat proxy DoH internal dzaparental
-# sendiri (127.0.0.1#5353, #5354, ...; 5.4, tanpa https-dns-proxy),
+# sendiri (127.0.0.1#55353, #55354, ...; 5.4, tanpa https-dns-proxy),
 # selain itu IP plain
 # preset/manual. Tanpa preset & manual: perilaku lama 4.0 persis
 # (mode default/plain/doh dari dns_mode/dns_plain/dns_doh).
@@ -45,9 +45,9 @@ add_doh() { # $1 = URL DoH, $2 = IP bootstrap koma, $3 = IP plain cadangan
     case "
 $(cat $T/doh.list)
 " in *"|$1|"*) return ;; esac
-    echo "$((5353+DOH_N))|$1|${2:-1.1.1.1,8.8.8.8}" >> $T/doh.list
+    echo "$((55353+DOH_N))|$1|${2:-1.1.1.1,8.8.8.8}" >> $T/doh.list
     UP="$UP
-server=127.0.0.1#$((5353+DOH_N))"
+server=127.0.0.1#$((55353+DOH_N))"
     DOH_N=$((DOH_N+1))
     # r8 anti-DNS-nyangkut: IP plain penyedia yang sama ikut jadi
     # upstream CADANGAN sesudah DoH. Dulu upstream hanya proxy
@@ -76,7 +76,7 @@ if [ -n "${DNS_PRESETS:-}" ] || [ -n "${DNS_MANUAL_PLAIN:-}" ] || [ -n "${DNS_MA
   UP=${UP#
 }
   if [ -n "$UP" ]; then
-    plain_n=$(echo "$UP" | grep -vc '^server=127\.0\.0\.1#53[5-7][0-9]$')
+    plain_n=$(echo "$UP" | grep -vc '^server=127\.0\.0\.1#553[5-7][0-9]$')
     if [ "$DOH_N" -gt 0 ] && [ "$plain_n" -gt 0 ]; then EFF=mix
     elif [ "$DOH_N" -gt 0 ]; then EFF=doh
     else EFF=plain; fi
@@ -90,7 +90,7 @@ else
 }
       if [ "$DOH_N" -gt 0 ]; then
         # r8: cadangan plain ikut upstream -> status jujur mix.
-        if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
+        if echo "$UP" | grep -qv '^server=127\.0\.0\.1#553[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
       else logger -t parental "DoH dipilih tetapi proxy DoH internal belum siap (socat), memakai DNS bawaan router"; fi;;
   esac
 fi
@@ -122,7 +122,7 @@ fi
 # EFF dihitung ulang dari upstream hasil guard (jujur untuk status).
 if [ "${DZ_DNS_FALLBACK:-0}" = 1 ]; then EFF=default
 elif [ "$DOH_N" -gt 0 ]; then
-  if echo "$UP" | grep -qv '^server=127\.0\.0\.1#53[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
+  if echo "$UP" | grep -qv '^server=127\.0\.0\.1#553[5-7][0-9]$'; then EFF=mix; else EFF=doh; fi
 elif echo "$UP" | grep -qv '^server=127\.0\.0\.1#53$'; then EFF=plain
 else EFF=default; fi
 echo $EFF > /tmp/parental.dns

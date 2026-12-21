@@ -22,7 +22,7 @@ if [ "$PARENTAL" = 1 ] && [ -s /tmp/parental/doh.list ] && command -v netstat >/
     if [ $((_now - _last)) -ge 120 ]; then
       echo "$_now" > /tmp/parental.dohwatch
       logger -t parental "proxy DoH internal tidak mendengar port$_bad; instance dimulai ulang"
-      for _p in $(pgrep -f 'doh-proxy.sh serve 53[5-7][0-9]' 2>/dev/null); do
+      for _p in $(pgrep -f 'doh-proxy.sh serve 553[5-7][0-9]' 2>/dev/null); do
         kill "$_p" 2>/dev/null
       done
     fi
