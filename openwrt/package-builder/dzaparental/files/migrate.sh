@@ -46,6 +46,13 @@ if [ -f /etc/config/parental ] && uci -q get parental.main >/dev/null 2>&1; then
 	done
 	[ "$_game_dirty" = 1 ] && uci commit parental
 fi
+# r10: netralkan https-dns-proxy bawaan SEBELUM keluar awal
+# migrated_v4. Dulu blok ini di bawah exit, pengguna lama tidak
+# pernah dinetralkan; r8 lalu men-stop layanan itu tiap restart
+# dan memicu loop reload procd saat boot.
+dz_neutralize_https
+[ -x /etc/init.d/https-dns-proxy ] && /etc/init.d/https-dns-proxy disable >/dev/null 2>&1
+command -v ubus >/dev/null 2>&1 && ubus call service delete '{"name":"https-dns-proxy"}' >/dev/null 2>&1
 [ "$(uci -q get parental.main.migrated_v4)" = 1 ] && exit 0
 [ -f /etc/config/parental ] || exit 0
 uci -q get parental.main >/dev/null || {
@@ -147,11 +154,8 @@ rm -f /tmp/luci-indexcache* /tmp/luci-modulecache*
 
 # https-dns-proxy bawaan mengubah dnsmasq utama; dzaparental menjalankan
 # instance DoH sendiri di :5380, jadi layanan bawaannya dimatikan sekali ini.
-if [ -x /etc/init.d/https-dns-proxy ]; then
-	uci -q set https-dns-proxy.config.dnsmasq_config_update='-' && uci commit https-dns-proxy
-	/etc/init.d/https-dns-proxy stop >/dev/null 2>&1
-	/etc/init.d/https-dns-proxy disable >/dev/null 2>&1
-fi
+# Sudah dinetralkan + dinonaktifkan di atas (r10, tanpa init stop
+# yang memicu loop reload procd).
 
 # Flow offloading membuat paket melewati filter; matikan (dicatat untuk
 # dikembalikan saat paket dicopot, sama seperti v3.58).

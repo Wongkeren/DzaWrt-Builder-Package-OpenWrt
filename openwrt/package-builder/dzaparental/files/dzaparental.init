@@ -82,5 +82,17 @@ service_triggers() {
 }
 
 reload_service() {
+	# r10 anti loop boot: reload trigger (network/firewall/parental)
+	# yang datang beruntun saat boot tidak boleh me-restart layanan
+	# tanpa henti. Restart langsung (apply/CLI/postinst) tidak lewat
+	# sini, jadi jeda ini tidak menunda perintah pengguna.
+	local now last
+	now=$(date +%s); last=$(cat /tmp/parental.reload.stamp 2>/dev/null)
+	case "$last" in ''|*[!0-9]*) last=0 ;; esac
+	if [ $((now-last)) -lt 60 ]; then
+		logger -t parental "reload trigger diabaikan (jeda anti-loop 60 detik)"
+		return 0
+	fi
+	echo "$now" > /tmp/parental.reload.stamp
 	restart
 }

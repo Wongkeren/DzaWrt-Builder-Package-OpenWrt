@@ -309,13 +309,13 @@ dz_clean_main_dns() {
 		for s in $keep; do uci add_list "dhcp.$sec.server=$s"; done
 		[ -n "$keep" ] || uci set "dhcp.$sec.noresolv=0"
 	done
-	# Paket https-dns-proxy tidak boleh menulis ulang dnsmasq utama;
-	# dzaparental menjalankan instance DoH-nya sendiri per grup.
-	if uci -q get https-dns-proxy.config >/dev/null 2>&1 && \
-	   [ "$(uci -q get https-dns-proxy.config.dnsmasq_config_update)" != "-" ]; then
-		uci set https-dns-proxy.config.dnsmasq_config_update='-'
-		uci commit https-dns-proxy
-	fi
+	# r10: netralkan layanan https-dns-proxy bawaan SEKALI (hanya
+	# commit bila nilai benar-benar berubah): jangan menulis ulang
+	# dnsmasq utama, jangan force_dns/notrack (nft+firewall). Commit
+	# berulang + stop layanan bawaan memicu reload berantai procd
+	# (loop boot r8/r9: dzaparental restart -> stop https-dns-proxy
+	# -> trigger -> dzaparental restart lagi, CPU penuh).
+	dz_neutralize_https
 	if [ "$changed" = 1 ]; then
 		uci commit dhcp
 		/etc/init.d/dnsmasq restart >/dev/null 2>&1
@@ -323,13 +323,35 @@ dz_clean_main_dns() {
 	fi
 }
 
-# Matikan https-dns-proxy: layanan bawaannya DAN instance yatim di
-# port DoH dzaparental (5380-5399). Instance procd dzaparental yang
-# sehat dimatikan procd saat service stop; yang dibunuh di sini
-# adalah sisa yang tidak terdaftar / tidak mendengar portnya.
+# Netralkan konfigurasi layanan https-dns-proxy bawaan: commit HANYA
+# bila ada nilai yang berubah, supaya tidak memicu reload procd
+# berulang. Dipanggil dz_clean_main_dns dan migrate (sebelum keluar
+# awal migrated_v4 — dulu pengguna lama tidak pernah dinetralkan).
+dz_neutralize_https() {
+	uci -q get https-dns-proxy.config >/dev/null 2>&1 || return 0
+	local changed=0
+	[ "$(uci -q get https-dns-proxy.config.dnsmasq_config_update)" = "-" ] || {
+		uci set https-dns-proxy.config.dnsmasq_config_update='-'; changed=1; }
+	[ "$(uci -q get https-dns-proxy.config.force_dns)" = 0 ] || {
+		uci set https-dns-proxy.config.force_dns=0; changed=1; }
+	[ "$(uci -q get https-dns-proxy.config.notrack_dns)" = 0 ] || {
+		uci set https-dns-proxy.config.notrack_dns=0; changed=1; }
+	[ "$changed" = 1 ] && uci commit https-dns-proxy
+	return 0
+}
+
+# Matikan https-dns-proxy TANPA init script-nya (r10 anti loop boot):
+# stop lewat /etc/init.d/https-dns-proxy menjalankan hook layanan itu
+# (tulis ulang dnsmasq/firewall) yang memicu reload dzaparental,
+# yang lalu stop lagi — muter tanpa henti, STB seperti tidak boot.
+# Cara aman: disable (symlink saja), hapus registrasi procd lewat
+# ubus (tanpa hook init), bunuh instance yatim port DoH 5380-5399.
+# Instance procd dzaparental sendiri dimatikan procd saat stop.
 dz_kill_doh() {
 	[ -x /etc/init.d/https-dns-proxy ] && \
-		/etc/init.d/https-dns-proxy stop >/dev/null 2>&1
+		/etc/init.d/https-dns-proxy disable >/dev/null 2>&1
+	command -v ubus >/dev/null 2>&1 && \
+		ubus call service delete '{"name":"https-dns-proxy"}' >/dev/null 2>&1
 	local p
 	for p in $(pgrep -f 'https.dns.proxy.* -p 53[89][0-9]' 2>/dev/null); do
 		[ "$p" = "$$" ] || kill "$p" 2>/dev/null
