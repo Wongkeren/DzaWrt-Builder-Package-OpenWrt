@@ -4,7 +4,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzaparental
-PKG_VERSION:=6.3
+PKG_VERSION:=6.4
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
@@ -131,6 +131,34 @@ define Package/dzaparental/postinst
 	# dzaparental di jalur boot.
 	rm -f /etc/rc.d/S*dzaparental /etc/rc.d/K*dzaparental
 	rm -f /etc/init.d/dzaparental /etc/uci-defaults/99-dzaparental-migrate
+
+	# 6.4: bersihkan sisa persisten pengarahan DNS utama era
+	# 5.5-6.2 (127.0.0.1#55353/#538x + noresolv) BILA saklar mati.
+	# Sisa ini hidup di /etc/config/dhcp melewati uninstall/fresh
+	# install, jadi reboot berikutnya dnsmasq utama menunjuk port
+	# mati. Hanya edit UCI (berlaku boot berikutnya), tanpa
+	# restart dnsmasq saat install, tanpa menyentuh layanan lain.
+	# Server pengguna lain dipertahankan; kosong = Google
+	# 8.8.8.8/8.8.4.4 (bawaan Farid). Saklar nyala tidak disentuh:
+	# engine yang mengelola DNS utama sesudah LAN siap.
+	if [ "$$(uci -q get parental.main.enabled)" != 1 ]; then
+		_dz_dirty=0
+		for _s in $$(uci -q get dhcp.@dnsmasq[0].server); do
+			case "$$_s" in
+				127.0.0.1#553*|127.0.0.1#538*)
+					uci del_list dhcp.@dnsmasq[0].server="$$_s" && _dz_dirty=1 ;;
+			esac
+		done
+		if [ -z "$$(uci -q get dhcp.@dnsmasq[0].server)" ]; then
+			uci add_list dhcp.@dnsmasq[0].server='8.8.8.8'
+			uci add_list dhcp.@dnsmasq[0].server='8.8.4.4'
+			_dz_dirty=1
+		fi
+		if [ -n "$$(uci -q get dhcp.@dnsmasq[0].noresolv)" ]; then
+			uci -q delete dhcp.@dnsmasq[0].noresolv && _dz_dirty=1
+		fi
+		[ "$$_dz_dirty" = 1 ] && uci commit dhcp
+	fi
 	# Fresh install: layanan belum terdaftar di procd, jadi restart
 	# mencetak "Command failed: ubus call service delete ... (Not
 	# found)" yang menakutkan walau paket terpasang beres (laporan

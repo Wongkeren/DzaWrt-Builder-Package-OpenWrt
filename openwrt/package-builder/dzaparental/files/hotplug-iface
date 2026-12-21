@@ -1,25 +1,30 @@
 #!/bin/sh
-# dzaparental 6.3 — satu-satunya pintu resume sesudah reboot,
-# TANPA init boot/rc.d/uci-defaults (bukti hardware Farid
-# 21-12-2026: fresh install 6.2 saklar OFF reboot stuck ubus).
-# Hotplug iface jalan dari netifd sesudah interface naik, jauh
-# sesudah procd/ubus/network boot selesai.
-# - lan ifup + Saklar Utama NYALA: spawn boot-wait (menunggu IP
-#   LAN + DHCP/DNS utama siap, baru restart layanan manual).
-# - lan ifup + saklar MATI: satu baca UCI lalu keluar, nol
-#   sentuhan lain. Boot benar-benar tanpa dzaparental.
-# - interface lain ifup (WAN/wwan/tether): cek unduh daftar
-#   otomatis seperti dulu, dengan masa tenang boot 180 detik.
+# dzaparental 6.4 — pintu resume sesudah reboot, TANPA init
+# boot/rc.d/uci-defaults (sejak 6.3).
+# Bukti hardware Farid 21-12-2026: fresh install 6.3 saklar OFF
+# lalu reboot TETAP gagal boot. Banding total vs 5.2-r3 yang
+# terbukti boot: delta jalur boot yang tersisa hanya hotplug ini,
+# plugin rpcd, dependensi socat/coreutils-timeout, dan sisa
+# persisten pengarahan DNS utama 127.0.0.1#55353+noresolv dari
+# era 5.5-6.2 (dibersihkan postinst 6.4 saat saklar mati).
+# 6.4: hotplug TIDAK PERNAH menahan netifd. Seluruh badan jalan
+# lepas (detached) dan skrip ini keluar seketika; baca UCI
+# berbatas waktu. Apa pun yang terjadi di badan, netifd/boot
+# tidak bisa digantung dzaparental.
 [ "$ACTION" = ifup ] || exit 0
-if [ "$INTERFACE" = lan ]; then
-	[ "$(uci -q get parental.main.enabled 2>/dev/null)" = 1 ] || exit 0
-	[ -e /tmp/parental.boot.applied ] && exit 0
-	. /usr/lib/dzaparental/common.sh
-	dz_spawn_boot_waiter
-	exit 0
-fi
-_up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)
-[ "${_up:-999999}" -lt 180 ] && exit 0
-[ -x /usr/lib/dzaparental/autoupdate.sh ] || exit 0
-( sleep 5; /usr/lib/dzaparental/autoupdate.sh ) </dev/null >/dev/null 2>&1 &
+(
+	if [ "$INTERFACE" = lan ]; then
+		_en=$(timeout 5 uci -q get parental.main.enabled 2>/dev/null)
+		[ "$_en" = 1 ] || exit 0
+		[ -e /tmp/parental.boot.applied ] && exit 0
+		. /usr/lib/dzaparental/common.sh
+		dz_spawn_boot_waiter
+		exit 0
+	fi
+	_up=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 999999)
+	[ "${_up:-999999}" -lt 180 ] && exit 0
+	[ -x /usr/lib/dzaparental/autoupdate.sh ] || exit 0
+	sleep 5
+	exec /usr/lib/dzaparental/autoupdate.sh
+) </dev/null >/dev/null 2>&1 &
 exit 0
