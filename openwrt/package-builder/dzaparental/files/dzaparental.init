@@ -18,7 +18,7 @@ start_service() {
 		return 0
 	fi
 	# 5.4: TIDAK menyentuh layanan https-dns-proxy sama sekali.
-	# DoH dilayani proxy internal dzaparental (port 5353+).
+	# DoH dilayani proxy internal dzaparental (port 55353+).
 	dz_clean_main_dns
 	if ! /usr/lib/dzaparental/engine.sh; then
 		# r7 restart-safety: engine gagal TIDAK BOLEH meninggalkan

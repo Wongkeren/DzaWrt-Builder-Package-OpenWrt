@@ -147,7 +147,7 @@ if [ -f /etc/sysupgrade.conf ]; then
 fi
 rm -f /tmp/luci-indexcache* /tmp/luci-modulecache*
 
-# 5.4: DoH dilayani proxy internal dzaparental (port 5353+);
+# 5.4: DoH dilayani proxy internal dzaparental (port 55353+);
 # layanan https-dns-proxy tidak disentuh dan boleh dicopot pengguna.
 
 # Flow offloading membuat paket melewati filter; matikan (dicatat untuk
