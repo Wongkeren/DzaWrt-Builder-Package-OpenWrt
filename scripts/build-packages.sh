@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
 # Build package DzaWrt dengan SDK resmi OpenWrt.
-# Usage: build-packages.sh <versi> <paket: semua|jarviswrt|dzawrt|optimasi-starlink>
-#
-# Perbaikan kegagalan run pertama (2026-12-20):
-# - Dependensi dari feed packages/luci (curl, conntrack, coreutils-*,
-#   socat, luci-base, ...) wajib di-feeds-install dulu;
-#   tanpa itu compile berhenti exit 2 karena dependensi tidak ada.
-# - Paket wajib dipilih di .config (CONFIG_PACKAGE_*=m) sebelum compile.
-# - Prasyarat host SDK dipasang via apt.
+# Usage: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink>
+# Dependensi feed wajib feeds-install + dipilih di .config sebelum compile.
 set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
 case "$VERSION" in
@@ -18,8 +12,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 umask 022
 
-# Ulangi tahap jaringan yang sesekali gagal sesaat (apt/unduhan/clone feed);
-# kegagalan tahap awal jaringan bukan kegagalan compile package.
+# Ulangi tahap jaringan yang gagal sesaat.
 retry() {
   local n=1
   until "$@"; do
@@ -51,9 +44,7 @@ cp -a openwrt/package-builder/optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
 
 cd sdk
-# Feed base bawaan SDK dapat memakai src-git-full branch bergerak
-# (clone penuh ratusan MB, lambat dan rawan putus). Pin ke tag rilis
-# persis versi SDK dan clone dangkal: bahan sama, jauh lebih ringan.
+# Pin feed base ke tag rilis + clone dangkal (hindari clone penuh).
 if grep -q '^src-git-full base ' feeds.conf.default; then
   sed -i "s|^src-git-full base .*|src-git base https://git.openwrt.org/openwrt/openwrt.git;v${VERSION}|" feeds.conf.default
   echo "Feed base dipin ke tag v${VERSION} (clone dangkal)"
@@ -61,10 +52,7 @@ fi
 grep '^src-git.* base ' feeds.conf.default || true
 echo "=== feeds update ==="
 retry ./scripts/feeds update base luci packages
-# Semua dependensi feed yang dinyatakan Makefile DzaWrt.
-# SDK segar hanya berisi kernel/toolchain: dependensi base
-# (dnsmasq-full, nftables, iptables-*, ca-bundle, ip, jsonfilter, ...)
-# ada di feed base, jadi feed base wajib ikut di-update dan di-install.
+# Feed base wajib ikut: dependensi base ada di sana, bukan di SDK segar.
 retry ./scripts/feeds install \
   luci-base socat curl conntrack sqm-scripts \
   coreutils-sha256sum coreutils-base64 coreutils-mkfifo \
@@ -83,11 +71,7 @@ for p in $pkgs; do echo "CONFIG_PACKAGE_${p}=m" >> .config; done
 umask 022
 make defconfig
 for p in $pkgs; do grep -q "^CONFIG_PACKAGE_${p}=m" .config || { echo "Paket $p tidak terpilih di .config, dependensi belum lengkap"; exit 1; }; done
-# Unduhan sumber dependensi dapat rapuh (sebagian mirror sudah 404,
-# tinggal CDN OpenWrt), jadi unduh dulu paralel dengan pengulangan,
-# lalu compile diulangi bila gagal sesaat.
-# Compile tetap satu thread: compile paralel dapat menabrak race
-# bzip2 (libbz2.so kehilangan objek huffman).
+# Unduh paralel + retry (mirror rapuh); compile satu thread (race bzip2).
 JOBS="$(nproc 2>/dev/null || echo 2)"
 echo "=== unduh sumber dependensi (paralel $JOBS) ==="
 retry make download -j"$JOBS" V=s
