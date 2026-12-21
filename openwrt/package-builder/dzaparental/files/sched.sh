@@ -22,7 +22,9 @@ if [ "$PARENTAL" = 1 ] && [ -s /tmp/parental/doh.list ] && command -v netstat >/
     if [ $((_now - _last)) -ge 120 ]; then
       echo "$_now" > /tmp/parental.dohwatch
       logger -t parental "proxy DoH internal tidak mendengar port$_bad; instance dimulai ulang"
-      for _p in $(pgrep -f 'doh-proxy.sh serve 553[5-7][0-9]' 2>/dev/null); do
+      # 5.6: proxy exec menjadi socat; pola lama "doh-proxy.sh serve"
+      # tidak pernah cocok, watchdog tidak pernah membunuh apa pun.
+      for _p in $(pgrep -f 'UDP4-LISTEN:553[5-7][0-9],' 2>/dev/null); do
         kill "$_p" 2>/dev/null
       done
     fi

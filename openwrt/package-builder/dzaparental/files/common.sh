@@ -6,7 +6,7 @@
 # Daftar bawaan ada di /usr/share/dzaparental (milik paket), data pengguna
 # (white/black/remote/log) tetap di /etc/parental.
 
-DZ_VERSION="5.5"
+DZ_VERSION="5.6"
 D=/etc/parental
 DZ_SHARE=/usr/share/dzaparental
 DZ_RUNTIME=/tmp/parental-runtime
@@ -520,19 +520,34 @@ dz_dns_guard_upstream() {
 		why=""
 		case "$port" in ''|*[!0-9]*) why="port upstream tidak sah ($e)" ;; esac
 		if [ -z "$why" ] && dz_addr_is_local "$addr" "$locals"; then
-			case " $own_doh " in
-			*" $port "*)
-				# DoH milik sendiri, tetapi portnya bisa direbut
-				# layanan DNS lain: instance proxy sendiri akan
-				# gagal bind dan query muter ke layanan asing.
+			case "$port" in
+			553[5-7][0-9])
+				# 5.6: rentang port DoH internal dzaparental sendiri
+				# (55353-55379) dikenali dari rentangnya, TIDAK bergantung
+				# doh.list. Kejadian 5.4 di hardware: guard runtime salah
+				# menganggap upstream sendiri 55353-55355 "DNS lokal lain
+				# (rawan loop)" lalu off paksa, nft/SNI mati. Proxy DoH
+				# exec menjadi socat, jadi proses sendiri dikenali dari
+				# pola UDP4-LISTEN, bukan "doh-proxy.sh serve" (pola lama
+				# tidak pernah cocok dengan proses yang jalan).
+				# Port direbut layanan lain tetap dibatalkan: ada yang
+				# mendengar tetapi bukan socat dzaparental sendiri.
 				if dz_port_listening "$port" && \
+				   ! pgrep -f "UDP4-LISTEN:$port," >/dev/null 2>&1 && \
 				   ! pgrep -f "doh-proxy.sh serve $port" >/dev/null 2>&1; then
-					why="port DoH $port direbut layanan DNS lain"
-					grep -v "^$port|" "$1" > "$1.n" 2>/dev/null; mv "$1.n" "$1" 2>/dev/null
-					DOH_N=$((DOH_N-1)); [ "$DOH_N" -lt 0 ] && DOH_N=0
+					why="port DoH internal $port direbut layanan DNS lain"
+					case " $own_doh " in
+					*" $port "*)
+						grep -v "^$port|" "$1" > "$1.n" 2>/dev/null; mv "$1.n" "$1" 2>/dev/null
+						DOH_N=$((DOH_N-1)); [ "$DOH_N" -lt 0 ] && DOH_N=0
+						;;
+					esac
 				fi
 				;;
 			*)
+				case " $own_doh " in
+				*" $port "*) ;; # tercatat milik sendiri di doh.list
+				*)
 				case "$port" in
 				540[1-9]|54[1-9][0-9])
 					why="upstream $addr#$port adalah dnsmasq grup parental sendiri (loop)" ;;
@@ -551,6 +566,8 @@ dz_dns_guard_upstream() {
 				*)
 					listen=""; dz_port_listening "$port" || listen=", port tidak mendengar"
 					why="upstream $addr#$port adalah DNS lokal lain (rawan loop$listen)" ;;
+				esac
+				;;
 				esac
 				;;
 			esac
