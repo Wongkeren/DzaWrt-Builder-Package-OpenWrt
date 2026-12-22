@@ -8,7 +8,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 - Pengembangan package OpenWrt gaya resmi (engine + aplikasi LuCI)
 - Remote manajemen router lokal dan jarak jauh
-- Build multi-versi: OpenWrt 24.10.8 (.ipk) dan 25.12.6 (.apk)
+- Build multi-versi: OpenWrt 24.10.8 (.ipk) dan 25.12.7 (.apk)
 - Otomasi build dan rilis yang rapi dan dapat diulang
 
 ## Package yang dibangun
@@ -24,7 +24,7 @@ Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, d
 | OpenWrt | Format | Release |
 |---|---|---|
 | 24.10.8 | .ipk | package-24.10.8-<tanggal>-run<id> |
-| 25.12.6 | .apk | package-25.12.6-<tanggal>-run<id> |
+| 25.12.7 | .apk | package-25.12.7-<tanggal>-run<id> |
 
 Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / jarviswrt / dzawrt / optimasi-starlink.
 
@@ -35,7 +35,7 @@ Package DzaWrt bersifat **noarch** (`PKGARCH:=all`): isinya script dan file konf
 Yang membedakan hanya **versi OpenWrt dan format package-nya**, bukan hardware-nya:
 
 - OpenWrt **24.10.8** memakai format **.ipk**.
-- OpenWrt **25.12.6** memakai format **.apk**.
+- OpenWrt **25.12.7** memakai format **.apk**.
 
 Jadi pilih Release sesuai versi OpenWrt perangkat Anda, bukan sesuai merek atau tipe hardware-nya. Jangan memasang .ipk di OpenWrt 25, dan jangan memasang .apk di OpenWrt 24.
 
@@ -45,12 +45,12 @@ Release per versi ini terhubung ke **Builder STB HG680P**: saat firmware STB dib
 
 Syarat umum, urut dari awal:
 
-1. Router/STB sudah menjalankan OpenWrt resmi 24.10.8 atau 25.12.6. Cek versi di LuCI halaman Status.
-2. Unduh package dari Release yang versinya sama persis dengan OpenWrt Anda (.ipk untuk 24.10.8, .apk untuk 25.12.6).
+1. Router/STB sudah menjalankan OpenWrt resmi 24.10.8 atau 25.12.7. Cek versi di LuCI halaman Status.
+2. Unduh package dari Release yang versinya sama persis dengan OpenWrt Anda (.ipk untuk 24.10.8, .apk untuk 25.12.7).
 3. Router terhubung internet saat pasang, supaya dependensi resmi ikut terunduh.
 4. Cadangkan konfigurasi dulu: LuCI → System → Backup / Flash Firmware → Generate archive.
 5. Unggah file package ke folder `/tmp` router (WinSCP, atau LuCI → System → Software → Upload Package).
-6. Pasang lewat terminal SSH. OpenWrt 24.10.8: `opkg update && opkg install /tmp/*.ipk`. OpenWrt 25.12.6: `apk update && apk add --allow-untrusted /tmp/*.apk`.
+6. Pasang lewat terminal SSH. OpenWrt 24.10.8: `opkg update && opkg install /tmp/*.ipk`. OpenWrt 25.12.7: `apk update && apk add --allow-untrusted /tmp/*.apk`.
 7. Segarkan halaman LuCI. Selesai.
 
 ### JarvisWrt (remote lokal dan jauh)
