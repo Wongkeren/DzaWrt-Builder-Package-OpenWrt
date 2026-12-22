@@ -17,7 +17,7 @@ Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, d
 
 - **jarviswrt 2.9-r6** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r4** — panel DzaWrt.
-- **optimasi-starlink + luci-app-optimasi-starlink 1.0-r6** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, master bawaan OFF; DNS Cepat dilewati bila AdGuard Home aktif.
+- **optimasi-starlink + luci-app-optimasi-starlink 1.0-r6** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, saklar utama bawaan OFF; DNS Cepat dilewati bila AdGuard Home aktif.
 
 ## Versi dan format
 
@@ -99,4 +99,4 @@ Pertanyaan, laporan masalah, dan permintaan fitur silakan dibuka melalui tab **I
 
 ## Optimasi Starlink (dibuat oleh DzaWrt)
 
-Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r6, pilihan bawaan mati, master switch OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.
+Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r6, pilihan bawaan mati, saklar utama OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.

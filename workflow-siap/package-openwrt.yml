@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Paket
+        description: Package yang dibangun
         type: choice
         default: semua
         options: [semua, jarviswrt, dzawrt, optimasi-starlink]

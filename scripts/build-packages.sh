@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build package DzaWrt dengan SDK resmi OpenWrt.
-# Usage: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink>
+# Cara pakai: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink>
 # Dependensi feed wajib feeds-install + dipilih di .config sebelum compile.
 set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
@@ -104,9 +104,9 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Update / isi"
   echo
   echo "- jarviswrt 2.9-r6, panel DzaWrt 1.2.9-r4, optimasi-starlink + luci-app-optimasi-starlink 1.0-r6 (semua berkredit pembuat DzaWrt)."
-  echo "- jarviswrt 2.9-r6: pola engine-only tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah; kontrol layanan OpenClash/Tomato/Nikki/AdGuard Home/firewall/rpcd/uhttpd tetap."
-  echo "- optimasi-starlink 1.0-r6: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, master bawaan OFF."
-  echo "- Panel DzaWrt 1.2.9-r4: install tanpa reboot. Postinst luci-app-optimasi-starlink sebelumnya me-restart rpcd dan jalur panel dzawrt punya cadangan restart rpcd bila reload gagal; restart rpcd dari postinst terbukti di hardware 24.10.8 mematikan ubus total sesudah install (LuCI Unable to establish ubus connection) sampai reboot. Kini keduanya hanya me-reload rpcd (SIGHUP, plus SIGHUP langsung bila objek optimasi-starlink belum terdaftar) agar plugin/ACL terdaftar tanpa memutus ubus/sesi LuCI; sesudah install cukup segarkan LuCI. Tema panel tetap gelap Navy + LED Auto dan kartu/banner aplikasi LuCI lain mengikuti background tema."
+  echo "- jarviswrt 2.9-r6: pola mesin saja tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah; kontrol layanan OpenClash/Tomato/Nikki/AdGuard Home/firewall/rpcd/uhttpd tetap."
+  echo "- optimasi-starlink 1.0-r6: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, saklar utama bawaan OFF."
+  echo "- Panel DzaWrt 1.2.9-r4: pasang tanpa reboot. Postinst luci-app-optimasi-starlink sebelumnya memulai ulang rpcd dan jalur panel dzawrt punya cadangan memulai ulang rpcd bila reload gagal; memulai ulang rpcd dari postinst terbukti di hardware 24.10.8 mematikan ubus total sesudah install (LuCI Unable to establish ubus connection) sampai reboot. Kini keduanya hanya reload rpcd (SIGHUP, plus SIGHUP langsung bila objek optimasi-starlink belum terdaftar) agar plugin/ACL terdaftar tanpa memutus ubus/sesi LuCI; sesudah pasang cukup segarkan LuCI. Tema panel tetap gelap Navy + LED Auto dan kartu/banner aplikasi LuCI lain mengikuti latar tema."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
   echo
@@ -123,7 +123,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "3. Segarkan LuCI."
   echo
   echo
-  echo "JarvisWrt lokal: HP/PC satu jaringan dengan STB, alamat 192.168.1.1, tanpa Tailscale. JarvisWrt jauh: WAJIB Tailscale di STB dan HP/PC, login akun yang sama, STB online di daftar Tailscale; jangan buka port router ke internet. Langkah: pasang package (switch Remote bawaan OFF) > di terminal STB ketik jarviswrt > nyalakan Remote > untuk jauh pasang Tailscale di STB, jalankan tailscale up, setujui link login, pasang Tailscale di HP/PC akun sama > catat alamat 100.x.x.x STB (tailscale ip -4) > isi alamat Lokal dan Jauh plus login SSH root di aplikasi JarvisWrt > uji lokal dulu, baru jauh."
+  echo "JarvisWrt lokal: HP/PC satu jaringan dengan STB, alamat 192.168.1.1, tanpa Tailscale. JarvisWrt jauh: WAJIB Tailscale di STB dan HP/PC, login akun yang sama, STB online di daftar Tailscale; jangan buka port router ke internet. Langkah: pasang package (saklar Remote bawaan OFF) > di terminal STB ketik jarviswrt > nyalakan Remote > untuk jauh pasang Tailscale di STB, jalankan tailscale up, setujui link login, pasang Tailscale di HP/PC akun sama > catat alamat 100.x.x.x STB (tailscale ip -4) > isi alamat Lokal dan Jauh plus login SSH root di aplikasi JarvisWrt > uji lokal dulu, baru jauh."
   echo
   echo "Panel DzaWrt: dependensi luci-base, coreutils-base64, coreutils-mkfifo, coreutils-timeout, jsonfilter, curl terpasang otomatis; sesudah pasang, panel ada di menu Status LuCI."
   echo
@@ -132,7 +132,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Kelemahan / belum teruji"
   echo
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- JarvisWrt terpasang dengan switch Remote OFF; nyalakan manual dari menu jarviswrt."
+  echo "- JarvisWrt terpasang dengan saklar Remote OFF; nyalakan manual dari menu jarviswrt."
   echo "- Optimasi Starlink belum terbukti di hardware Starlink asli (baru uji sandbox); kecepatan SQM wajib disesuaikan paket Starlink dan pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi."
   echo "- Uji hardware package ini utamanya di 24.10.8; 25.12.6 belum uji hardware."
   echo
