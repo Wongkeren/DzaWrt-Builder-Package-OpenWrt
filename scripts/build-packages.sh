@@ -93,7 +93,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
 {
   echo "## Download"
   echo
-  echo "[Download Package OpenWrt $VERSION di Release ini](https://github.com/Wongkeren/DzaWrt-Builder-Package-OpenWrt/releases/tag/latest-package-$VERSION)"
+  echo "[Download Package OpenWrt $VERSION di Release ini](https://github.com/Wongkeren/DzaWrt-Builder-Package-OpenWrt/releases/tag/package-$VERSION)"
   echo
   echo "## Hasil build"
   echo
@@ -108,7 +108,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "- optimasi-starlink 1.0-r6: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, saklar utama bawaan OFF."
   echo "- Panel DzaWrt 1.2.9-r4: pasang tanpa reboot. Postinst luci-app-optimasi-starlink sebelumnya memulai ulang rpcd dan jalur panel dzawrt punya cadangan memulai ulang rpcd bila reload gagal; memulai ulang rpcd dari postinst terbukti di hardware 24.10.8 mematikan ubus total sesudah install (LuCI Unable to establish ubus connection) sampai reboot. Kini keduanya hanya reload rpcd (SIGHUP, plus SIGHUP langsung bila objek optimasi-starlink belum terdaftar) agar plugin/ACL terdaftar tanpa memutus ubus/sesi LuCI; sesudah pasang cukup segarkan LuCI. Tema panel tetap gelap Navy + LED Auto dan kartu/banner aplikasi LuCI lain mengikuti latar tema."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
-  echo "- Release ini menggantikan package sebelumnya pada tag yang sama."
+  echo "- Tiap run menerbitkan Release baru bertag unik; Release lama tetap tersimpan di GitHub dan tidak dihapus."
   echo
   echo "## Syarat dan langkah pasang"
   echo
