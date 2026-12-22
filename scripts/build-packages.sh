@@ -4,12 +4,17 @@
 # Dependensi feed wajib feeds-install + dipilih di .config sebelum compile.
 set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
-case "$VERSION" in
-  24.10.8|25.12.7) ;;
-  *) echo "Versi tidak didukung: $VERSION (hanya 24.10.8 .ipk dan 25.12.7 .apk)"; exit 1;;
-esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# Cabang (25.12/24.10) = deteksi patch terbaru; gagal deteksi = berhenti
+# jelas, tidak diam-diam memakai versi lama. Patch persis diterima.
+case "$VERSION" in
+  25.12) VERSION="$(python3 scripts/resolve-openwrt-version.py 25.12 25.12.7 sdk armsr-armv8)" ;;
+  24.10) VERSION="$(python3 scripts/resolve-openwrt-version.py 24.10 24.10.8 sdk armsr-armv8)" ;;
+  24.10.*|25.12.*) ;;
+  *) echo "Versi tidak didukung: $VERSION (cabang 24.10 .ipk / 25.12 .apk)"; exit 1;;
+esac
+echo "Versi OpenWrt persis: $VERSION"
 umask 022
 
 # Ulangi tahap jaringan yang gagal sesaat.
@@ -91,7 +96,7 @@ fi
 cd "$ROOT"
 
 mkdir -p dist
-if [ "$VERSION" = '25.12.7' ]; then ext=apk; else ext=ipk; fi
+case "$VERSION" in 25.*) ext=apk;; *) ext=ipk;; esac
 find sdk/bin/packages -type f \( \
   -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" -o \
   -name "optimasi-starlink*.$ext" -o -name "luci-app-optimasi-starlink*.$ext" \) -exec cp -v {} dist/ \;
@@ -151,4 +156,5 @@ cd dist && sha256sum * > SHA256SUMS.txt
   cat SHA256SUMS.txt
   echo '```'
 } > notes.md
+mkdir -p dist; printf '%s\n' "$VERSION" > dist/version.txt
 echo "Selesai: dist berisi package $VERSION"

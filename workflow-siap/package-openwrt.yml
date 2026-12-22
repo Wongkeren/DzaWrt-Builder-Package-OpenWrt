@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['24.10.8', '25.12.7']
+        version: ['24.10', '25.12']
     steps:
       - uses: actions/checkout@v4
       - name: Build package OpenWrt ${{ matrix.version }}
@@ -26,4 +26,6 @@ jobs:
         with: {name: 'package-openwrt-${{ matrix.version }}-latest', path: dist/*, retention-days: 90}
       - name: Publish release (previous releases are kept)
         env: {GH_TOKEN: '${{ github.token }}'}
-        run: bash scripts/publish-latest.sh 'package-${{ matrix.version }}' 'Package OpenWrt ${{ matrix.version }}' dist/notes.md 'package-openwrt-${{ matrix.version }}-' dist/*.$([ "${{ matrix.version }}" = '25.12.7' ] && echo apk || echo ipk) dist/SHA256SUMS.txt
+        run: |
+          V="$(cat dist/version.txt)"
+          bash scripts/publish-latest.sh "package-$V" "Package OpenWrt $V" dist/notes.md "package-openwrt-$V-" dist/*.$(case "$V" in 25.*) echo apk;; *) echo ipk;; esac) dist/SHA256SUMS.txt
