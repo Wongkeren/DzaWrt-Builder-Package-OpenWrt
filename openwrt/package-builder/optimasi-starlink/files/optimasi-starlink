@@ -4,7 +4,7 @@
 # Semua perubahan bisa dibalik: nilai lama disimpan sebelum diubah.
 # DNS menghormati AdGuard Home: bila aktif,
 # DNS dilewati dan alasannya dilaporkan, tidak dipaksa.
-VERSION="1.0-r6"
+VERSION="1.0-r7"
 UCI="${OS_UCI:-uci}"
 INITD="${OS_INITD:-/etc/init.d}"
 STATE="${OS_STATE:-/etc/optimasi-starlink}"

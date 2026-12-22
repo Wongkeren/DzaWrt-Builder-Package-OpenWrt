@@ -42,6 +42,9 @@ cp -a openwrt/package-builder/jarviswrt sdk/package/
 cp -a openwrt/package-builder/dzawrt sdk/package/
 cp -a openwrt/package-builder/optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
+# Checkout Actions memberi 644; backend rpcd wajib executable agar
+# objek ubus terdaftar (tanpa ini RPCError Object not found).
+chmod 755 sdk/package/luci-app-optimasi-starlink/root/usr/libexec/rpcd/optimasi-starlink
 
 cd sdk
 # Pin feed base ke tag rilis + clone dangkal (hindari clone penuh).
@@ -79,6 +82,12 @@ for p in $pkgs; do
   echo "=== compile $p ==="
   retry make "package/$p/compile" V=s
 done
+# Gerbang: backend rpcd di staging package wajib executable.
+if echo " $pkgs " | grep -q ' luci-app-optimasi-starlink '; then
+  backend=$(find build_dir -path '*luci-app-optimasi-starlink*/usr/libexec/rpcd/optimasi-starlink' -type f | head -1)
+  test -n "$backend" && test -x "$backend" || { echo "Backend rpcd optimasi-starlink tidak executable di staging: $backend"; exit 1; }
+  echo "Backend rpcd executable: $backend"
+fi
 cd "$ROOT"
 
 mkdir -p dist
@@ -103,9 +112,9 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "## Update / isi"
   echo
-  echo "- jarviswrt 2.9-r6, panel DzaWrt 1.2.9-r4, optimasi-starlink + luci-app-optimasi-starlink 1.0-r6 (semua berkredit pembuat DzaWrt)."
+  echo "- jarviswrt 2.9-r6, panel DzaWrt 1.2.9-r4, optimasi-starlink + luci-app-optimasi-starlink 1.0-r7 (semua berkredit pembuat DzaWrt)."
   echo "- jarviswrt 2.9-r6: pola mesin saja tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah; kontrol layanan OpenClash/Tomato/Nikki/AdGuard Home/firewall/rpcd/uhttpd tetap."
-  echo "- optimasi-starlink 1.0-r6: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, saklar utama bawaan OFF."
+  echo "- optimasi-starlink 1.0-r7: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, saklar utama bawaan OFF."
   echo "- Panel DzaWrt 1.2.9-r4: pasang tanpa reboot. Postinst luci-app-optimasi-starlink sebelumnya memulai ulang rpcd dan jalur panel dzawrt punya cadangan memulai ulang rpcd bila reload gagal; memulai ulang rpcd dari postinst terbukti di hardware 24.10.8 mematikan ubus total sesudah install (LuCI Unable to establish ubus connection) sampai reboot. Kini keduanya hanya reload rpcd (SIGHUP, plus SIGHUP langsung bila objek optimasi-starlink belum terdaftar) agar plugin/ACL terdaftar tanpa memutus ubus/sesi LuCI; sesudah pasang cukup segarkan LuCI. Tema panel tetap gelap Navy + LED Auto dan kartu/banner aplikasi LuCI lain mengikuti latar tema."
   echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.6 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
   echo "- Tiap run menerbitkan Release baru bertag unik; Release lama tetap tersimpan di GitHub; builder tidak pernah menghapus atau menimpa hasil apa pun, penghapusan hanya manual oleh pemilik repo."
@@ -127,7 +136,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo
   echo "Panel DzaWrt: dependensi luci-base, coreutils-base64, coreutils-mkfifo, coreutils-timeout, jsonfilter, curl terpasang otomatis; sesudah pasang, panel ada di menu Status LuCI."
   echo
-  echo "Optimasi Starlink: pasang sepasang optimasi-starlink + luci-app-optimasi-starlink; dependensi sqm-scripts, kmod-sched-cake, ip, luci-base terpasang otomatis. Lalu LuCI > Services > Optimasi Starlink > nyalakan Saklar Utama > nyalakan fitur satu-satu dan sesuaikan kecepatan SQM dengan paket Starlink. DNS Cepat dilewati otomatis bila AdGuard Home aktif."
+  echo "Optimasi Starlink: pasang sepasang optimasi-starlink + luci-app-optimasi-starlink; dependensi sqm-scripts, kmod-sched-cake, ip, luci-base terpasang otomatis. Lalu LuCI > Services > Optimasi Starlink > nyalakan Saklar Utama > nyalakan fitur satu-satu dan sesuaikan kecepatan SQM dengan paket Starlink. DNS Cepat dilewati otomatis bila AdGuard Home aktif. Perbaikan 1.0-r7: backend rpcd dipaksa executable di dalam package (PKG_FILE_MODES + chmod postinst + gerbang staging), karena mode 644 dari checkout membuat rpcd melewati plugin dan LuCI menampilkan RPCError Object not found."
   echo
   echo "## Kelemahan / belum teruji"
   echo
