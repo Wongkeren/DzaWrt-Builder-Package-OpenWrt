@@ -85,7 +85,7 @@ Langkah: pasang package `dzawrt` seperti langkah umum → segarkan LuCI → pane
 
 - Package belum ditandatangani feed sendiri; instalasi `.apk` manual mungkin memerlukan opsi `--allow-untrusted`.
 - Build yang sukses bukan bukti fungsi di semua hardware. Uji di router Anda, utamanya versi 24.10.8, sebelum dipakai harian.
-- Tiap run menerbitkan Release baru bertag unik per versi; Release lama tetap tersimpan di GitHub dan tidak dihapus.
+- Tiap run menerbitkan Release baru bertag unik per versi; Release lama tetap tersimpan di GitHub; builder tidak pernah menghapus atau menimpa hasil apa pun, penghapusan hanya manual oleh pemilik repo.
 - Cadangkan konfigurasi router sebelum memasang package baru.
 
 ## Dukungan
