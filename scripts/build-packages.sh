@@ -6,15 +6,24 @@ set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-# Cabang (25.12/24.10) = deteksi patch terbaru; gagal deteksi = berhenti
-# jelas, tidak diam-diam memakai versi lama. Patch persis diterima.
+# Matrix workflow statis menyebut patch persis terbaru saat ini
+# (25.12.7 / 24.10.8). Nilai itu minimum, bukan terpaku: saat Run
+# resolver mendeteksi patch stabil terbaru resmi OpenWrt (sama seperti
+# firmware-selector.openwrt.org) yang SDK-nya benar tersedia, mis.
+# 25.12.8 bila sudah rilis. Deteksi gagal = berhenti jelas, tidak
+# diam-diam memakai versi lama. Cabang polos tetap diterima.
 case "$VERSION" in
   25.12) VERSION="$(python3 scripts/resolve-openwrt-version.py 25.12 25.12.7 sdk armsr-armv8)" ;;
+  25.12.*) VERSION="$(python3 scripts/resolve-openwrt-version.py 25.12 "$VERSION" sdk armsr-armv8)" ;;
   24.10) VERSION="$(python3 scripts/resolve-openwrt-version.py 24.10 24.10.8 sdk armsr-armv8)" ;;
-  24.10.*|25.12.*) ;;
-  *) echo "Versi tidak didukung: $VERSION (cabang 24.10 .ipk / 25.12 .apk)"; exit 1;;
+  24.10.*) VERSION="$(python3 scripts/resolve-openwrt-version.py 24.10 "$VERSION" sdk armsr-armv8)" ;;
+  *) echo "Versi tidak didukung: $VERSION (25.12.7 .apk / 24.10.8 .ipk, patch terbaru terdeteksi otomatis saat Run)"; exit 1;;
 esac
-echo "Versi OpenWrt persis: $VERSION"
+echo "Versi OpenWrt persis hasil deteksi otomatis: $VERSION"
+if [ "${DZAWRT_DRY_RUN:-}" = 1 ]; then
+  echo "Dry-run selesai: tanpa jaringan/build, versi persis $VERSION."
+  exit 0
+fi
 umask 022
 
 # Ulangi tahap jaringan yang gagal sesaat.
@@ -112,6 +121,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "## Hasil build"
   echo
   echo "- Package OpenWrt $VERSION format .$ext, dibangun dengan SDK resmi OpenWrt $VERSION."
+  echo "- Versi persis hasil deteksi otomatis saat Run: $VERSION (patch stabil terbaru resmi OpenWrt, sama seperti firmware-selector.openwrt.org; matrix workflow statis menyebut patch terbaru saat file workflow ditulis, 25.12.7/24.10.8, tetapi build ini memakai hasil deteksi $VERSION dan tag Release menyebut $VERSION). Minimum tidak pernah di bawah 25.12.7 / 24.10.8; deteksi gagal membuat build berhenti jelas."
   for f in *.$ext; do echo "- File: \`$f\` ($(du -h "$f" | cut -f1))"; done
   echo "- Tanggal build (UTC): $(date -u '+%Y-%m-%d %H:%M')"
   echo
@@ -121,7 +131,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "- jarviswrt 2.9-r6: pola mesin saja tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah; kontrol layanan OpenClash/Tomato/Nikki/AdGuard Home/firewall/rpcd/uhttpd tetap."
   echo "- optimasi-starlink 1.0-r7: DNS Cepat (Google + Quad9 paralel) dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, saklar utama bawaan OFF."
   echo "- Panel DzaWrt 1.2.9-r4: pasang tanpa reboot. Postinst luci-app-optimasi-starlink sebelumnya memulai ulang rpcd dan jalur panel dzawrt punya cadangan memulai ulang rpcd bila reload gagal; memulai ulang rpcd dari postinst terbukti di hardware 24.10.8 mematikan ubus total sesudah install (LuCI Unable to establish ubus connection) sampai reboot. Kini keduanya hanya reload rpcd (SIGHUP, plus SIGHUP langsung bila objek optimasi-starlink belum terdaftar) agar plugin/ACL terdaftar tanpa memutus ubus/sesi LuCI; sesudah pasang cukup segarkan LuCI. Tema panel tetap gelap Navy + LED Auto dan kartu/banner aplikasi LuCI lain mengikuti latar tema."
-  echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: 24.10.8 memakai .ipk, 25.12.7 memakai .apk. Release ini khusus OpenWrt $VERSION; jangan dipasang di versi lain."
+  echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: cabang 24.10 memakai .ipk, cabang 25.12 memakai .apk. Release ini khusus OpenWrt $VERSION persis; jangan dipasang di versi lain."
   echo "- Tiap run menerbitkan Release baru bertag unik; Release lama tetap tersimpan di GitHub; builder tidak pernah menghapus atau menimpa hasil apa pun, penghapusan hanya manual oleh pemilik repo."
   echo
   echo "## Syarat dan langkah pasang"
@@ -148,7 +158,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
   echo "- JarvisWrt terpasang dengan saklar Remote OFF; nyalakan manual dari menu jarviswrt."
   echo "- Optimasi Starlink belum terbukti di hardware Starlink asli (baru uji sandbox); kecepatan SQM wajib disesuaikan paket Starlink dan pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi."
-  echo "- Uji hardware package ini utamanya di 24.10.8; 25.12.7 belum uji hardware."
+  echo "- Uji hardware package ini utamanya di cabang 24.10; cabang 25.12 belum uji hardware."
   echo
   echo "## SHA256"
   echo

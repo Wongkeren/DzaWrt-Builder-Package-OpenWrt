@@ -8,7 +8,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 - Pengembangan package OpenWrt gaya resmi (engine + aplikasi LuCI)
 - Remote manajemen router lokal dan jarak jauh
-- Build multi-versi: OpenWrt 24.10.8 (.ipk) dan 25.12.7 (.apk)
+- Build multi-versi: OpenWrt 24.10.8 (.ipk) dan 25.12.7 (.apk) — patch terbaru terdeteksi otomatis saat Run (bila 25.12.8 rilis, otomatis memakai 25.12.8)
 - Otomasi build dan rilis yang rapi dan dapat diulang
 
 ## Package yang dibangun
@@ -100,4 +100,4 @@ Pertanyaan, laporan masalah, dan permintaan fitur silakan dibuka melalui tab **I
 ## Optimasi Starlink (dibuat oleh DzaWrt)
 
 Package `optimasi-starlink` + `luci-app-optimasi-starlink` 1.0-r7, pilihan bawaan mati, saklar utama OFF. Setiap optimasi bisa ON/OFF sendiri: SQM cake, DNS Google + Quad9 (dilewati bila AdGuard Home aktif), rute dish siap bypass, MTU aman, pantau dish. Menu LuCI Services → Optimasi Starlink, bahasa Indonesia. Kelemahan: kecepatan SQM wajib disesuaikan paket Starlink; pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi; belum terbukti di hardware Starlink asli.
-Deteksi versi otomatis: pilihan cabang (25.12 / 24.10) memeriksa rilis resmi OpenWrt saat Run dan memakai patch stabil terbaru yang ImageBuilder/ASU/SDK-nya benar tersedia; catatan Release menyebut versi persisnya. Bila deteksi gagal, build berhenti dengan pesan error jelas menyebut sumber yang gagal — tidak diam-diam memakai versi lama. Perbaiki lewat sumber cadangan `DZAWRT_VERSION_SOURCES` atau pilih versi patch persis.
+Deteksi versi otomatis: matrix workflow GitHub bersifat statis (tidak bisa berubah sendiri), jadi matrix menyebut patch persis terbaru saat ini — **25.12.7** (.apk) dan **24.10.8** (.ipk), dan kedua versi itu tampil pada nama job/step saat Run. Nilai itu minimum, bukan terpaku: saat Run, builder memeriksa rilis resmi OpenWrt (sama seperti yang tampil di firmware-selector.openwrt.org / downloads.openwrt.org) dan memakai patch stabil terbaru yang SDK-nya benar tersedia — bila 25.12.8 sudah rilis, build otomatis memakai 25.12.8 walaupun matrix masih tertulis 25.12.7, dan tag/judul Release serta catatan Release menyebut versi persis hasil deteksi itu (tag `package-25.12.8-<tanggal>-run<id>`). Minimum tidak pernah di bawah 25.12.7 / 24.10.8. Bila deteksi gagal, build berhenti dengan pesan error jelas menyebut sumber yang gagal — tidak diam-diam memakai versi lama. Perbaiki lewat cek sumber resmi atau sumber cadangan `DZAWRT_VERSION_SOURCES`.
