@@ -23,8 +23,8 @@ Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, d
 
 | OpenWrt | Format | Release |
 |---|---|---|
-| 24.10.8 | .ipk | latest-package-24.10.8 |
-| 25.12.6 | .apk | latest-package-25.12.6 |
+| 24.10.8 | .ipk | package-24.10.8-<tanggal>-run<id> |
+| 25.12.6 | .apk | package-25.12.6-<tanggal>-run<id> |
 
 Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / jarviswrt / dzawrt / optimasi-starlink.
 
@@ -85,7 +85,7 @@ Langkah: pasang package `dzawrt` seperti langkah umum → segarkan LuCI → pane
 
 - Package belum ditandatangani feed sendiri; instalasi `.apk` manual mungkin memerlukan opsi `--allow-untrusted`.
 - Build yang sukses bukan bukti fungsi di semua hardware. Uji di router Anda, utamanya versi 24.10.8, sebelum dipakai harian.
-- Build sukses mengganti rilis lama per versi; hanya rilis terbaru yang dipertahankan.
+- Tiap run menerbitkan Release baru bertag unik per versi; Release lama tetap tersimpan di GitHub dan tidak dihapus.
 - Cadangkan konfigurasi router sebelum memasang package baru.
 
 ## Dukungan
