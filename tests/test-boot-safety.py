@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uji sandbox boot-safety panel dzawrt 1.2.9-r5 + Optimasi 1.0-r8.
+"""Uji sandbox boot-safety panel dzawrt 1.2.9-r6 + Optimasi 1.0-r8.
 
 Simulasi rootfs OpenWrt: stub uci (state JSON), stub init.d yang
 mencatat setiap panggilan layanan, stub ubus yang mencatat bila
@@ -47,8 +47,8 @@ eng = (PB / 'optimasi-starlink/files/optimasi-starlink').read_text()
 init = (PB / 'optimasi-starlink/files/optimasi-starlink.init').read_text()
 ucidef = (PB / 'dzawrt/files/99-dzawrt-panel').read_text()
 
-check('versi dzawrt 1.2.9-r5, optimasi+luci 1.0-r8',
-      'PKG_RELEASE:=5' in dz_mk and 'PKG_RELEASE:=8' in eng_mk
+check('versi dzawrt 1.2.9-r6, optimasi+luci 1.0-r8',
+      'PKG_RELEASE:=6' in dz_mk and 'PKG_RELEASE:=8' in eng_mk
       and 'PKG_RELEASE:=8' in luci_mk and 'VERSION="1.0-r8"' in eng)
 
 

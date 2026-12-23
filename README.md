@@ -16,7 +16,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
 - **jarviswrt 2.9-r6** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
-- **dzawrt 1.2.9-r5** — panel DzaWrt, postinst/boot ringan tanpa restart layanan sinkron.
+- **dzawrt 1.2.9-r6** — panel DzaWrt, postinst/boot ringan tanpa restart layanan sinkron.
 - **optimasi-starlink + luci-app-optimasi-starlink 1.0-r8** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, saklar utama bawaan OFF; DNS Cepat dilewati bila AdGuard Home aktif; apply boot di latar berbatas waktu dan idempotent.
 
 ## Versi dan format

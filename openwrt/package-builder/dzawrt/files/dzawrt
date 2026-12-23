@@ -4878,10 +4878,12 @@ header, header.fixed, .main > header {
 }
 .ifacebadge *, .ifacebadge span, .ifacebadge strong { color: var(--dz-tx) !important; }
 
-/* OpenClash: banner & kartu (putih/abu terang jadi navy gradient) */
+/* OpenClash: banner & kartu (putih/abu terang jadi navy gradient).
+   Tomato Tunnel dikecualikan total: banner Dashboard/Settings memakai gaya aslinya. */
 .oc .card, .oc .oc-card, .oc-card, .oc .box, .oc .panel,
 .oc [class*="card"], .oc [class*="panel"], .oc [class*="banner"],
-div[class*="banner"], div[class*="notice"] {
+#maincontent:not(:has([class*="tt-"],[class*="tomato"])) div[class*="banner"]:not([class*="dz"]),
+#maincontent:not(:has([class*="tt-"],[class*="tomato"])) div[class*="notice"]:not([class*="dz"]) {
   background-color: transparent !important;
   background-image: var(--dz-g-card) !important;
   background-size: var(--dz-sz-s) !important;
@@ -4889,7 +4891,9 @@ div[class*="banner"], div[class*="notice"] {
   color: var(--dz-txc) !important;
   border-color: var(--dz-line2) !important;
 }
-.oc [class*="card"] *, .oc [class*="panel"] *, div[class*="banner"] * { color: var(--dz-txc) !important; }
+.oc [class*="card"] *, .oc [class*="panel"] *,
+#maincontent:not(:has([class*="tt-"],[class*="tomato"])) div[class*="banner"]:not([class*="dz"]) *,
+#maincontent:not(:has([class*="tt-"],[class*="tomato"])) div[class*="notice"]:not([class*="dz"]) * { color: var(--dz-txc) !important; }
 
 /* Teks di atas gradasi: selalu putih + bayangan tipis supaya terbaca di SEMUA tema.
    (Tema putih memakai warna teks gelap untuk panel putih, jadi teks di sidebar aktif /
@@ -4904,43 +4908,36 @@ div[class*="banner"], div[class*="notice"] {
 .main-left .nav li:hover > a, .main-left .nav li:hover > a *,
 .menu-item.active, .menu-item.active *,
 header #dza-menu a, header #dza-menu a *,
-div[class*="notice"] *, div[class*="banner"] * {
+#maincontent:not(:has([class*="tt-"],[class*="tomato"])) div[class*="notice"]:not([class*="dz"]) *,
+#maincontent:not(:has([class*="tt-"],[class*="tomato"])) div[class*="banner"]:not([class*="dz"]) * {
   color: #ffffff !important;
   fill: #ffffff !important;
   text-shadow: 0 1px 2px rgba(0,0,0,.55);
 }
 
 
-/* Aplikasi LuCI lain (Tomato Tunnel, Nikki, OpenClash, dll.): wadah/kartu/banner
-   bawaan aplikasi yang putih mengikuti panel tema. Panel berwarna DzaWrt sendiri
-   (kelas dz*) tidak disentuh. Selektor spesifik + !important menang atas CSS aplikasi. */
-html body #maincontent .card:not([class*="dz"]),
-html body #maincontent .panel:not([class*="dz"]),
-html body #maincontent .box:not([class*="dz"]),
-html body #maincontent .well:not([class*="dz"]),
-html body #maincontent .hero:not([class*="dz"]),
-html body #maincontent .banner:not([class*="dz"]),
-html body #maincontent .notice:not([class*="dz"]),
-html body #maincontent .alert:not([class*="dz"]),
-html body #maincontent .toolbar:not([class*="dz"]),
-html body #maincontent [class*="card"]:not([class*="dz"]):not([class*="ttm"]),
-html body #maincontent [class*="panel"]:not([class*="dz"]):not([class*="ttm"]),
-html body #maincontent [class*="banner"]:not([class*="dz"]),
-html body #maincontent [class*="hero"]:not([class*="dz"]),
-html body #maincontent [class*="notice"]:not([class*="dz"]),
-html body #maincontent [class*="tomato"]:not([class*="dz"]),
-html body #maincontent [class*="tt-"]:not([class*="dz"]):not([class*="ttm"]) {
+/* Aplikasi LuCI lain (Nikki, OpenClash, dll.): wadah/kartu/banner bawaan
+   aplikasi yang putih mengikuti panel tema. Panel DzaWrt (dz*) dan
+   Tomato Tunnel (tt-*/tomato*) tidak disentuh sama sekali. */
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .card:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .panel:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .box:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .well:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .hero:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .banner:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .notice:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .alert:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) .toolbar:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) [class*="card"]:not([class*="dz"]):not([class*="ttm"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) [class*="panel"]:not([class*="dz"]):not([class*="ttm"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) [class*="banner"]:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) [class*="hero"]:not([class*="dz"]),
+html body #maincontent:not(:has([class*="tt-"],[class*="tomato"])) [class*="notice"]:not([class*="dz"]) {
   background-color: var(--dz-panel) !important;
   background-image: none !important;
   color: var(--dz-tx) !important;
   border-color: var(--dz-line) !important;
 }
-html body #maincontent [class*="tomato"] :not(button):not(.btn):not([class*="label"]):not([class*="badge"]),
-html body #maincontent [class*="tt-"] :not(button):not(.btn):not([class*="label"]):not([class*="badge"]) {
-  color: var(--dz-tx) !important;
-}
-html body #maincontent [class*="tomato"] small,
-html body #maincontent [class*="tt-"] small { color: var(--dz-tx3) !important; }
 
 /* Footer */
 .main-right > footer, footer { background: transparent !important; }
@@ -17674,6 +17671,12 @@ wui_install() {
   _vp="main_$(printf '%s' "$SCRIPT_VER" | tr -c 'A-Za-z0-9' '_')"
   wui_emit_menu | sed "s#dzawrtui/main#dzawrtui/$_vp#" > /usr/share/luci/menu.d/luci-app-dzawrt-ui.json
   wui_emit_js > "/www/luci-static/resources/view/dzawrtui/$_vp.js"
+  # Tema yang sudah terpasang ditulis ulang dari cascade.css.bak agar
+  # selektor lama yang bocor ke aplikasi lain hilang saat upgrade.
+  # Hanya berkas CSS, tanpa restart layanan; gagal tidak menggagalkan panel.
+  if grep -qsE 'DARK NAVY|DZA-THEME' "$CSS" 2>/dev/null; then
+    step_theme >/dev/null 2>&1 || warn "Tema lama belum dapat ditulis ulang; terapkan lagi lewat menu Tema."
+  fi
   refresh_services
   # Tanpa panggilan ubus saat install/boot awal: cukup UCI.
   _ip=$(uci -q get network.lan.ipaddr 2>/dev/null)

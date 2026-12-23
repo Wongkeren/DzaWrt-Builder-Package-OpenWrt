@@ -7,7 +7,7 @@
 # dijalankan pengguna secara sadar (Install aplikasi, Firmware, Paket,
 # dll) — fungsi sah programnya, bukan yang dijalankan postinst.
 #
-# Kemasan paket boot-safe (1.2.9-r5):
+# Kemasan paket boot-safe (1.2.9-r6):
 # - Postinst ringan pola resmi OpenWrt: tidak memasang Web UI secara
 #   sinkron, tidak me-restart/reload uhttpd/rpcd secara sinkron,
 #   tidak memanggil ubus, dan tidak menunggu apa pun. Ia hanya
@@ -43,7 +43,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzawrt
 PKG_VERSION:=1.2.9
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=DzaWrt
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -115,7 +115,7 @@ if [ -z "$$IPKG_INSTROOT" ] && [ -x /usr/bin/dzawrt ]; then
 		) </dev/null >/dev/null 2>&1 &
 	fi
 fi
-echo "Panel DzaWrt 1.2.9-r5 - dibuat oleh DzaWrt"
+echo "Panel DzaWrt 1.2.9-r6 - dibuat oleh DzaWrt"
 echo "Web UI : LuCI > Status > DzaWrt (dipasang di latar, tunggu sekitar 10 detik lalu segarkan LuCI)"
 echo "Link   : http://192.168.1.1/cgi-bin/luci/admin/status/dzawrt (port 80, sesuaikan IP router)"
 echo "Enable : dzawrt --install"
