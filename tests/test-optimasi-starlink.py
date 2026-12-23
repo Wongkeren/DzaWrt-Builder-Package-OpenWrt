@@ -33,18 +33,26 @@ build = (ROOT / 'scripts/build-packages.sh').read_text()
 check('PKG_FILE_MODES backend rpcd 0755',
       'PKG_FILE_MODES:=/usr/libexec/rpcd/optimasi-starlink:root:root:0755'
       in luci_mk)
-check('postinst chmod backend sebelum rpcd reload',
+check('postinst chmod backend sebelum reload tertunda',
       'chmod 755 /usr/libexec/rpcd/optimasi-starlink' in luci_mk
+      and '"/etc/init.d/$$s" reload' in luci_mk
       and luci_mk.index('chmod 755 /usr/libexec/rpcd/optimasi-starlink')
-      < luci_mk.index('/etc/init.d/rpcd reload'))
-check('postinst tanpa rpcd restart',
-      '\n\t/etc/init.d/rpcd restart' not in luci_mk)
+      < luci_mk.index('"/etc/init.d/$$s" reload'))
+_post = '\n'.join(
+    l for l in luci_mk.split(
+        'define Package/luci-app-optimasi-starlink/postinst')[1]
+    .split('endef')[0].splitlines()
+    if not l.lstrip().startswith('#'))
+check('postinst tanpa restart layanan dan tanpa ubus, reload '
+      'tertunda di latar',
+      'restart' not in _post and 'ubus' not in _post
+      and 'DZAWRT_RELOAD_DELAY' in _post and '&' in _post)
 check('build script chmod backend + gerbang staging executable',
       'chmod 755 sdk/package/luci-app-optimasi-starlink/root/usr/libexec/rpcd/optimasi-starlink' in build
       and 'test -x "$backend"' in build)
-check('revisi package naik 1.0-r7',
-      'PKG_RELEASE:=7' in luci_mk and 'PKG_RELEASE:=7' in eng_mk
-      and 'VERSION="1.0-r7"' in
+check('revisi package naik 1.0-r8',
+      'PKG_RELEASE:=8' in luci_mk and 'PKG_RELEASE:=8' in eng_mk
+      and 'VERSION="1.0-r8"' in
       (PB / 'optimasi-starlink/files/optimasi-starlink').read_text())
 acl = json.loads((PB / 'luci-app-optimasi-starlink/root/usr/share/rpcd/acl.d'
                   '/luci-app-optimasi-starlink.json').read_text())
@@ -85,7 +93,7 @@ with tempfile.TemporaryDirectory() as td:
         'sed -n "s/.*\\"$2\\":\\"\\([^\\"]*\\)\\".*/\\1/p")"; }\n')
     (td / 'engine').write_text(
         '#!/bin/sh\n[ "$1" = status ] && '
-        'echo \'{"version":"1.0-r7","enabled":false}\'\n')
+        'echo \'{"version":"1.0-r8","enabled":false}\'\n')
     (td / 'engine').chmod(0o755)
     src = (PB / 'luci-app-optimasi-starlink/root/usr/libexec/rpcd'
            '/optimasi-starlink').read_text()
@@ -111,7 +119,7 @@ with tempfile.TemporaryDirectory() as td:
     except ValueError:
         status = {}
     check('rpcd call status JSON valid',
-          out.returncode == 0 and status.get('version') == '1.0-r7')
+          out.returncode == 0 and status.get('version') == '1.0-r8')
 
 print('ALL PASS' if not fails else f'GAGAL: {fails}')
 sys.exit(1 if fails else 0)

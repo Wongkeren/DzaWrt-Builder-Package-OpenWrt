@@ -4,13 +4,32 @@
 # Semua perubahan bisa dibalik: nilai lama disimpan sebelum diubah.
 # DNS menghormati AdGuard Home: bila aktif,
 # DNS dilewati dan alasannya dilaporkan, tidak dipaksa.
-VERSION="1.0-r7"
+#
+# Boot-safe (1.0-r8):
+# - Apply bersifat idempotent: konfigurasi yang sudah persis seperti
+#   yang diinginkan tidak memicu restart/reload layanan apa pun, jadi
+#   reboot dengan master ON tidak me-restart sqm/dnsmasq/network/
+#   firewall (layanan membaca konfigurasi UCI yang sama saat boot).
+# - Setiap panggilan layanan dibatasi waktu (watchdog, bawaan 10
+#   detik per layanan) dan tidak pernah menggantung tanpa batas.
+# - OFF hanya membalikkan fitur yang benar-benar pernah diterapkan
+#   paket ini (penanda *.applied); konfigurasi SQM/rute milik
+#   pengguna sendiri tidak disentuh.
+# - Jalur boot tidak memanggil ubus dan tidak menunggu layanan:
+#   init script menjadwalkan apply-boot di latar (lihat init).
+VERSION="1.0-r8"
 UCI="${OS_UCI:-uci}"
 INITD="${OS_INITD:-/etc/init.d}"
 STATE="${OS_STATE:-/etc/optimasi-starlink}"
 CFG="optimasi-starlink"
 DISH_IP="192.168.100.1"
+SVC_TIMEOUT="${OS_SVC_TIMEOUT:-10}"
+case "$SVC_TIMEOUT" in ''|*[!0-9]*|0) SVC_TIMEOUT=10 ;; esac
 mkdir -p "$STATE" 2>/dev/null
+
+# Tik watchdog: pecahan detik bila sleep mendukung, selain itu 1 detik.
+if sleep 0.01 2>/dev/null; then TICK=0.2; TICKS=$((SVC_TIMEOUT * 5));
+else TICK=1; TICKS=$SVC_TIMEOUT; fi
 
 get() { "$UCI" -q get "$CFG.main.$1" 2>/dev/null; }
 on() { [ "$(get "$1")" = "1" ]; }
@@ -26,11 +45,32 @@ backup() { # backup <kunci> <nilai>
 	[ -f "$STATE/bak.$1" ] || printf '%s' "$2" > "$STATE/bak.$1"
 }
 bak() { cat "$STATE/bak.$1" 2>/dev/null; }
-svc() { [ -x "$INITD/$1" ] && "$INITD/$1" "$2" >/dev/null 2>&1; }
+
+# Panggil layanan dengan batas waktu keras: proses yang melewati
+# SVC_TIMEOUT detik dihentikan (TERM, lalu KILL). Selalu kembali 0
+# agar satu layanan lambat tidak menggagalkan apply fitur lain.
+svc() { # svc <layanan> <aksi>
+	local p i
+	[ -x "$INITD/$1" ] || return 0
+	"$INITD/$1" "$2" >/dev/null 2>&1 &
+	p=$!; i=0
+	while kill -0 "$p" 2>/dev/null && [ "$i" -lt "$TICKS" ]; do
+		sleep "$TICK" 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+	if kill -0 "$p" 2>/dev/null; then
+		kill -TERM "$p" 2>/dev/null
+		sleep 1
+		kill -KILL "$p" 2>/dev/null
+	fi
+	wait "$p" 2>/dev/null
+	return 0
+}
 
 dns_owner() {
 	# Siapa pegang DNS sekarang? AdGuard Home aktif menang.
-	if [ -f /etc/config/AdGuardHome ] && pgrep -f AdGuardHome >/dev/null 2>&1; then
+	if [ -f /etc/config/AdGuardHome ] && command -v pgrep >/dev/null 2>&1 \
+	   && pgrep -f AdGuardHome >/dev/null 2>&1; then
 		echo "AdGuard Home"; return
 	fi
 	echo ""
@@ -43,6 +83,22 @@ apply_sqm() { # $1=1/0
 	case "$ul" in ''|*[!0-9]*) ul=20000;; esac
 	sec=$("$UCI" -q show sqm 2>/dev/null | sed -n "s/^sqm\.\([^.=]*\)=queue$/\1/p" | head -1)
 	if [ "$1" = 1 ]; then
+		# Sudah diterapkan dan konfigurasi persis: jangan restart.
+		# Penanda warisan r7 (sqm.created/cadangan) juga diakui agar
+		# upgrade r7 ke r8 tidak me-restart SQM sekali pun.
+		if [ -n "$sec" ] && { [ -f "$STATE/sqm.applied" ] \
+		   || [ -f "$STATE/sqm.created" ] \
+		   || [ -f "$STATE/bak.sqm_enabled" ]; } \
+		   && [ "$("$UCI" -q get "sqm.$sec.enabled" 2>/dev/null)" = 1 ] \
+		   && [ "$("$UCI" -q get "sqm.$sec.interface" 2>/dev/null)" = "$iface" ] \
+		   && [ "$("$UCI" -q get "sqm.$sec.download" 2>/dev/null)" = "$dl" ] \
+		   && [ "$("$UCI" -q get "sqm.$sec.upload" 2>/dev/null)" = "$ul" ] \
+		   && [ "$("$UCI" -q get "sqm.$sec.qdisc" 2>/dev/null)" = cake ] \
+		   && [ "$("$UCI" -q get "sqm.$sec.script" 2>/dev/null)" = piece_of_cake.qos ] \
+		   && [ "$("$UCI" -q get "sqm.$sec.linklayer" 2>/dev/null)" = none ]; then
+			echo 1 > "$STATE/sqm.applied"
+			return 0
+		fi
 		if [ -z "$sec" ]; then
 			"$UCI" set sqm.starlink=queue; sec=starlink
 			echo "$sec" > "$STATE/sqm.created"
@@ -55,16 +111,31 @@ apply_sqm() { # $1=1/0
 		"$UCI" set "sqm.$sec.qdisc=cake"
 		"$UCI" set "sqm.$sec.script=piece_of_cake.qos"
 		"$UCI" set "sqm.$sec.linklayer=none"
+		echo 1 > "$STATE/sqm.applied"
 		"$UCI" commit sqm; svc sqm restart
 	else
-		[ -n "$sec" ] || return 0
+		# OFF hanya membalikkan yang pernah diterapkan paket ini
+		# (penanda r8, atau penanda/cadangan warisan r7).
+		[ -f "$STATE/sqm.applied" ] || [ -f "$STATE/sqm.created" ] \
+			|| [ -f "$STATE/bak.sqm_enabled" ] || return 0
+		[ -n "$sec" ] || { rm -f "$STATE/sqm.applied" "$STATE/sqm.created" "$STATE/bak.sqm_enabled"; return 0; }
 		if [ -f "$STATE/sqm.created" ]; then
-			"$UCI" -q delete "sqm.$sec"; rm -f "$STATE/sqm.created"
+			"$UCI" -q delete "sqm.$sec"
+			"$UCI" commit sqm; svc sqm stop
+		elif [ "$(bak sqm_enabled)" = 1 ]; then
+			# SQM pengguna sendiri memang aktif sebelum paket ini:
+			# kembalikan aktif, jangan dimatikan.
+			"$UCI" set "sqm.$sec.enabled=1"
+			"$UCI" commit sqm; svc sqm restart
 		else
-			"$UCI" set "sqm.$sec.enabled=$(bak sqm_enabled)"
-			[ -n "$(bak sqm_enabled)" ] || "$UCI" -q delete "sqm.$sec.enabled"
+			if [ -n "$(bak sqm_enabled)" ]; then
+				"$UCI" set "sqm.$sec.enabled=$(bak sqm_enabled)"
+			else
+				"$UCI" -q delete "sqm.$sec.enabled"
+			fi
+			"$UCI" commit sqm; svc sqm stop
 		fi
-		"$UCI" commit sqm; svc sqm stop
+		rm -f "$STATE/sqm.applied" "$STATE/sqm.created" "$STATE/bak.sqm_enabled"
 	fi
 }
 
@@ -78,6 +149,13 @@ apply_dns() { # $1=1/0 ; cetak alasan bila dilewati
 	sec=$("$UCI" -q show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p" | head -1)
 	[ -n "$sec" ] || sec="cfg01411c"
 	if [ "$1" = 1 ]; then
+		# Sudah diterapkan dan daftar server persis: jangan restart.
+		if [ -f "$STATE/dns.applied" ] \
+		   && [ "$("$UCI" -q get "dhcp.$sec.server" 2>/dev/null)" = "8.8.8.8 8.8.4.4 9.9.9.9 149.112.112.112" ] \
+		   && [ "$("$UCI" -q get "dhcp.$sec.noresolv" 2>/dev/null)" = 1 ] \
+		   && [ "$("$UCI" -q get "dhcp.$sec.allservers" 2>/dev/null)" = 1 ]; then
+			return 0
+		fi
 		backup dns_server "$("$UCI" -q get "dhcp.$sec.server" 2>/dev/null)"
 		backup dns_noresolv "$("$UCI" -q get "dhcp.$sec.noresolv" 2>/dev/null)"
 		backup dns_allservers "$("$UCI" -q get "dhcp.$sec.allservers" 2>/dev/null)"
@@ -95,18 +173,26 @@ apply_dns() { # $1=1/0 ; cetak alasan bila dilewati
 		for s in $(bak dns_server); do "$UCI" add_list "dhcp.$sec.server=$s"; done
 		if [ -n "$(bak dns_noresolv)" ]; then "$UCI" set "dhcp.$sec.noresolv=$(bak dns_noresolv)"; else "$UCI" -q delete "dhcp.$sec.noresolv"; fi
 		if [ -n "$(bak dns_allservers)" ]; then "$UCI" set "dhcp.$sec.allservers=$(bak dns_allservers)"; else "$UCI" -q delete "dhcp.$sec.allservers"; fi
-		rm -f "$STATE/dns.applied"
+		rm -f "$STATE/dns.applied" "$STATE/bak.dns_server" \
+			"$STATE/bak.dns_noresolv" "$STATE/bak.dns_allservers"
 	fi
 	"$UCI" commit dhcp; svc dnsmasq restart
 }
 
 apply_bypass() { # rute statis ke dish, siap bypass mode
 	if [ "$1" = 1 ]; then
+		if [ -f "$STATE/bypass.applied" ] \
+		   && [ "$("$UCI" -q get network.starlink_dish.interface 2>/dev/null)" = wan ] \
+		   && [ "$("$UCI" -q get network.starlink_dish.target 2>/dev/null)" = "$DISH_IP/32" ]; then
+			return 0
+		fi
 		"$UCI" set network.starlink_dish=route
 		"$UCI" set network.starlink_dish.interface=wan
 		"$UCI" set "network.starlink_dish.target=$DISH_IP/32"
 		echo 1 > "$STATE/bypass.applied"
 	else
+		# Hanya hapus rute yang dibuat paket ini.
+		[ -f "$STATE/bypass.applied" ] || return 0
 		"$UCI" -q delete network.starlink_dish
 		rm -f "$STATE/bypass.applied"
 	fi
@@ -120,6 +206,11 @@ apply_mtu() { # MTU 1500 + MSS clamp di zona wan
 		[ "$("$UCI" -q get "firewall.$z.name" 2>/dev/null)" = "wan" ] && sec=$z
 	done
 	if [ "$1" = 1 ]; then
+		if [ -f "$STATE/mtu.applied" ] \
+		   && [ "$("$UCI" -q get network.wan.mtu 2>/dev/null)" = 1500 ] \
+		   && { [ -z "$sec" ] || [ "$("$UCI" -q get "firewall.$sec.mtu_fix" 2>/dev/null)" = 1 ]; }; then
+			return 0
+		fi
 		backup wan_mtu "$("$UCI" -q get network.wan.mtu 2>/dev/null)"
 		"$UCI" set network.wan.mtu=1500; "$UCI" commit network
 		if [ -n "$sec" ]; then
@@ -135,7 +226,7 @@ apply_mtu() { # MTU 1500 + MSS clamp di zona wan
 			if [ -n "$(bak fw_mtu_fix)" ]; then "$UCI" set "firewall.$sec.mtu_fix=$(bak fw_mtu_fix)"; else "$UCI" -q delete "firewall.$sec.mtu_fix"; fi
 			"$UCI" commit firewall
 		fi
-		rm -f "$STATE/mtu.applied"
+		rm -f "$STATE/mtu.applied" "$STATE/bak.wan_mtu" "$STATE/bak.fw_mtu_fix"
 	fi
 	svc firewall reload
 }
@@ -165,7 +256,7 @@ EOF
 }
 
 case "$1" in
-	apply) apply_all ;;
+	apply|apply-boot) apply_all ;;
 	status) status_json ;;
 	version) echo "Optimasi Starlink $VERSION — dibuat oleh DzaWrt" ;;
 	*) echo "Optimasi Starlink $VERSION — dibuat oleh DzaWrt"; echo "Pakai: optimasi-starlink apply|status|version" ;;

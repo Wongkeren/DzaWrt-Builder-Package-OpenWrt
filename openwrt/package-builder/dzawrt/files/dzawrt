@@ -25,6 +25,26 @@ umask 022
 
 B=/root/.dzawrt-files/backup
 
+# Jadwalkan aksi layanan di latar dengan batas waktu keras. Dipakai
+# jalur install/boot agar tidak ada restart/reload uhttpd/rpcd yang
+# sinkron menahan install, boot, atau LuCI, dan tidak ada tunggu
+# tanpa batas. Reload saja (SIGHUP): restart rpcd dari postinst
+# terbukti mematikan ubus total sampai reboot.
+dz_deferred_svc() { # $1=layanan $2=aksi
+  [ -x "/etc/init.d/$1" ] || return 0
+  (
+    sleep "${DZ_RELOAD_DELAY:-2}"
+    "/etc/init.d/$1" "$2" >/dev/null 2>&1 &
+    _p=$!; _i=0
+    while kill -0 "$_p" 2>/dev/null && [ "$_i" -lt 10 ]; do
+      sleep 1; _i=$((_i + 1))
+    done
+    kill -TERM "$_p" 2>/dev/null; sleep 1; kill -KILL "$_p" 2>/dev/null
+    wait "$_p" 2>/dev/null
+  ) </dev/null >/dev/null 2>&1 3<&- &
+  return 0
+}
+
 # Semua data DzaWrt berada di satu folder tersembunyi: /root/.dzawrt-files
 # Data dari versi lama (tercecer di /root) dipindahkan otomatis, tidak dihapus.
 dz_migrate() {
@@ -49,7 +69,7 @@ dz_migrate() {
     if [ -e "$_d" ]; then echo "Catatan: $_s dibiarkan karena $_d sudah ada." >&2
     else mv "$_s" "$_d"; fi
   done
-  if [ "$_ch" = 1 ] && [ -x /etc/init.d/mmsms-calllog ]; then /etc/init.d/mmsms-calllog restart >/dev/null 2>&1; fi
+  if [ "$_ch" = 1 ]; then dz_deferred_svc mmsms-calllog restart; fi
   return 0
 }
 case "$1" in -h|--help) ;; *) dz_migrate ;; esac
@@ -739,23 +759,32 @@ revert() {
   return 0
 }
 
-# pastikan berkas LuCI bisa dibaca web server (juga memperbaiki sisa instalasi lama)
+# Pastikan berkas DzaWrt bisa dibaca web server. Hanya berkas milik
+# DzaWrt yang disentuh (umask 022 di awal skrip menjaga sisanya);
+# tidak ada find/chmod massal ke seluruh pohon LuCI yang bisa
+# menahan install/boot di perangkat lambat.
 fix_web_perms() {
-  for _wp in /www/luci-static /usr/share/luci /usr/share/ucode/luci /usr/share/rpcd/acl.d; do
-    [ -d "$_wp" ] || continue
-    find "$_wp" -type d -exec chmod a+rx {} +
-    find "$_wp" -type f -exec chmod a+r {} +
+  for _wp in /www/luci-static /usr/share/luci /usr/share/ucode/luci \
+             /usr/share/rpcd/acl.d /usr/share/luci/menu.d \
+             /www/luci-static/resources/view/dzawrtui \
+             /www/luci-static/resources/view/dzawrt; do
+    [ -d "$_wp" ] && chmod a+rx "$_wp" 2>/dev/null
   done
+  for _wf in /usr/share/rpcd/acl.d/dzawrt-*.json \
+             /usr/share/rpcd/acl.d/luci-app-dzawrt-ui.json \
+             /usr/share/luci/menu.d/luci-app-dzawrt-ui.json \
+             /www/luci-static/resources/view/dzawrtui/*.js \
+             /www/luci-static/resources/view/dzawrt/*.js; do
+    [ -f "$_wf" ] && chmod a+r "$_wf" 2>/dev/null
+  done
+  [ -f /usr/libexec/rpcd/dzawrt-ui ] && chmod 755 /usr/libexec/rpcd/dzawrt-ui 2>/dev/null
   return 0
 }
 
-# panel web berkomunikasi lewat rpcd: di mode web muat ulang ditunda di latar,
-# supaya hasil proses sempat tampil dan skrip tidak tertahan
-rpcd_reload() {
-  if [ -n "$DZ_WEB" ]; then ( sleep 3; /etc/init.d/rpcd reload ) </dev/null >/dev/null 2>&1 3<&- &
-  else /etc/init.d/rpcd reload >/dev/null 2>&1; fi
-  return 0
-}
+# Muat ulang rpcd selalu ditunda di latar berbatas waktu (reload
+# saja, tidak pernah restart, tidak pernah sinkron), supaya hasil
+# proses sempat tampil dan install/boot/LuCI tidak tertahan.
+rpcd_reload() { dz_deferred_svc rpcd reload; }
 
 refresh_services_raw() {
   fix_web_perms
@@ -763,8 +792,10 @@ refresh_services_raw() {
   [ -x /etc/dza-ovr-guard.sh ] && /etc/dza-ovr-guard.sh
   rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
   rpcd_reload
-  # dari panel web: jangan restart uhttpd, halaman yang sedang dipakai ikut terputus
-  [ "$DZ_WEB" = "1" ] || /etc/init.d/uhttpd restart >/dev/null 2>&1
+  # uhttpd cukup reload tertunda di latar, tidak pernah restart
+  # sinkron. Dari panel web dilewati agar halaman yang sedang
+  # dipakai tidak terputus.
+  [ "$DZ_WEB" = "1" ] || dz_deferred_svc uhttpd reload
   return 0
 }
 refresh_services() { PORTS_F=""; fx_spin "Memuat ulang layanan LuCI" refresh_services_raw; }
@@ -9892,6 +9923,10 @@ run_unstep() {
 pause() {
   PORTS_F=""   # isi berkas bisa berubah setelah aksi: cari ulang sekali
   DZ_KIND=pause
+  # Mode otomatis / non-interaktif (postinst, boot, pipe): jangan
+  # pernah menunggu input.
+  [ -n "$DZ_AUTO" ] && return 0
+  [ -t 0 ] || return 0
   printf '\n  %sTekan Enter untuk lanjut...%s ' "$C_DIM" "$N"
   read -r _x
 }
@@ -16470,8 +16505,21 @@ rm -rf "$D"
 rm -f /usr/libexec/rpcd/dzawrt-ui /usr/share/rpcd/acl.d/luci-app-dzawrt-ui.json /usr/share/luci/menu.d/luci-app-dzawrt-ui.json
 rm -rf /www/luci-static/resources/view/dzawrtui /usr/lib/.dzwui
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
-/etc/init.d/rpcd reload >/dev/null 2>&1
-/etc/init.d/uhttpd restart >/dev/null 2>&1
+# Reload tertunda di latar berbatas waktu; tidak ada restart layanan
+# sinkron dan tidak ada panggilan ubus saat panel dicopot.
+for s in rpcd uhttpd; do
+  [ -x "/etc/init.d/$s" ] || continue
+  (
+    sleep "${DZ_RELOAD_DELAY:-2}"
+    "/etc/init.d/$s" reload >/dev/null 2>&1 &
+    p=$!; i=0
+    while kill -0 "$p" 2>/dev/null && [ "$i" -lt 10 ]; do
+      sleep 1; i=$((i + 1))
+    done
+    kill -TERM "$p" 2>/dev/null; sleep 1; kill -KILL "$p" 2>/dev/null
+    wait "$p" 2>/dev/null
+  ) </dev/null >/dev/null 2>&1 &
+done
 rm -f /tmp/.dzwui-rm.sh
 __DZW_REMOVE__
 }
@@ -17627,8 +17675,8 @@ wui_install() {
   wui_emit_menu | sed "s#dzawrtui/main#dzawrtui/$_vp#" > /usr/share/luci/menu.d/luci-app-dzawrt-ui.json
   wui_emit_js > "/www/luci-static/resources/view/dzawrtui/$_vp.js"
   refresh_services
-  _ip=$(ubus call network.interface.lan status 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null)
-  [ -n "$_ip" ] || _ip=$(uci -q get network.lan.ipaddr 2>/dev/null)
+  # Tanpa panggilan ubus saat install/boot awal: cukup UCI.
+  _ip=$(uci -q get network.lan.ipaddr 2>/dev/null)
   _ip=${_ip%% *}; _ip=${_ip%%/*}; [ -n "$_ip" ] || _ip="IP-router"
   printf '\n'; ok "Buka: http://$_ip/cgi-bin/luci/admin/status/dzawrt"
   if rescue_install "$_src"; then

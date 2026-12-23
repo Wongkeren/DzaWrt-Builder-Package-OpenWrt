@@ -1,0 +1,18 @@
+#!/bin/sh
+# Panel DzaWrt — dibuat oleh DzaWrt.
+# Boot pertama image offline: jadwalkan pemasangan Web UI di latar
+# berbatas waktu lalu keluar seketika (berkas uci-defaults ini
+# dihapus sistem sesudah jalan), jadi boot dan LuCI tidak tertahan.
+# Tidak ada restart layanan sinkron dan tidak ada panggilan ubus.
+[ -x /usr/bin/dzawrt ] || exit 0
+[ -f /usr/lib/.dzwui/core.dat ] && exit 0
+mkdir /tmp/.dzawrt-pkg-install.lock 2>/dev/null || exit 0
+(
+	trap 'rmdir /tmp/.dzawrt-pkg-install.lock 2>/dev/null' EXIT
+	sleep "${DZAWRT_BOOT_DELAY:-5}"
+	cp /usr/bin/dzawrt /tmp/.dzawrt-pkg-install.sh 2>/dev/null || exit 0
+	chmod 700 /tmp/.dzawrt-pkg-install.sh
+	DZ_NOFX=1 DZ_AUTO=1 timeout "${DZAWRT_INSTALL_TIMEOUT:-90}" sh /tmp/.dzawrt-pkg-install.sh --install </dev/null >/tmp/dzawrt-install.log 2>&1
+	rm -f /tmp/.dzawrt-pkg-install.sh
+) </dev/null >/dev/null 2>&1 &
+exit 0
