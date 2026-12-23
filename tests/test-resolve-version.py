@@ -22,4 +22,10 @@ with tempfile.TemporaryDirectory() as td:
     r = run({'DZAWRT_VERSION_LISTING_FILE':str(f),'DZAWRT_SKIP_VERIFY':'1'},'25.12','25.12.6')
     assert r.returncode!=0 and '25.12.7' in r.stderr, r.stdout+r.stderr
     print('PASS lantai-minimum-25.12.7')
+# Regresi run #14: nama SDK memuat versi gcc beda per cabang
+# (24.10 gcc-13.3.0, 25.12 gcc-14.3.0); resolver tidak boleh
+# menghardcode satu versi gcc saat memeriksa ketersediaan SDK.
+src = (ROOT/'scripts/resolve-openwrt-version.py').read_text()
+assert 'gcc-14.3.0_musl' not in src and 'gcc-13.3.0_musl' not in src
+print('PASS sdk-gcc-tidak-dihardcode')
 print('ALL PASS')

@@ -21,4 +21,10 @@ print('PASS simulasi-patch-25.12.8')
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 assert 'Versi persis hasil deteksi otomatis saat Run: $VERSION' in build
 print('PASS notes-versi-persis')
+# Regresi run #14: cwd saat notes ditulis adalah dist/, menulis
+# dist/version.txt relatif menghasilkan dist/dist/version.txt dan
+# step Publish gagal membaca dist/version.txt.
+assert '> "$ROOT/dist/version.txt"' in build
+assert '> dist/version.txt' not in build
+print('PASS version-txt-path-absolut')
 print('ALL PASS')

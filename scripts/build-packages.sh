@@ -166,5 +166,7 @@ cd dist && sha256sum * > SHA256SUMS.txt
   cat SHA256SUMS.txt
   echo '```'
 } > notes.md
-mkdir -p dist; printf '%s\n' "$VERSION" > dist/version.txt
+# cwd masih dist/ (notes.md ditulis di sana), jadi version.txt wajib
+# path absolut: workflow publish membaca dist/version.txt dari root repo.
+printf '%s\n' "$VERSION" > "$ROOT/dist/version.txt"
 echo "Selesai: dist berisi package $VERSION"

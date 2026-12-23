@@ -83,10 +83,22 @@ def available(version, kind, target):
             return version in versions
         except Exception:
             return False
-    name = {'imagebuilder': f'openwrt-imagebuilder-{version}-{target}.Linux-x86_64.tar.zst',
-            'sdk': f'openwrt-sdk-{version}-{target}_gcc-14.3.0_musl.Linux-x86_64.tar.zst'}[kind]
     t = target.replace('-', '/', 1)
-    return head_ok(f'https://downloads.openwrt.org/releases/{version}/targets/{t}/{name}')
+    base = f'https://downloads.openwrt.org/releases/{version}/targets/{t}/'
+    if kind == 'sdk':
+        # Nama file SDK memuat versi gcc yang beda per cabang
+        # (24.10: gcc-13.3.0, 25.12: gcc-14.3.0), jadi jangan
+        # ditebak: baca daftar folder resmi dan cari file SDK-nya.
+        try:
+            listing = fetch(base)
+        except Exception:
+            return False
+        return bool(re.search(
+            r'openwrt-sdk-' + re.escape(version) + r'-' +
+            re.escape(target) + r'_gcc-[^"/ ]+_musl\.Linux-x86_64\.tar\.(?:zst|xz|gz)',
+            listing))
+    name = f'openwrt-imagebuilder-{version}-{target}.Linux-x86_64.tar.zst'
+    return head_ok(base + name)
 
 FLOORS = {'25.12': '25.12.7', '24.10': '24.10.8'}
 
