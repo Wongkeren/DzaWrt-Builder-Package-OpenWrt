@@ -113,59 +113,7 @@ ls -lh dist
 test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done
 cd dist && sha256sum * > SHA256SUMS.txt
-{
-  echo "## Download"
-  echo
-  echo "[Download Package OpenWrt $VERSION di Release ini](https://github.com/Wongkeren/DzaWrt-Builder-Package-OpenWrt/releases/tag/package-$VERSION)"
-  echo
-  echo "## Hasil build"
-  echo
-  echo "- Package OpenWrt $VERSION format .$ext, dibangun dengan SDK resmi OpenWrt $VERSION."
-  echo "- Versi persis hasil deteksi otomatis saat Run: $VERSION (patch stabil terbaru resmi OpenWrt, sama seperti firmware-selector.openwrt.org; matrix workflow statis menyebut patch terbaru saat file workflow ditulis, 25.12.7/24.10.8, tetapi build ini memakai hasil deteksi $VERSION dan tag Release menyebut $VERSION). Minimum tidak pernah di bawah 25.12.7 / 24.10.8; deteksi gagal membuat build berhenti jelas."
-  for f in *.$ext; do echo "- File: \`$f\` ($(du -h "$f" | cut -f1))"; done
-  echo "- Tanggal build (UTC): $(date -u '+%Y-%m-%d %H:%M')"
-  echo
-  echo "## Update / isi"
-  echo
-  echo "- jarviswrt 2.9-r6, panel DzaWrt 1.2.9-r5, optimasi-starlink + luci-app-optimasi-starlink 1.0-r8 (semua berkredit pembuat DzaWrt)."
-  echo "- jarviswrt 2.9-r6: pola mesin saja tanpa LuCI/ACL/rpcd/init dan saklar Remote manual bawaan OFF tidak berubah; kontrol layanan OpenClash/Tomato/Nikki/AdGuard Home/firewall/rpcd/uhttpd tetap."
-  echo "- optimasi-starlink 1.0-r8: postinst/boot ringan pola resmi OpenWrt. Tidak ada restart layanan sinkron dan tidak ada panggilan ubus saat install/boot awal; apply saat boot dijadwalkan di latar berbatas waktu dan idempotent, jadi reboot dengan Saklar Utama ON tidak me-restart sqm/dnsmasq/network/firewall bila konfigurasi sudah persis. Saklar Utama OFF benar-benar membalikkan semua optimasi dan tidak menyentuh konfigurasi SQM/rute milik pengguna sendiri. DNS Cepat (Google + Quad9 paralel) tetap dilewati bila AdGuard Home aktif; fitur lain (SQM cake, rute dish siap bypass, MTU aman, pantau dish) tidak berubah, saklar utama bawaan OFF."
-  echo "- Panel DzaWrt 1.2.9-r5: postinst/boot ringan pola resmi OpenWrt. Pemasangan Web UI dijadwalkan di latar berbatas waktu (image offline lewat uci-defaults boot pertama), tanpa find/chmod massal, tanpa restart/reload uhttpd/rpcd sinkron, dan tanpa panggilan ubus saat install/boot awal, jadi boot dan LuCI tidak tertahan. Sesudah pasang tunggu sekitar 10 detik lalu segarkan LuCI; panel di Status > DzaWrt. Tema panel tetap gelap Navy + LED Auto dan kartu/banner aplikasi LuCI lain mengikuti latar tema."
-  echo "- Kompatibilitas: package noarch, isinya script dan konfigurasi, dapat dipasang di semua hardware/mesin yang didukung OpenWrt resmi selama versi OpenWrt cocok dan dependensi resmi tersedia. Yang membedakan hanya versi dan format: cabang 24.10 memakai .ipk, cabang 25.12 memakai .apk. Release ini khusus OpenWrt $VERSION persis; jangan dipasang di versi lain."
-  echo "- Tiap run menerbitkan Release baru bertag unik; Release lama tetap tersimpan di GitHub; builder tidak pernah menghapus atau menimpa hasil apa pun, penghapusan hanya manual oleh pemilik repo."
-  echo
-  echo "## Syarat dan langkah pasang"
-  echo
-  echo "Syarat umum: OpenWrt $VERSION persis, router terhubung internet (dependensi resmi ikut terunduh), konfigurasi sudah dicadangkan."
-  echo
-  echo "1. Unggah file .$ext ke folder /tmp router (WinSCP atau LuCI System > Software > Upload Package)."
-  if [ "$ext" = ipk ]; then
-    echo "2. Di terminal SSH: opkg update && opkg install /tmp/*.ipk"
-  else
-    echo "2. Di terminal SSH: apk update && apk add --allow-untrusted /tmp/*.apk"
-  fi
-  echo "3. Segarkan LuCI."
-  echo
-  echo
-  echo "JarvisWrt lokal: HP/PC satu jaringan dengan STB, alamat 192.168.1.1, tanpa Tailscale. JarvisWrt jauh: WAJIB Tailscale di STB dan HP/PC, login akun yang sama, STB online di daftar Tailscale; jangan buka port router ke internet. Langkah: pasang package (saklar Remote bawaan OFF) > di terminal STB ketik jarviswrt > nyalakan Remote > untuk jauh pasang Tailscale di STB, jalankan tailscale up, setujui link login, pasang Tailscale di HP/PC akun sama > catat alamat 100.x.x.x STB (tailscale ip -4) > isi alamat Lokal dan Jauh plus login SSH root di aplikasi JarvisWrt > uji lokal dulu, baru jauh."
-  echo
-  echo "Panel DzaWrt: dependensi luci-base, coreutils-base64, coreutils-mkfifo, coreutils-timeout, jsonfilter, curl terpasang otomatis; sesudah pasang, panel ada di menu Status LuCI."
-  echo
-  echo "Optimasi Starlink: pasang sepasang optimasi-starlink + luci-app-optimasi-starlink; dependensi sqm-scripts, kmod-sched-cake, ip, luci-base terpasang otomatis. Lalu LuCI > Services > Optimasi Starlink > nyalakan Saklar Utama > nyalakan fitur satu-satu dan sesuaikan kecepatan SQM dengan paket Starlink. DNS Cepat dilewati otomatis bila AdGuard Home aktif. Backend rpcd tetap dipaksa executable di dalam package (PKG_FILE_MODES + chmod postinst + gerbang staging), karena mode 644 dari checkout membuat rpcd melewati plugin dan LuCI menampilkan RPCError Object not found."
-  echo
-  echo "## Kelemahan / belum teruji"
-  echo
-  echo "- Package belum ditandatangani feed resmi; format .apk perlu --allow-untrusted."
-  echo "- JarvisWrt terpasang dengan saklar Remote OFF; nyalakan manual dari menu jarviswrt."
-  echo "- Optimasi Starlink belum terbukti di hardware Starlink asli (baru uji sandbox); kecepatan SQM wajib disesuaikan paket Starlink dan pantau dish hanya cek jangkauan 192.168.100.1, bukan telemetri resmi."
-  echo "- Uji hardware package ini utamanya di cabang 24.10; cabang 25.12 belum uji hardware."
-  echo
-  echo "## SHA256"
-  echo
-  echo '```'
-  cat SHA256SUMS.txt
-  echo '```'
-} > notes.md
+bash "$ROOT/scripts/release-notes.sh" "$VERSION" "$ext" "$SELECT" "$ROOT/dist"
 # cwd masih dist/ (notes.md ditulis di sana), jadi version.txt wajib
 # path absolut: workflow publish membaca dist/version.txt dari root repo.
 printf '%s\n' "$VERSION" > "$ROOT/dist/version.txt"
