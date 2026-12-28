@@ -96,11 +96,12 @@ list)
 		json_add_int log_retention_days 30
 	json_close_object
 	json_add_object set_default; json_add_string cats ""; json_close_object
+	json_add_object set_game_perf; json_add_string game_perf ""; json_close_object
 	json_add_object set_device
 		json_add_string mac ""; json_add_string mode ""
 		json_add_string cats ""; json_add_string name ""
 		json_add_string sched ""; json_add_string porn ""
-		json_add_string ads ""
+		json_add_string ads ""; json_add_string game_perf ""
 	json_close_object
 	json_add_object delete_device; json_add_string mac ""; json_close_object
 	json_add_object set_list
@@ -237,12 +238,23 @@ call)
 		fi
 		queue_reply
 		;;
+	set_game_perf)
+		read -r input; json_load "$input"
+		json_get_var gperf game_perf; json_cleanup
+		gperf=$(dz_game_perf "$gperf")
+		lock_cfg
+		ensure_main
+		uci set parental.main.game_perf="$gperf"
+		uci commit parental
+		unlock_cfg
+		queue_reply
+		;;
 	set_device)
 		read -r input; json_load "$input"
 		json_get_var mac mac; json_get_var mode mode
 		json_get_var cats cats; json_get_var name name
 		json_get_var sched sched; json_get_var dporn porn
-		json_get_var dads ads
+		json_get_var dads ads; json_get_var gperf game_perf
 		json_cleanup
 		mac=$(echo "$mac" | tr 'A-F' 'a-f' |
 			grep -E '^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
@@ -260,6 +272,13 @@ call)
 		dz_sched_valid "$sched" || sched=""
 		dporn=$(echo "$dporn" | grep -x '[01]')
 		dads=$(echo "$dads" | grep -x '[01]')
+		# game_perf: default ikut global, none mati, daftar eksplisit.
+		# Kosong (UI lama) = pertahankan nilai tersimpan.
+		if [ "$gperf" = default ] || [ "$gperf" = none ]; then :
+		elif [ -n "$gperf" ]; then
+			gperf=$(dz_game_perf "$gperf" | tr ' ' ',')
+			[ -n "$gperf" ] || gperf=none
+		fi
 		lock_cfg
 		sec=$(device_section "$mac")
 		# keadaan lama untuk menentukan arah flush (membuka/menutup)
@@ -297,6 +316,7 @@ call)
 		else uci -q delete "parental.$sec.porn"; fi
 		if [ -n "$dads" ]; then uci set "parental.$sec.ads=$dads"
 		else uci -q delete "parental.$sec.ads"; fi
+		[ -n "$gperf" ] && uci set "parental.$sec.game_perf=$gperf"
 		uci commit parental
 		# Verifikasi baca-balik: section harus benar-benar tertulis dan
 		# default_cats utuh. Bila tidak, laporkan gagal (bukan sukses
@@ -478,6 +498,7 @@ call)
 		uci set parental.main.qlog=1
 		uci set parental.main.metaai_exempt=1
 		uci set parental.main.default_cats=''
+		uci set parental.main.game_perf=''
 		uci set parental.main.dns_mode=default
 		uci set parental.main.dns_plain=''
 		uci set parental.main.dns_doh=''

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzaparental + luci-app-dzaparental 1.0-r2 di package builder:
+"""dzaparental + luci-app-dzaparental 1.0-r3 di package builder:
 versi, dependensi dua branch, payload lengkap, pilihan workflow."""
 import json
 from pathlib import Path
@@ -20,11 +20,11 @@ luci_mk = (PB / 'luci-app-dzaparental/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
 
-check('versi dzaparental 1.0-r2 di kedua Makefile',
+check('versi dzaparental 1.0-r3 di kedua Makefile',
       eng_mk.count('PKG_VERSION:=1.0') == 1
-      and eng_mk.count('PKG_RELEASE:=2') == 1
+      and eng_mk.count('PKG_RELEASE:=3') == 1
       and luci_mk.count('PKG_VERSION:=1.0') == 1
-      and luci_mk.count('PKG_RELEASE:=2') == 1)
+      and luci_mk.count('PKG_RELEASE:=3') == 1)
 check('dependensi mesin lengkap, libustream virtual dua branch',
       all(d in eng_mk for d in (
           '+ca-bundle', '+conntrack', '+coreutils-sha256sum', '+curl',
@@ -119,8 +119,9 @@ check('rpcd menandai arah membuka per perangkat + global',
 check('UI petunjuk muat ulang tab sesudah membuka blokir',
       'OPEN_HINT' in overview and 'muat ulang tab' in overview
       and "toast('Blokir dibuka.'+OPEN_HINT)" in overview)
-check('changelog dzaparental menjelaskan perbaikan r2',
-      'jeda reset 3 detik' in (PB / 'dzaparental/changelog.txt').read_text())
+check('changelog dzaparental menjelaskan performa game r3',
+      'Performa Game' in (PB / 'dzaparental/changelog.txt').read_text()
+      and 'jam malam' in (PB / 'dzaparental/changelog.txt').read_text())
 
 # --- log query unlimited ringan 1.0-r2 ---
 sbin = (PB / 'dzaparental/files/usr/sbin/dzaparental').read_text()
@@ -143,8 +144,8 @@ check('UI log: muat per halaman, tombol muat lagi, jendela DOM terbatas',
 check('pengaman ukuran log dicek sebelum penanda harian',
       sbin.index('log_page_awk') > 0
       and common.index('52428800') < common.index('parental.logrotate.stamp'))
-check('changelog dzaparental menjelaskan log unlimited',
-      'tanpa batas tampilan' in (PB / 'dzaparental/changelog.txt').read_text())
+check('changelog dzaparental menjelaskan ringan tanpa ubah aturan',
+      'tanpa mengubah aturan' in (PB / 'dzaparental/changelog.txt').read_text())
 
 check('refresh log/dashboard di tempat + polling hanya tab aktif terlihat',
       'ensurePoll' in overview and 'document.hidden' in overview
@@ -161,6 +162,38 @@ check('cache sinkronisasi konfigurasi berbasis hash isi',
       and 'Cache sinkronisasi' in common)
 check('hitungan daftar tanpa sha256 per status',
       'count.${_dir##*/}' in sbin)
+
+# --- performa game + ringan 1.0-r3 ---
+sni = (lib / 'sni.sh').read_text()
+check('menu Performa Game sebelah Kontrol, saklar per sub-game',
+      "'Dashboard','Kontrol','Performa Game','Perangkat'" in overview
+      and 'function tabGame()' in overview
+      and 'gameSubs()' in overview and 'perfToggles' in overview)
+check('rpcd+ACL set_game_perf, set_device game_perf',
+      'set_game_perf)' in rpcd and 'game_perf' in rpcd
+      and 'set_game_perf' in acl['luci-app-dzaparental']['write']['ubus']['dzaparental'])
+check('common: dz_game_perf hanya sub-game dikenal, global+perangkat',
+      'DZ_GAME_SUBS=' in common and 'dz_game_perf()' in common
+      and 'GAME_PERF=' in common and 'game_perf' in common)
+check('engine: performa di bawah blokir (perf_effective)',
+      'perf_effective()' in engine
+      and 'case " $1 " in *" games "*) return ;; esac' in engine
+      and 'perf4_$G' in engine and 'nftset=/$_w/4#inet#parental#perf4_$G' in engine)
+check('engine urutan chain: white < black < perf < QUIC',
+      engine.index('@white4 accept') < engine.index('@black4 meta')
+      < engine.index('@perf4_$G counter accept')
+      < engine.index('udp dport 443 counter drop'))
+check('sni: urutan white RETURN < black DROP < perf RETURN, tanpa drop QUIC dobel',
+      '--string $w -j RETURN' in sni and 'kwords' in sni and 'pwords' in sni
+      and sni.index('for w in $kwords') < sni.index('for w in $pwords')
+      and '-p udp --dport 443 -j DROP' not in sni)
+check('ringan: log dimuat malas, refresh tak berubah tanpa render ulang',
+      "if(!LOG_LOADED&&!LOG_LOADING)" in overview
+      and 'STATS_SIG' in overview and 'LOG_SIG' in overview
+      and 'callLog().then' not in overview)
+check('ringan: memo pola SNI + memo src engine',
+      '_pola_raw()' in sni and '_pc_$1' in sni
+      and '_src_raw()' in engine and '$T/src.$1' in engine)
 
 print(f"\n{len(fails)} gagal")
 raise SystemExit(1 if fails else 0)

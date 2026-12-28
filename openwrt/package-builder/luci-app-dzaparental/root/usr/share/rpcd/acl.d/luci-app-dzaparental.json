@@ -10,7 +10,7 @@
 		"write": {
 			"ubus": {
 				"dzaparental": [
-					"clear_log", "set_main", "set_default", "set_device",
+					"clear_log", "set_main", "set_default", "set_game_perf", "set_device",
 					"delete_device", "set_list", "set_dns",
 					"update_lists", "backup_config", "restore_config", "reset_config"
 				]

@@ -39,6 +39,16 @@ dz_cats() {
 
 dz_bool() { [ "$1" = 1 ] && echo 1 || echo 0; }
 
+# Sub-game yang bisa diberi performa (menu Performa Game): hanya id
+# sub-kategori games yang dikenal, urutan dinormalkan. Performa bukan
+# kategori blokir: ia pengecualian di bawah blokir (lihat engine.sh).
+DZ_GAME_SUBS="mlbb freefire pubg codm roblox hoyoverse supercell steam epic pcgame konsol"
+dz_game_perf() {
+	echo "$1" | tr ',' ' ' | tr -cd 'a-z ' | tr ' ' '\n' |
+		grep -xE "$(echo "$DZ_GAME_SUBS" | tr ' ' '|')" |
+		sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+
 # Jam malam sah hanya 00:00-23:59 di kedua ujungnya; format saja
 # (99:99-88:88) tidak cukup, perbandingan string di sched.sh akan
 # menghasilkan blokir aneh.
@@ -110,7 +120,7 @@ dz_sync_config() {
 	   [ "$(cat "$DZ_RUNTIME/sync.key" 2>/dev/null)" = "$_sync_key" ]; then
 		return 0
 	fi
-	local enabled ads porn sni quic qlog metaai def lan dns_mode dns_plain dns_doh dns_boot retention
+	local enabled ads porn sni quic qlog metaai def gperf lan dns_mode dns_plain dns_doh dns_boot retention
 	local dns_presets dns_manual_plain dns_manual_doh dns_manual_boot
 	if [ -f /lib/functions.sh ] && [ -f /etc/config/parental ]; then
 		. /lib/functions.sh
@@ -123,6 +133,7 @@ dz_sync_config() {
 		config_get qlog main qlog 1
 		config_get metaai main metaai_exempt 1
 		config_get def main default_cats ""
+		config_get gperf main game_perf ""
 		config_get lan main lan_if ""
 		config_get dns_mode main dns_mode default
 		config_get dns_plain main dns_plain ""
@@ -134,7 +145,7 @@ dz_sync_config() {
 		config_get dns_manual_boot main dns_manual_boot ""
 		config_get retention main log_retention_days 30
 	else
-		enabled=0; ads=1; porn=1; sni=1; quic=1; qlog=1; metaai=1; def=""; lan=""
+		enabled=0; ads=1; porn=1; sni=1; quic=1; qlog=1; metaai=1; def=""; gperf=""; lan=""
 		dns_mode=default; dns_plain=""; dns_doh=""; dns_boot=""; retention=30
 		dns_presets=""; dns_manual_plain=""; dns_manual_doh=""; dns_manual_boot=""
 	fi
@@ -158,10 +169,12 @@ dz_sync_config() {
 	case "$retention" in ''|*[!0-9]*) retention=30 ;; esac
 	[ "$retention" -gt 3650 ] && retention=3650
 	def=$(dz_cats "$def" | tr ' ' '\n' | grep -vx dewasa | tr '\n' ' ' | sed 's/ $//')
+	gperf=$(dz_game_perf "$gperf")
 	{
 		echo "PARENTAL=$(dz_bool "$enabled")"
 		echo "ADS=$(dz_bool "$ads")"
 		echo "DEF=\"$def\""
+		echo "GAME_PERF=\"$gperf\""
 		echo "PORN=$(dz_bool "$porn")"
 		echo "SNI_ENABLED=$(dz_bool "$sni")"
 		echo "QUIC_BLOCK=$(dz_bool "$quic")"
@@ -184,7 +197,7 @@ dz_sync_config() {
 	: > "$DZ_DEVICES.tmp"
 	if [ -f /lib/functions.sh ] && [ -f /etc/config/parental ]; then
 		_dz_dev_cb() {
-			local mac mode cats name sched dporn dads
+			local mac mode cats name sched dporn dads gperf
 			config_get mac "$1" mac ""
 			config_get mode "$1" mode filter
 			config_get cats "$1" cats ""
@@ -192,6 +205,7 @@ dz_sync_config() {
 			config_get sched "$1" sched ""
 			config_get dporn "$1" porn ""
 			config_get dads "$1" ads ""
+			config_get gperf "$1" game_perf "default"
 			mac=$(echo "$mac" | tr 'A-F' 'a-f' | grep -E '^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
 			[ -n "$mac" ] || return 0
 			case "$mode" in filter|bebas|blokir) ;; *) mode=filter ;; esac
@@ -204,7 +218,13 @@ dz_sync_config() {
 			dz_sched_valid "$sched" || sched=""
 			dporn=$(echo "$dporn" | grep -x '[01]')
 			dads=$(echo "$dads" | grep -x '[01]')
-			echo "$mac|$mode|$cats|$name|$sched|$dporn|$dads" >> "$DZ_DEVICES.tmp"
+			# game_perf perangkat: default = ikut global, none =
+			# tidak ada performa untuk perangkat ini, selain itu
+			# daftar sub-game eksplisit (koma).
+			if [ "$gperf" = default ] || [ "$gperf" = none ]; then :
+			else gperf=$(dz_game_perf "$gperf" | tr ' ' ',')
+				[ -n "$gperf" ] || gperf=none; fi
+			echo "$mac|$mode|$cats|$name|$sched|$dporn|$dads|$gperf" >> "$DZ_DEVICES.tmp"
 		}
 		config_foreach _dz_dev_cb device
 	fi

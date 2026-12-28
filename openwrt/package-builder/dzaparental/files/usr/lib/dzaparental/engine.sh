@@ -166,7 +166,14 @@ _w4=$(echo $WHITE4 | tr ' ' ','); _w6=$(echo $WHITE6 | tr ' ' ',')
 quoted() { for i in $1; do printf '"%s",' $i; done; }
 IFS_Q=$(quoted "$LAN_IF"); IFS_Q=${IFS_Q%,}
 IFS_Q="$IFS_Q, \"wlan*\", \"phy*-ap*\""
+# Memo src per apply: daftar kategori yang sama dibaca domains() dan
+# cidrs() berkali-kali (per grup), hasilnya sama selama satu apply.
 src() {
+  if [ -f $T/src.$1 ]; then cat $T/src.$1; return; fi
+  _src_raw "$1" > $T/src.$1
+  cat $T/src.$1
+}
+_src_raw() {
   l=$(grep "^$1|" $DZ_SHARE/subs)
   if [ -n "$l" ]; then
     IFS='|' read -r k g n h rest <<SUB
@@ -199,6 +206,9 @@ domains() { # cache persisten antar penerapan: daftar hanya diurai ulang bila fi
   cat $C/c.$1
 }
 cidrs() { src $1 | sed -nE '/#noblock/d; s/^[[:space:]]*-[[:space:]]*IP-CIDR6?,([0-9A-Fa-f:.\/]+).*/\1/p'; }
+# CIDR performa: baris #noblock ikut (range server game yang sengaja
+# tidak diblokir di lapisan IP, mis. Roblox) — untuk set accept.
+cidrs_all() { src $1 | sed -nE 's/^[[:space:]]*-[[:space:]]*IP-CIDR6?,([0-9A-Fa-f:.\/]+).*/\1/p'; }
 meta() { cat $DZ_SHARE/lists/meta.yaml $D/remote/meta.yaml 2>/dev/null | sed -nE 's/^- IP-CIDR6?,([0-9A-Fa-f:.\/]+).*/\1/p'; }
 effective() {
   E=""
@@ -210,17 +220,53 @@ effective() {
   done
   E=${E# }
 }
-group() { # $1 = daftar kategori; hasil di G
-  G=$(awk -F: -v k="$1" '$2==k{print $1}' $T/groups); [ -n "$G" ] && return
-  G=$(($(wc -l < $T/groups)+1)); echo "$G:$1" >> $T/groups
+# Performa efektif satu perangkat/grup: sub-game performa yang TIDAK
+# sedang diblokir. Prioritas (keputusan Farid 2026-12-29, semantik lama
+# dipertahankan): whitelist > blokir (blocklist, kategori/sub-game,
+# jam malam, Blokir total) > performa > Anti Iklan/Web Porn/SNI/QUIC/
+# 853/DoH. Jam malam & Blokir total ditegakkan chain blok/jadwal
+# sebelum grup ini, jadi tidak perlu dicek di sini. $1=kategori
+# efektif, $2=daftar performa diminta; hasil di PERF.
+perf_effective() {
+  PERF=""
+  [ "${PARENTAL:-0}" = 1 ] || return
+  case " $1 " in *" games "*) return ;; esac
+  local s
+  for s in $2; do
+    case " $1 " in *" $s "*) ;; *) PERF="$PERF $s" ;; esac
+  done
+  PERF=${PERF# }
+}
+group() { # $1 = daftar kategori, $2 = performa efektif; hasil di G
+  G=$(awk -F: -v k="$1|$2" '$2==k{print $1}' $T/groups); [ -n "$G" ] && return
+  G=$(($(wc -l < $T/groups)+1)); echo "$G:$1|$2" >> $T/groups
+  # Domain performa grup ini (pengecualian setara whitelist khusus
+  # grup): domain sub-game performa, kecuali yang tercakup blocklist
+  # manual — blokir tetap menang atas performa di DNS juga.
+  : > $T/perf$G.domains
+  if [ -n "$2" ]; then
+    for c in $2; do domains $c; done | sort -u |
+      awk 'FILENAME!="-"{b[$1]=1;next}
+        {d=$0;n=split(d,p,".");skip=0
+         for(i=n;i>0;i--){s="";for(j=i;j<=n;j++)s=s (s?".":"") p[j];if(s in b){skip=1;break}}
+         if(!skip)print d}' $D/black - > $T/perf$G.domains
+  fi
   # Cache konfigurasi grup: kombinasi kategori yang sama tidak disusun ulang.
   mkdir -p /tmp/parental-cache
-  GK=$( { echo "r4metaai|$1|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
-  if [ -f /tmp/parental-cache/g.$GK ]; then
+  GK=$( { echo "r4metaai|$1|perf:$2|$UP|${QLOG:-1}|${PARENTAL:-0}|${METAAI_EXEMPT:-1}|$LAN_IF"; cat $DZ_WHITE_EFF $D/black 2>/dev/null; ls -l $DZ_SHARE/lists $D/lists $D/remote 2>/dev/null; } | sha256sum | cut -d' ' -f1 )
+  # Grup berperforma tidak memakai cache konfigurasi: nama set nftset
+  # performa memuat nomor grup, cache lama bisa menunjuk set grup lain.
+  if [ -z "$2" ] && [ -f /tmp/parental-cache/g.$GK ]; then
     sed "s/^port=.*/port=$((5400+G))/; s|^pid-file=.*|pid-file=$FINAL/d$G.pid|; s|^log-facility=.*|log-facility=$QD/q$G.log|" /tmp/parental-cache/g.$GK > $T/d$G.conf
   else
   { echo "port=$((5400+G))"; echo "pid-file=$FINAL/d$G.pid"; for i in $LAN_IF; do echo "interface=$i"; done
-    printf 'bind-dynamic\nno-resolv\n'; echo "$UP"; printf 'cache-size=1000\nmax-ttl=10\nmax-cache-ttl=10\nneg-ttl=1\n'
+    printf 'bind-dynamic\nno-resolv\n'; echo "$UP"
+    # Grup berperforma: cache DNS lebih besar agar domain game tidak
+    # sering resolve ulang. max-ttl tetap 10 untuk semua: dnsmasq
+    # tidak punya TTL per-domain yang aman, menaikkan se-grup akan
+    # menunda blokir kategori lain yang baru dinyalakan.
+    if [ -n "$2" ]; then printf 'cache-size=4000\nmax-ttl=10\nmax-cache-ttl=10\nneg-ttl=1\n'
+    else printf 'cache-size=1000\nmax-ttl=10\nmax-cache-ttl=10\nneg-ttl=1\n'; fi
     [ "${QLOG:-1}" = 1 ] && { echo "log-queries=extra"; echo "log-facility=$QD/q$G.log"; }
     # DNS terenkripsi (DoH) & iCloud Private Relay dimatikan agar filter tidak bisa dilewati
     [ -n "$1" ] && for h in use-application-dns.net mask.icloud.com mask-h2.icloud.com dns.google dns64.dns.google cloudflare-dns.com chrome.cloudflare-dns.com mozilla.cloudflare-dns.com one.one.one.one family.cloudflare-dns.com security.cloudflare-dns.com dns.quad9.net dns10.quad9.net dns.adguard-dns.com family.adguard-dns.com dns.nextdns.io doh.opendns.com doh.familyshield.opendns.com doh.cleanbrowsing.org freedns.controld.com protective.joindns4.eu child.joindns4.eu noads.joindns4.eu child-noads.joindns4.eu dns.alidns.com doh.pub cloudflare-ech.com; do echo "local=/$h/"; done
@@ -232,14 +278,26 @@ group() { # $1 = daftar kategori; hasil di G
          if(skip)next
          # daftar terurut per label terbalik: induk selalu sebelum anaknya
          if(parent!="" && substr(d,length(d)-length(parent))=="."parent)next
-         parent=d;print "local=/"d"/"}' $DZ_WHITE_EFF -
+         parent=d;print "local=/"d"/"}' $DZ_WHITE_EFF $T/perf$G.domains -
     sed 's|.*|server=/&/#|' $DZ_WHITE_EFF
+    # Domain performa: resolve normal (server=/#) walau Anti Iklan/
+    # Web Porn/kategori lain memuatnya; blocklist sudah disaring dari
+    # daftar ini, jadi blokir manual tetap menang.
+    sed 's|.*|server=/&/#|' $T/perf$G.domains
     # IP hasil resolve whitelist masuk set pengecualian nft (dinamis)
     while read -r _w; do
       [ -n "$_w" ] || continue
       echo "nftset=/$_w/4#inet#parental#white4"
       echo "nftset=/$_w/6#inet#parental#white6"
     done < $DZ_WHITE_EFF
+    # IP hasil resolve domain performa masuk set accept grup ini
+    # (dinamis, persis IP yang diterima klien): TCP+UDP ke IP itu
+    # melewati drop SNI/QUIC/853/DoH/kategori di chain grup.
+    while read -r _w; do
+      [ -n "$_w" ] || continue
+      echo "nftset=/$_w/4#inet#parental#perf4_$G"
+      echo "nftset=/$_w/6#inet#parental#perf6_$G"
+    done < $T/perf$G.domains
   } > $T/d$G.conf
   # Validasi tiap konfigurasi sebelum diterapkan. Bila opsi log tidak didukung, buang log saja lalu uji lagi.
   if ! dnsmasq --test -C $T/d$G.conf >/dev/null 2>&1; then
@@ -253,7 +311,7 @@ group() { # $1 = daftar kategori; hasil di G
     dnsmasq --test -C $T/d$G.conf >/dev/null 2>&1 || { logger -t parental "Konfigurasi dnsmasq grup $G tidak sah, aturan lama dipertahankan"; mkdir -p $FINAL; echo gagal > $FINAL/sni.state; echo "engine berhenti sebelum SNI: konfigurasi dnsmasq grup $G tidak sah (cek logread -e parental)" > $FINAL/sni.reason; exit 1; }
     logger -t parental "Log query dimatikan untuk grup $G (konfigurasi log tidak didukung)"
   fi
-  cp $T/d$G.conf /tmp/parental-cache/g.$GK
+  [ -z "$2" ] && cp $T/d$G.conf /tmp/parental-cache/g.$GK
   fi
   wa=0; fb=0
   case " $1 " in *" whatsapp "*) wa=1;; *" sosmed "*) fb=1;; esac
@@ -266,7 +324,15 @@ group() { # $1 = daftar kategori; hasil di G
   v4=$(grep -v : $T/ip | tr '\n' ','); v6=$(grep : $T/ip | tr '\n' ',')
   e4=""; [ -n "$v4" ] && e4="elements = { ${v4%,} }"
   e6=""; [ -n "$v6" ] && e6="elements = { ${v6%,} }"
-  { echo "set a$G { type ipv4_addr; flags interval; auto-merge; $e4 }"
+  # Set accept performa: CIDR statis sub-game (termasuk #noblock)
+  # + IP dinamis dari nftset dnsmasq di atas.
+  : > $T/pip; for c in $2; do cidrs_all $c; done | sort -u > $T/pip
+  pv4=$(grep -v : $T/pip | tr '\n' ','); pv6=$(grep : $T/pip | tr '\n' ',')
+  pe4=""; [ -n "$pv4" ] && pe4="elements = { ${pv4%,} }"
+  pe6=""; [ -n "$pv6" ] && pe6="elements = { ${pv6%,} }"
+  { echo "set perf4_$G { type ipv4_addr; flags interval; auto-merge; $pe4 }"
+    echo "set perf6_$G { type ipv6_addr; flags interval; auto-merge; $pe6 }"
+    echo "set a$G { type ipv4_addr; flags interval; auto-merge; $e4 }"
     echo "set b$G { type ipv6_addr; flags interval; auto-merge; $e6 }"
     echo "set m$G { type ipv4_addr; flags interval; auto-merge; $f4 }"
     echo "set p$G { type ipv6_addr; flags interval; auto-merge; $f6 }"
@@ -277,6 +343,23 @@ group() { # $1 = daftar kategori; hasil di G
     echo " fib daddr type local accept"
     echo " ip daddr @white4 accept"
     echo " ip6 daddr @white6 accept"
+    # Blokir manual sesudah whitelist, sebelum performa: blokir dan
+    # whitelist acuan utama, performa tidak boleh melewatinya.
+    case " $1 " in *" kustom "*)
+      echo " ip daddr @black4 meta l4proto { tcp, udp } th dport { 80, 443 } counter drop"
+      echo " ip6 daddr @black6 meta l4proto { tcp, udp } th dport { 80, 443 } counter drop";;
+    esac
+    # Performa game (TCP+UDP): accept sesudah whitelist & blocklist,
+    # sebelum drop ACK/853/QUIC/DoH-IP/kategori/port game. Sub-game
+    # yang diblokir tidak pernah masuk daftar ini (perf_effective),
+    # jadi blokir selalu menang; yang diizinkan tidak lagi melewati
+    # hambatan dzaparental sendiri.
+    if [ -n "$2" ]; then
+      echo " ip daddr @perf4_$G counter accept"
+      echo " ip6 daddr @perf6_$G counter accept"
+    fi
+    # Blokir manual sesudah whitelist, sebelum performa: blokir dan
+    # whitelist acuan utama, performa tidak boleh melewatinya.
     # koneksi yang sudah terbuka sebelum diblokir diputus, agar aplikasi menyambung ulang lewat filter
     echo " tcp dport { 80, 443, 5222 } tcp flags & (syn | ack) == ack ct state new drop"
     echo " meta l4proto { tcp, udp } th dport 853 drop"
@@ -287,10 +370,6 @@ group() { # $1 = daftar kategori; hasil di G
     [ "${QUIC_BLOCK:-1}" = 1 ] && echo " udp dport 443 counter drop"
     echo " ip daddr { 1.1.1.1, 1.0.0.1, 8.8.8.8, 8.8.4.4, 9.9.9.9, 149.112.112.112, 208.67.222.222, 208.67.220.220, 94.140.14.14, 94.140.15.15, 45.90.28.37, 45.90.30.37, 76.76.2.2, 76.76.10.2, 185.228.168.9, 185.228.169.9, 86.54.11.11, 86.54.11.211, 77.88.8.8, 223.5.5.5, 119.29.29.29 } meta l4proto { tcp, udp } th dport 443 drop"
     echo " ip6 daddr { 2606:4700:4700::1111, 2606:4700:4700::1001, 2001:4860:4860::8888, 2001:4860:4860::8844, 2620:fe::fe, 2620:fe::9 } meta l4proto { tcp, udp } th dport 443 drop"
-    case " $1 " in *" kustom "*)
-      echo " ip daddr @black4 meta l4proto { tcp, udp } th dport { 80, 443 } counter drop"
-      echo " ip6 daddr @black6 meta l4proto { tcp, udp } th dport { 80, 443 } counter drop";;
-    esac
     echo " ip daddr @a$G counter drop"
     echo " ip6 daddr @b$G counter drop"
     echo " ip daddr @m$G tcp dport != 5222 drop"
@@ -312,7 +391,7 @@ group() { # $1 = daftar kategori; hasil di G
   } >> $T/chains
 }
 : > $T/pre; : > $T/nat
-while IFS='|' read -r mac mode cats name sched porn dads; do
+while IFS='|' read -r mac mode cats name sched porn dads gperf; do
   [ -n "$mac" ] || continue
   # default/kosong (warisan lama) = ikut global; none = tidak ada
   # kategori aplikasi sendiri. none BUKAN Bebas: Anti Iklan/Web Porn
@@ -347,12 +426,23 @@ while IFS='|' read -r mac mode cats name sched porn dads; do
     effective "$(echo $cats | tr ',' ' ')"
     PORN=$G_PORN; ADS=$G_ADS
   fi
-  group "$E"; echo "$mac|$G|$E" >> $T/devmap
+  # Performa perangkat: default/kosong ikut global, none mati,
+  # daftar eksplisit menang. Bebas/Blokir total tidak dapat performa
+  # (Bebas memang tanpa filter; Blokir total/jam malam menang).
+  case "$gperf" in
+    default|"") perf_req=${GAME_PERF:-} ;;
+    none) perf_req="" ;;
+    *) perf_req=$(echo "$gperf" | tr ',' ' ') ;;
+  esac
+  [ $mode = bebas ] && perf_req=""
+  perf_effective "$E" "$perf_req"
+  group "$E" "$PERF"; echo "$mac|$G|$E|$PERF" >> $T/devmap
   echo "ether saddr $mac counter goto f$G" >> $T/pre
   [ $PARENTAL = 1 ] && echo "ether saddr $mac goto n$G" >> $T/nat
 done < "$DZ_DEVICES"
 effective "$DEF"
-group "$E"; echo "*|$G|$E" >> $T/devmap; echo "counter goto f$G" >> $T/pre
+perf_effective "$E" "${GAME_PERF:-}"
+group "$E" "$PERF"; echo "*|$G|$E|$PERF" >> $T/devmap; echo "counter goto f$G" >> $T/pre
 [ $PARENTAL = 1 ] && echo "goto n$G" >> $T/nat
 for f in $QD/q*.log; do [ -f "$f" ] || continue; n=${f##*/q}; n=${n%.log}; grep -q "^$n:" $T/groups || rm -f "$f"; done
 { echo "table inet parental {}"; echo "delete table inet parental"; echo "table inet parental {"

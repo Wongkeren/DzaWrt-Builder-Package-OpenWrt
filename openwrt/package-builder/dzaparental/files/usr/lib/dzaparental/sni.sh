@@ -4,7 +4,16 @@
 # dzaparental 4.1 — lapisan SNI (iptables-nft raw/PREROUTING), whitelist menang atas SNI.
 . /usr/lib/dzaparental/common.sh
 T=/tmp/parental
+# Memo pola per kategori dalam satu jalan sni.sh: pola sub membaca
+# berkas subs tiap panggilan, padahal hasilnya sama selama apply.
 pola() {
+  eval "local _v=\${_pc_$1:-}"
+  if [ -n "$_v" ]; then echo "$_v"; return; fi
+  _v=$(_pola_raw "$1")
+  eval "_pc_$1=\"\$_v\""
+  echo "$_v"
+}
+_pola_raw() {
   case $1 in
     tiktok) echo "tiktok byteoversea ibytedtos ibyteimg byteimg muscdn musical.ly ttlivecdn tlivecdn ttwstatic ttoversea sgsnssdk isnssdk";;
     youtube) echo "youtube googlevideo ytimg youtu.be ggpht yt3.";;
@@ -69,11 +78,12 @@ SIG=$( { cat $T/groups $T/pre $DZ_WHITE_EFF $D/black 2>/dev/null; echo "quic=${Q
 # Ada kata SNI yang perlu ditegakkan? Sejak r8 Anti Iklan/Web Porn
 # juga punya pola SNI, jadi idle hanya bila semua grup benar-benar
 # tanpa kategori (master mati / semua Bebas / semua override mati).
-WORDS_ALL=$(while IFS=: read -r g cats; do
+WORDS_ALL=$(while IFS=: read -r g rest; do
+  cats=${rest%%|*}
   for c in $cats; do pola $c; done
 done < $T/groups 2>/dev/null | tr ' ' '\n' | grep -E '^[A-Za-z0-9._-]{4,}$' | sort -u)
 # Kategori efektif yang ditegakkan SNI, untuk status jujur di UI/CLI.
-awk -F: '{print $2}' $T/groups 2>/dev/null | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ' ' | sed 's/ $//' > $T/sni.cats
+awk -F: '{split($2,a,"|"); print a[1]}' $T/groups 2>/dev/null | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ' ' | sed 's/ $//' > $T/sni.cats
 if [ -z "$WORDS_ALL" ]; then
   clear_all; : > $T/sni.cats
   state idle "tidak ada aturan SNI yang perlu ditegakkan (semua kategori termasuk Anti Iklan/Web Porn mati untuk semua grup)"
@@ -93,19 +103,34 @@ cek || { state gagal "$REASON"; logger -t parental "Lapisan SNI tidak tersedia (
   for i in $LAN_IF $(ls /sys/class/net 2>/dev/null | grep -E '^(wlan|phy[0-9]+-ap)'); do echo "-A PREROUTING -i $i -j PCTL"; done
   # urutan perangkat sama persis dengan aturan nft
   sed -nE 's/^ether saddr ([0-9a-f:]+) (counter )?goto f([0-9]+)$/-A PCTL -m mac --mac-source \1 -g PCTL\3/p; s/^ether saddr ([0-9a-f:]+) goto blok$/-A PCTL -m mac --mac-source \1 -j RETURN/p; s/^(counter )?goto f([0-9]+)$/-A PCTL -g PCTL\2/p' $T/pre
-  while IFS=: read -r g cats; do
+  while IFS=: read -r g rest; do
+    cats=${rest%%|*}; perf=${rest#*|}; [ "$perf" = "$rest" ] && perf=""
     # Endpoint DoH umum ikut diputus di SNI untuk grup terfilter:
     # DNS grup sudah memblokir namanya dan nft memblokir IP terkenalnya,
     # tetapi DoH ke IP lain/cache tetap lolos tanpa ini (r8). Proxy
     # DoH router sendiri tidak lewat chain LAN ini, jadi tidak putus.
-    words=$( { for c in $cats; do pola $c; done
+    words=$( { for c in $cats; do [ $c = kustom ] || pola $c; done
       [ -n "$cats" ] && echo "dns.google cloudflare-dns.com mozilla.cloudflare-dns.com one.one.one.one dns.quad9.net dns.adguard-dns.com family.adguard-dns.com dns.nextdns.io doh.opendns.com doh.cleanbrowsing.org freedns.controld.com dns.alidns.com doh.pub use-application-dns.net mask.icloud.com cloudflare-ech.com encrypted-client-hello"
     } | tr ' ' '\n' | grep -E '^[A-Za-z0-9._-]{4,}$' | sort -u)
-    [ -n "$words" ] || continue
+    # Kata blokir manual dipisah: urutan SNI = whitelist RETURN >
+    # blokir manual DROP > performa RETURN > kategori DROP. Blokir
+    # dan whitelist acuan utama; performa hanya menang atas aturan
+    # lain (Anti Iklan/Web Porn/kategori/DoH) untuk sub-game yang
+    # diizinkan. Sub-game yang diblokir tidak ada di $perf (engine).
+    kwords=""
+    case " $cats " in *" kustom "*) kwords=$(pola kustom | tr ' ' '\n' | grep -E '^[A-Za-z0-9._-]{4,}$' | sort -u) ;; esac
+    pwords=""
+    [ -n "$perf" ] && pwords=$(for c in $perf; do pola $c; done | tr ' ' '\n' | grep -E '^[A-Za-z0-9._-]{4,}$' | sort -u)
+    [ -n "$words$kwords" ] || continue
     # Whitelist menang atas SNI: mis. com-facebook-aura.uptodown.com tidak
     # ikut terblokir kata "facebook" bila uptodown.com ada di whitelist.
     for w in $(cat $DZ_WHITE_EFF 2>/dev/null); do echo "-A PCTL$g -p tcp --dport 443 -m string --algo bm --icase --from 0 --to 4096 --string $w -j RETURN"; done
-    [ "${QUIC_BLOCK:-1}" = 1 ] && echo "-A PCTL$g -p udp --dport 443 -j DROP"
+    for w in $kwords; do echo "-A PCTL$g -p tcp --dport 443 -m string --algo bm --icase --from 0 --to 4096 --string $w -j DROP"; done
+    for w in $pwords; do echo "-A PCTL$g -p tcp --dport 443 -m string --algo bm --icase --from 0 --to 4096 --string $w -j RETURN"; done
+    # Drop QUIC TIDAK ditulis di sini lagi: nft chain grup sudah
+    # membuang UDP/443 sesudah accept whitelist & performa, jadi
+    # keduanya benar-benar menang atas QUIC (dulu drop dobel di raw
+    # ini membuang QUIC whitelist/performa sebelum nft sempat accept).
     # SNI ada di ClientHello awal; batasi pemindaian agar CPU router kecil tidak terbebani tiap paket besar.
     for w in $words; do echo "-A PCTL$g -p tcp --dport 443 -m string --algo bm --icase --from 0 --to 4096 --string $w -j DROP"; done
     # chat WhatsApp tidak memakai SNI: kenali awalan protokolnya ("WA" + versi)

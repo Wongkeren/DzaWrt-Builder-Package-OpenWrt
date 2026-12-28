@@ -167,32 +167,32 @@ status_json() {
 	apply_error=$(cat /tmp/parental.apply.error 2>/dev/null)
 	nft list table inet parental >/dev/null 2>&1 && nft_active=1
 	[ -f /tmp/parental/groups ] && groups=$(wc -l < /tmp/parental/groups)
-	printf '{"version":"%s","rev":%s,"applied":%s,"apply_error":"%s","busy":%s,"parental":%s,"ads":%s,"def":"%s","adult":%s,"upd":"%s","upd_status":"%s","upd_errors":"%s","sni_enabled":%s,"sni":%s,"sni_state":"%s","sni_reason":"%s","sni_cats":"%s","nft":%s,"groups":%s,"miss":"%s","log_retention_days":%s,"dns":{"mode":"%s","plain":"%s","doh":"%s","boot":"%s","presets":"%s","manual_plain":"%s","manual_doh":"%s","manual_boot":"%s","bin":%s,"run":%s,"eff":"%s"},"qlog":%s,"quic":%s,"porn":%s,"metaai_exempt":%s,"lists":[' \
+	printf '{"version":"%s","rev":%s,"applied":%s,"apply_error":"%s","busy":%s,"parental":%s,"ads":%s,"def":"%s","adult":%s,"upd":"%s","upd_status":"%s","upd_errors":"%s","sni_enabled":%s,"sni":%s,"sni_state":"%s","sni_reason":"%s","sni_cats":"%s","nft":%s,"groups":%s,"miss":"%s","log_retention_days":%s,"dns":{"mode":"%s","plain":"%s","doh":"%s","boot":"%s","presets":"%s","manual_plain":"%s","manual_doh":"%s","manual_boot":"%s","bin":%s,"run":%s,"eff":"%s"},"qlog":%s,"quic":%s,"porn":%s,"metaai_exempt":%s,"game_perf":"%s","lists":[' \
 		"$DZ_VERSION" "$rev" "$applied" "$(dz_json_escape "$apply_error")" "$busy" "$PARENTAL" "$ADS" "$DEF" "$adult" "$upd" "$(dz_json_escape "$upd_status")" "$(dz_json_escape "$upd_errors")" \
 		"${SNI_ENABLED:-1}" "$sni_active" "$sni_state" "$(dz_json_escape "$sni_reason")" "$sni_cats" \
 		"$nft_active" "$groups" "${miss# }" "${LOG_RETENTION_DAYS:-30}" \
 		"${DNS_MODE:-default}" "$DNS_PLAIN" "$DNS_DOH" "$DNS_BOOT" \
 		"${DNS_PRESETS:-}" "${DNS_MANUAL_PLAIN:-}" "${DNS_MANUAL_DOH:-}" "${DNS_MANUAL_BOOT:-}" \
 		"$bin" "$run" "$eff" \
-		"${QLOG:-1}" "${QUIC_BLOCK:-1}" "${PORN:-1}" "${METAAI_EXEMPT:-1}"
+		"${QLOG:-1}" "${QUIC_BLOCK:-1}" "${PORN:-1}" "${METAAI_EXEMPT:-1}" "${GAME_PERF:-}"
 	lists_json
 	printf '],"white":['
 	awk '{printf "%s\"%s\"",(NR>1?",":""),$0}' "$D/white"
 	printf '],"black":['
 	awk '{printf "%s\"%s\"",(NR>1?",":""),$0}' "$D/black"
 	printf '],"dev":['
-	{ awk -F'|' '{print $1"|"$2"|"$3"|"$4"||"$5"|"$6"|"$7}' "$DZ_DEVICES"
+	{ awk -F'|' '{print $1"|"$2"|"$3"|"$4"||"$5"|"$6"|"$7"|"$8}' "$DZ_DEVICES"
 	  awk '{print tolower($2)"|||"$4"|"$3"|"}' /tmp/dhcp.leases 2>/dev/null
 	  local i
 	  for i in $LAN_IF; do ip neigh show dev "$i" 2>/dev/null; done |
 		awk '$2=="lladdr"{print tolower($3)"||||"$1"|"}'
 	} | awk -F'|' '{m=$1; if(!(m in s)){s[m]=1;o[++k]=m}
-	    if($2!=""){md[m]=$2;c[m]=$3;sc[m]=$6;wp[m]=$7;wa[m]=$8}
+	    if($2!=""){md[m]=$2;c[m]=$3;sc[m]=$6;wp[m]=$7;wa[m]=$8;gp[m]=$9}
 	    if(n[m]==""&&$4!="*")n[m]=$4; if(ip[m]==""&&$5!="")ip[m]=$5}
 	  END{while((getline line < "/tmp/parental/devmap")>0){split(line,dm,"|");grp[dm[1]]=dm[2];eff[dm[1]]=dm[3]}
 	    for(i=1;i<=k;i++){m=o[i];v=n[m];gsub(/[^A-Za-z0-9 ._-]/,"",v);cc=c[m]
 	    gsub(/dewasa/,"",cc);gsub(/,,+/,",",cc);sub(/^,/,"",cc);sub(/,$/,"",cc)
-	    printf "%s{\"mac\":\"%s\",\"name\":\"%s\",\"ip\":\"%s\",\"mode\":\"%s\",\"cats\":\"%s\",\"sched\":\"%s\",\"porn\":\"%s\",\"ads\":\"%s\",\"group\":%s,\"eff\":\"%s\"}",(i>1?",":""),m,v,ip[m],(md[m]?md[m]:"filter"),(c[m]!=""||md[m]?cc:"default"),sc[m],wp[m],wa[m],(grp[m]?grp[m]:0),eff[m]}}'
+	    printf "%s{\"mac\":\"%s\",\"name\":\"%s\",\"ip\":\"%s\",\"mode\":\"%s\",\"cats\":\"%s\",\"sched\":\"%s\",\"porn\":\"%s\",\"ads\":\"%s\",\"game_perf\":\"%s\",\"group\":%s,\"eff\":\"%s\"}",(i>1?",":""),m,v,ip[m],(md[m]?md[m]:"filter"),(c[m]!=""||md[m]?cc:"default"),sc[m],wp[m],wa[m],(gp[m]?gp[m]:"default"),(grp[m]?grp[m]:0),eff[m]}}'
 	echo ']}'
 }
 
