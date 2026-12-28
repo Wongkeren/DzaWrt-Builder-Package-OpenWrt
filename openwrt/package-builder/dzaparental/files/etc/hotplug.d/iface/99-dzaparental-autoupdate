@@ -1,0 +1,9 @@
+#!/bin/sh
+# dzaparental 4.1-r3 — interface naik (WAN/wwan/tether/Nikki):
+# beri jeda singkat agar rute/DNS siap, lalu cek unduh daftar
+# otomatis. autoupdate.sh sendiri yang memutuskan perlu/tidak
+# (daftar segar = tidak unduh, offline = menunggu + backoff).
+[ "$ACTION" = ifup ] || exit 0
+[ -x /usr/lib/dzaparental/autoupdate.sh ] || exit 0
+( sleep 5; /usr/lib/dzaparental/autoupdate.sh ) </dev/null >/dev/null 2>&1 &
+exit 0

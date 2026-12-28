@@ -1,0 +1,55 @@
+# tiktok.yaml — TikTok (TikTok, TikTok Shop, TikTok Live, ByteDance CDN)
+# Letakkan di : /etc/nikki/run/providers/rule/tiktok.yaml
+# Provider    : TikTok (type: file, behavior: classical) → aksi 📶 Direct
+# Posisi rule : SETELAH Reject & AdsAll, SEBELUM Adult (lihat profil)
+# Diperbarui  : 2026-12-12 (dipisah dari streaming.yaml; tambah TikTok Shop, domain CDN regional)
+# Catatan     : keyword tiktokcdn/tlivecdn/ttlivecdn dipertahankan karena nama CDN-nya sangat spesifik
+payload:
+  # Keyword CDN (spesifik)
+  - DOMAIN-KEYWORD,tiktokcdn
+  - DOMAIN-KEYWORD,tlivecdn
+  - DOMAIN-KEYWORD,ttlivecdn
+
+  # Inti
+  - DOMAIN-SUFFIX,tiktok.com
+  - DOMAIN-SUFFIX,tiktokv.com
+  - DOMAIN-SUFFIX,tiktokv.us
+  - DOMAIN-SUFFIX,tiktokv.eu
+  - DOMAIN-SUFFIX,tiktokw.us
+  - DOMAIN-SUFFIX,tiktokw.eu
+  - DOMAIN-SUFFIX,tiktokd.org
+  - DOMAIN-SUFFIX,tik-tokapi.com
+  - DOMAIN-SUFFIX,tiktokcdn.com
+  - DOMAIN-SUFFIX,tiktokcdn-us.com
+  - DOMAIN-SUFFIX,tiktokrow-cdn.com
+  - DOMAIN-SUFFIX,tiktokcdn-com.akamaized.net
+  - DOMAIN-SUFFIX,p16-tiktokcdn-com.akamaized.net
+  - DOMAIN-SUFFIX,ttwstatic.com
+  - DOMAIN-SUFFIX,ttwebview.com
+
+  # TikTok Shop
+  - DOMAIN-SUFFIX,tiktokshop.com
+  - DOMAIN-SUFFIX,tiktokglobalshop.com
+
+  # Musical.ly (lama)
+  - DOMAIN-SUFFIX,musical.ly
+  - DOMAIN-SUFFIX,muscdn.com
+  - DOMAIN-SUFFIX,musemuse.cn
+
+  # ByteDance (SDK, CDN, API)
+  - DOMAIN-SUFFIX,byteoversea.com
+  - DOMAIN-SUFFIX,byteoversea.net
+  - DOMAIN-SUFFIX,bytedance.com
+  - DOMAIN-SUFFIX,bytedance.map.fastly.net
+  - DOMAIN-SUFFIX,bytefcdn-oversea.com
+  - DOMAIN-SUFFIX,ibytedtos.com
+  - DOMAIN-SUFFIX,byteimg.com
+  - DOMAIN-SUFFIX,ibyteimg.com
+  - DOMAIN-SUFFIX,ipstatp.com
+  - DOMAIN-SUFFIX,pstatp.com
+  - DOMAIN-SUFFIX,sgpstatp.com
+  - DOMAIN-SUFFIX,snssdk.com
+  - DOMAIN-SUFFIX,sgsnssdk.com
+  - DOMAIN-SUFFIX,isnssdk.com
+  - DOMAIN-SUFFIX,ttoversea.net
+  - DOMAIN-SUFFIX,ttoverseaus.net

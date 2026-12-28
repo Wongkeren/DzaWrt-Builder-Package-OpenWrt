@@ -6,7 +6,7 @@ on:
         description: Package yang dibangun — OpenWrt 24.10.8 (.ipk) + 25.12.7 (.apk), patch terbaru terdeteksi otomatis saat Run (bila 25.12.8 rilis, otomatis memakai 25.12.8 dan tag Release menyebut 25.12.8)
         type: choice
         default: semua
-        options: [semua, jarviswrt, dzawrt, optimasi-starlink]
+        options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental]
 permissions:
   contents: write
   actions: write

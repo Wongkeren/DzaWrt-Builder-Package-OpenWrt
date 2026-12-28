@@ -31,6 +31,9 @@ has() { [ "$SELECT" = semua ] || [ "$SELECT" = "$1" ]; }
   if has jarviswrt; then
     echo "- **jarviswrt $(pkgver jarviswrt):** The engine-only design is retained — no LuCI menu, ACL, rpcd plugin, or init script — keeping device boot unaffected by the remote agent. The Remote switch remains manual and OFF by default, and service control for OpenClash, Tomato, Nikki, AdGuard Home, firewall, rpcd, and uhttpd is unchanged."
   fi
+  if has dzaparental; then
+    echo "- **dzaparental $(pkgver dzaparental):** Parental control joins the package builder: per-group dnsmasq, nftables and SNI filtering, Games/Social/Streaming categories, whitelist, blocklist, anti-ads, Web Porn, bedtime schedule and DoH, with the master switch OFF by default and the GUI in LuCI > Services > Parental Control."
+  fi
   echo
   echo "## Pembaruan"
   echo
@@ -42,6 +45,9 @@ has() { [ "$SELECT" = semua ] || [ "$SELECT" = "$1" ]; }
   fi
   if has jarviswrt; then
     echo "- **jarviswrt $(pkgver jarviswrt):** Desain mesin saja dipertahankan — tanpa menu LuCI, ACL, plugin rpcd, dan init script — sehingga boot perangkat tidak terpengaruh agen remote. Saklar Remote tetap manual dan bawaan OFF, dan kontrol layanan OpenClash, Tomato, Nikki, AdGuard Home, firewall, rpcd, dan uhttpd tidak berubah."
+  fi
+  if has dzaparental; then
+    echo "- **dzaparental $(pkgver dzaparental):** Parental control masuk package builder: dnsmasq per grup, filter nftables dan SNI, kategori Games/Sosmed/Streaming, whitelist, blocklist, anti-iklan, Web Porn, jam malam dan DoH, dengan Saklar Utama bawaan OFF dan GUI di LuCI > Services > Parental Control."
   fi
   echo
   echo "## Packages"
