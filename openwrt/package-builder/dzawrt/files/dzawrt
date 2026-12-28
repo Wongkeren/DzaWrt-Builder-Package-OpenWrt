@@ -5188,10 +5188,12 @@ logo_css() {
   [ -n "$_lf" ] && [ -s "$LOGODIR/$_lf" ] || return 0
   _lh=$(awk -v h="$CUST_LOGOH" 'BEGIN { printf "%.4f", h / 16 }')
   _lw=$(awk -v w="$CUST_LOGOW" 'BEGIN { printf "%.4f", w / 16 }')
+  _lhm=$(awk -v h="$CUST_LOGOH" 'BEGIN { printf "%.4f", h * 0.75 / 16 }')
+  _lwm=$(awk -v w="$CUST_LOGOW" 'BEGIN { printf "%.4f", w * 0.75 / 16 }')
   case "$CUST_LOGO" in 9) _ls="contain" ;; *) _ls="100% 100%" ;; esac
   printf '\n%s\n' "$LOGO_MK1"
   cat <<EOF
-/* lebar dan tinggi sesuai pengaturan; hanya layar lebar (di bawah itu tema menyembunyikan logo) */
+/* lebar dan tinggi sesuai pengaturan; layar lebar ukuran penuh, layar sempit (HP) 75% */
 @media screen and (min-width:1153px){
 header > .fill > .container > #logo > img{
   box-sizing:border-box;width:${_lw}rem;height:${_lh}rem;
@@ -5199,7 +5201,16 @@ header > .fill > .container > #logo > img{
   object-fit:none;object-position:-9999px 0;
   background:url(./${_lf}?v=$(date +%s)) no-repeat left center/${_ls};
 }
-/* nama host di sebelah kanan logo ikut disembunyikan (di layar sempit tetap tampil karena logo disembunyikan tema) */
+/* nama host di sebelah kanan logo ikut disembunyikan */
+header > .fill > .container > .brand{display:none}
+}
+@media screen and (max-width:1152px){
+header > .fill > .container > #logo{display:inline-block !important}
+header > .fill > .container > #logo > img{
+  box-sizing:border-box;width:${_lwm}rem;height:${_lhm}rem;
+  object-fit:none;object-position:-9999px 0;
+  background:url(./${_lf}?v=$(date +%s)) no-repeat left center/${_ls};
+}
 header > .fill > .container > .brand{display:none}
 }
 EOF
