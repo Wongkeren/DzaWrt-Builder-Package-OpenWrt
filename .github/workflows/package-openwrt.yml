@@ -33,22 +33,36 @@ jobs:
           DZAWRT_APK_SIGNING_KEY: '${{ secrets.DZAWRT_APK_SIGNING_KEY }}'
         run: |
           set -eu
-          if [ -z "${DZAWRT_APK_SIGNING_KEY:-}" ]; then
+          # Normalisasi secret: clipboard Windows (clip.exe) menyisipkan
+          # CRLF dan kadang baris kosong di awal/akhir. Buang \r dan
+          # baris kosong tepi, akhiri tepat satu newline. Isi kunci
+          # sendiri tidak diubah dan tidak pernah dicetak.
+          normalized="$(printf '%s' "${DZAWRT_APK_SIGNING_KEY:-}" \
+            | tr -d '\r' \
+            | sed -e 's/[[:space:]]*$//' \
+            | awk 'NF{found=1} found' \
+            | awk '{lines[NR]=$0} END{last=NR; while(last>0 && lines[last]=="") last--; for(i=1;i<=last;i++) print lines[i]}')"
+          if [ -z "$normalized" ]; then
             echo "::error::Secret DZAWRT_APK_SIGNING_KEY kosong; paket tidak ditandatangani, publish dibatalkan."
             exit 1
           fi
+          echo "Secret tanda tangan terbaca, memeriksa kecocokan dengan kunci publik repo..."
           umask 077
           key_file="$(mktemp)"
           trap 'rm -f "$key_file"' EXIT
-          printf '%s\n' "$DZAWRT_APK_SIGNING_KEY" > "$key_file"
+          printf '%s\n' "$normalized" > "$key_file"
           chmod 600 "$key_file"
           # Kunci publik turunan secret wajib sama persis dengan repo.
-          derived="$(openssl pkey -in "$key_file" -pubout 2>/dev/null)"
-          committed="$(cat keys/dzawrt-signing.pub)"
-          if [ "$derived" != "$committed" ]; then
-            echo "::error::Secret DZAWRT_APK_SIGNING_KEY tidak cocok dengan keys/dzawrt-signing.pub."
+          if ! derived="$(openssl pkey -in "$key_file" -pubout 2>/dev/null)"; then
+            echo "::error::Secret DZAWRT_APK_SIGNING_KEY bukan kunci privat yang bisa dibaca openssl. Pastikan isinya file dzawrt-signing.key (BEGIN EC PRIVATE KEY), bukan kunci publik."
             exit 1
           fi
+          committed="$(tr -d '\r' < keys/dzawrt-signing.pub)"
+          if [ "$derived" != "$committed" ]; then
+            echo "::error::Kunci privat di secret tidak cocok dengan keys/dzawrt-signing.pub di repo."
+            exit 1
+          fi
+          echo "Kunci cocok, menandatangani paket .apk..."
           # apk.static terpaku versi + sha256 (apk-tools 3.0.0 x86_64).
           curl -fsSL -o /tmp/apk.static \
             https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v3.0.0/x86_64/apk.static
