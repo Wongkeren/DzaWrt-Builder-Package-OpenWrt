@@ -1,0 +1,4 @@
+# Pembaruan terakhir dzawrt. Perbarui file ini setiap patch dzawrt baru,
+# bersamaan dengan menaikkan versi paket. Format: en: ... / id: ...
+en: Custom panel logo now shows on phone screens too, not only on wide PC screens; on narrow screens the logo is scaled to 75% and the hostname text is hidden. Boot-safety panel setup from the previous update is retained.
+id: Logo panel kustom kini tampil juga di layar HP, tidak hanya di layar PC lebar; di layar sempit logo diskalakan 75% dan teks hostname disembunyikan. Pemasangan panel aman-boot dari pembaruan sebelumnya tetap dipertahankan.

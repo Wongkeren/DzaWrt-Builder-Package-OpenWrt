@@ -1,0 +1,4 @@
+# Pembaruan terakhir dzaparental. Perbarui file ini setiap patch dzaparental
+# baru, bersamaan dengan menaikkan versi paket. Format: en: ... / id: ...
+en: Parental control joins the package builder: per-group dnsmasq, nftables and SNI filtering, Games/Social/Streaming categories, whitelist, blocklist, anti-ads, Web Porn, bedtime schedule and DoH, with the master switch OFF by default and the GUI in LuCI > Services > Parental Control.
+id: Parental control masuk package builder: dnsmasq per grup, filter nftables dan SNI, kategori Games/Sosmed/Streaming, whitelist, blocklist, anti-iklan, Web Porn, jam malam dan DoH, dengan Saklar Utama bawaan OFF dan GUI di LuCI > Services > Parental Control.

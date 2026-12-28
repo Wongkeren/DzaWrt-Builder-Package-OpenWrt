@@ -1,0 +1,4 @@
+# Pembaruan terakhir jarviswrt. Perbarui file ini setiap patch jarviswrt baru,
+# bersamaan dengan menaikkan versi paket. Format: en: ... / id: ...
+en: The engine-only design is retained — no LuCI menu, ACL, rpcd plugin, or init script — keeping device boot unaffected by the remote agent. The Remote switch remains manual and OFF by default, and service control for OpenClash, Tomato, Nikki, AdGuard Home, firewall, rpcd, and uhttpd is unchanged.
+id: Desain mesin saja dipertahankan — tanpa menu LuCI, ACL, plugin rpcd, dan init script — sehingga boot perangkat tidak terpengaruh agen remote. Saklar Remote tetap manual dan bawaan OFF, dan kontrol layanan OpenClash, Tomato, Nikki, AdGuard Home, firewall, rpcd, dan uhttpd tidak berubah.

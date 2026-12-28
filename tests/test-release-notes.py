@@ -43,8 +43,6 @@ def check(notes, version, ext, files):
     assert order == sorted(order), "urutan bagian salah"
     for name in files:
         assert f"- `{name}`" in lines, f"package hilang: {name}"
-    assert "boot-safety update" in notes or "jarviswrt" in notes
-    assert "pembaruan keamanan boot" in notes or "Desain mesin saja" in notes
 
 
 def main():
@@ -61,6 +59,29 @@ def main():
     check(notes, "24.10.8", "ipk", ipk)
     assert "optimasi-starlink" not in notes and "jarviswrt" not in notes
     assert "dzaparental" not in notes
+    assert notes.count("dzawrt 1.2.9-r7") == 2
+    assert "layar HP" in notes  # pembaruan terakhir dzawrt sendiri
+
+    # Pilihan dzaparental: hanya pembaruan dzaparental, bukan global.
+    par = ["dzaparental-1.0-r1.apk", "luci-app-dzaparental-1.0-r1.apk"]
+    notes = render("25.12.7", "apk", "dzaparental", par)
+    check(notes, "25.12.7", "apk", par)
+    assert notes.count("dzaparental 1.0-r1") == 2
+    for other in ("dzawrt 1", "jarviswrt", "optimasi-starlink"):
+        assert other not in notes, other
+
+    # Semua: pembaruan terakhir masing-masing paket, teksnya beda-beda.
+    notes = render("25.12.7", "apk", "semua", apk)
+    for marker in ("layar HP", "Desain mesin saja", "Saklar Utama OFF",
+                   "masuk package builder"):
+        assert marker in notes, marker
+
+    # Pilihan yang tidak terbangun harus gagal, bukan catatan global.
+    try:
+        render("25.12.7", "apk", "jarviswrt", par)
+        raise AssertionError("pilihan tidak terbangun harus gagal")
+    except subprocess.CalledProcessError:
+        pass
 
     print("test-release-notes: OK")
     print("----- contoh catatan (semua, apk) -----")
