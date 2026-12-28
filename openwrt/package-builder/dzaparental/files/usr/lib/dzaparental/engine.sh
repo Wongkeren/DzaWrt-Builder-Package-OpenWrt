@@ -383,6 +383,21 @@ if [ "${SNI_ENABLED:-1}" = 1 ]; then
 else
   /usr/lib/dzaparental/sni.sh clear
 fi
-# putus koneksi lama agar aturan baru langsung berlaku (hanya perangkat yang diubah bila ada)
-/usr/lib/dzaparental/flush.sh $(cat /tmp/parental.flush-macs 2>/dev/null); rm -f /tmp/parental.flush-macs
+# Putus koneksi lama agar aturan baru langsung berlaku. Arahnya
+# dibedakan pemanggil (rpcd): perangkat yang blokirnya dibuka
+# di-flush --open (tanpa jeda reset), yang ditutup seperti biasa.
+# Tanpa penanda perangkat: saklar utama mati / penanda buka global
+# = arah membuka untuk semua, selain itu arah menutup.
+close_macs=$(cat /tmp/parental.flush-macs 2>/dev/null)
+open_macs=$(cat /tmp/parental.flush-open-macs 2>/dev/null)
+global_open=0; [ -e /tmp/parental.flush-open ] && global_open=1
+rm -f /tmp/parental.flush-macs /tmp/parental.flush-open-macs /tmp/parental.flush-open
+if [ -n "$close_macs" ] || [ -n "$open_macs" ]; then
+  [ -n "$close_macs" ] && /usr/lib/dzaparental/flush.sh $close_macs
+  [ -n "$open_macs" ] && /usr/lib/dzaparental/flush.sh --open $open_macs
+elif [ $global_open = 1 ] || [ "${PARENTAL:-0}" != 1 ]; then
+  /usr/lib/dzaparental/flush.sh --open
+else
+  /usr/lib/dzaparental/flush.sh
+fi
 exit 0

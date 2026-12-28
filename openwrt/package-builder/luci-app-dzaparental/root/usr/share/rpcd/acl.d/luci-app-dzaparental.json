@@ -3,7 +3,7 @@
 		"description": "Grant access to dzaparental parental control",
 		"read": {
 			"ubus": {
-				"dzaparental": [ "status", "log", "apply_status" ]
+				"dzaparental": [ "status", "log", "log_stats", "apply_status" ]
 			},
 			"uci": [ "parental" ]
 		},

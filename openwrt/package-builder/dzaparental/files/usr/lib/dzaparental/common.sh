@@ -39,6 +39,13 @@ dz_cats() {
 
 dz_bool() { [ "$1" = 1 ] && echo 1 || echo 0; }
 
+# Jam malam sah hanya 00:00-23:59 di kedua ujungnya; format saja
+# (99:99-88:88) tidak cukup, perbandingan string di sched.sh akan
+# menghasilkan blokir aneh.
+dz_sched_valid() {
+	echo "$1" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$'
+}
+
 # Preset DNS pilihan cepat (4.1): boleh dicentang lebih dari satu.
 # Format keluaran: "IP plain (spasi)|URL DoH (boleh kosong)".
 # Alamat sesuai dokumentasi resmi tiap penyedia; DoH dipakai bila
@@ -89,6 +96,20 @@ dz_dns_presets_clean() {
 # Susun $DZ_CONF + $DZ_DEVICES dari UCI. Aman dipanggil berulang.
 dz_sync_config() {
 	dz_ensure_dirs
+	# Cache sinkronisasi: sched memanggil ini tiap menit dan status
+	# tiap polling UI, padahal UCI/whitelist jarang berubah. Bila hash
+	# isi /etc/config/parental + whitelist dan perangkat LAN sama
+	# persis dengan sinkronisasi terakhir, hasil runtime yang ada
+	# dipakai ulang. Semantik aturan tidak berubah: input sama,
+	# keluaran sama; input berubah sedikit pun, sinkronisasi penuh.
+	local _sync_key _sync_lan
+	_sync_lan=$(uci -q get network.lan.device 2>/dev/null)
+	[ -n "$_sync_lan" ] || _sync_lan=$(uci -q get network.lan.ifname 2>/dev/null)
+	_sync_key=$( { cat /etc/config/parental "$D/white" 2>/dev/null; echo "lan=$_sync_lan"; } | sha256sum | cut -d' ' -f1 )
+	if [ -f "$DZ_CONF" ] && [ -f "$DZ_DEVICES" ] && [ -f "$DZ_WHITE_EFF" ] &&
+	   [ "$(cat "$DZ_RUNTIME/sync.key" 2>/dev/null)" = "$_sync_key" ]; then
+		return 0
+	fi
 	local enabled ads porn sni quic qlog metaai def lan dns_mode dns_plain dns_doh dns_boot retention
 	local dns_presets dns_manual_plain dns_manual_doh dns_manual_boot
 	if [ -f /lib/functions.sh ] && [ -f /etc/config/parental ]; then
@@ -180,7 +201,7 @@ dz_sync_config() {
 			if [ "$cats" = default ] || [ "$cats" = none ]; then :
 			else cats=$(dz_cats "$cats" | tr ' ' '\n' | grep -vx dewasa | tr '\n' ',' | sed 's/,$//'); fi
 			name=$(echo "$name" | tr -cd 'A-Za-z0-9 ._-' | head -c 30)
-			sched=$(echo "$sched" | grep -E '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$')
+			dz_sched_valid "$sched" || sched=""
 			dporn=$(echo "$dporn" | grep -x '[01]')
 			dads=$(echo "$dads" | grep -x '[01]')
 			echo "$mac|$mode|$cats|$name|$sched|$dporn|$dads" >> "$DZ_DEVICES.tmp"
@@ -200,6 +221,7 @@ dz_sync_config() {
 	} | tr -d '\r' | grep -E '^[A-Za-z0-9._-]+$' | sort -u > "$DZ_WHITE_EFF.tmp"
 	mv "$DZ_WHITE_EFF.tmp" "$DZ_WHITE_EFF"
 	chmod 600 "$DZ_WHITE_EFF"
+	echo "$_sync_key" > "$DZ_RUNTIME/sync.key"
 }
 
 # Rotasi log berbasis umur + pengaman ruang.
@@ -209,19 +231,28 @@ dz_sync_config() {
 dz_rotate_logs() {
 	local days=${LOG_RETENTION_DAYS:-30} force=$1
 	case "$days" in ''|*[!0-9]*) days=30 ;; esac
+	# Pengaman ruang dicek tiap pemanggilan (sched tiap menit), bukan
+	# hanya rotasi harian: file log tidak boleh membesar tanpa batas
+	# di overlay STB dalam sehari. Batas 50 MB per grup; lewat itu
+	# sisakan 32 MB terakhir (ratusan ribu query terbaru tetap ada).
+	# "Tanpa batas" adalah tampilan/pemakaian log-nya, bukan disk-nya.
+	local f
+	for f in "$D"/log/q*.log; do
+		[ -f "$f" ] || continue
+		if [ "$(stat -c %s "$f" 2>/dev/null || wc -c < "$f")" -gt 52428800 ]; then
+			tail -c 33554432 "$f" | tail -n +2 > "$f.n" &&
+				cat "$f.n" > "$f"
+			rm -f "$f.n"
+		fi
+	done
 	local stamp=/tmp/parental.logrotate.stamp today
 	today=$(date +%Y%m%d)
 	if [ "$force" != force ] && [ "$(cat "$stamp" 2>/dev/null)" = "$today" ]; then
 		return 0
 	fi
 	echo "$today" > "$stamp"
-	local f
 	for f in "$D"/log/q*.log; do
 		[ -f "$f" ] || continue
-		# pengaman ruang: >50 MB sisakan 200000 baris terakhir
-		if [ "$(wc -c < "$f")" -gt 52428800 ]; then
-			tail -n 200000 "$f" > "$f.n" && cat "$f.n" > "$f"; rm -f "$f.n"
-		fi
 		[ "$days" -gt 0 ] || continue
 		awk -v days="$days" -v now="$(date +%s)" -v cy="$(date +%Y)" -v cm="$(date +%m)" '
 			BEGIN { ms="JanFebMarAprMayJunJulAugSepOctNovDec" }

@@ -15,15 +15,34 @@ M=""
 # jam belum sinkron (NTP) -> jangan blokir apa pun
 if [ "$PARENTAL" = 1 ] && [ "$(date +%Y)" -ge 2024 ]; then
   M=$(awk -F'|' -v n="$(date +%H:%M)" '
-    $2 != "bebas" && $5 ~ /^[0-9][0-9]:[0-9][0-9]-[0-9][0-9]:[0-9][0-9]$/ {
+    $2 != "bebas" && $5 ~ /^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$/ {
       a=substr($5,1,5); b=substr($5,7,5)
       if ((a<b && n>=a && n<b) || (a>b && (n>=a || n<b))) printf "%s%s",(k++?", ":""),$1
     }' "$DZ_DEVICES")
 fi
-[ "$1" != force ] && [ "$M" = "$(cat /tmp/parental.sig 2>/dev/null)" ] && exit 0
+old=$(cat /tmp/parental.sig 2>/dev/null)
+[ "$1" != force ] && [ "$M" = "$old" ] && exit 0
 if { echo "flush set inet parental jadwal"; [ -n "$M" ] && echo "add element inet parental jadwal { $M }"; } | nft -f - 2>/dev/null; then
   echo "$M" > /tmp/parental.sig
-  # jam malam mulai/selesai: koneksi lama diputus agar benar-benar fresh ("force" sudah ditangani engine)
-  [ "$1" != force ] && /usr/lib/dzaparental/flush.sh $(echo "$M" | tr ',' ' ')
+  # Jam malam mulai/selesai: koneksi lama diputus agar benar-benar
+  # fresh ("force" sudah ditangani engine). Yang di-flush selisihnya:
+  # yang baru masuk jam malam arah menutup, yang baru lepas arah
+  # membuka. Dulu yang di-flush hanya yang masih terblokir, jadi
+  # perangkat yang selesai jam malam duluan tidak pernah di-flush
+  # dan koneksinya bisa nyangkut.
+  if [ "$1" != force ]; then
+    diff_macs() { # $1 daftar, $2 pengecualian -> anggota $1 di luar $2
+      for m in $(echo "$1" | tr ',' ' '); do
+        case " $(echo "$2" | tr ',' ' ') " in
+          *" $m "*) ;;
+          *) printf '%s ' "$m" ;;
+        esac
+      done
+    }
+    masuk=$(diff_macs "$M" "$old")
+    lepas=$(diff_macs "$old" "$M")
+    [ -n "$masuk" ] && /usr/lib/dzaparental/flush.sh $masuk
+    [ -n "$lepas" ] && /usr/lib/dzaparental/flush.sh --open $lepas
+  fi
 fi
 exit 0

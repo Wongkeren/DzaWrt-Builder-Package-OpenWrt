@@ -9,7 +9,8 @@ usage() {
 Pemakaian: dzaparental <perintah>
   status        ringkasan kesehatan (SNI, DNS yang dipakai, nft, DoH)
   status-json   status lengkap JSON (dipakai backend LuCI/rpcd)
-  log-json      log query JSON (dashboard LuCI)
+  log-json      satu halaman log query JSON [limit] [kursor] [filter] [cari]
+  log-stats-json ringkasan dashboard JSON (total + 10 teratas)
   apply         terapkan ulang aturan dari UCI (restart layanan)
   update        unduh daftar online terbaru lalu terapkan
   rotate-log    rotasi log query sekarang (umur + ukuran)
@@ -70,8 +71,8 @@ apply_status_json() {
 list_count() { # $1=file $2=mode(domain|lines): cache per mtime+ukuran
 	[ -f "$1" ] || { echo 0; return; }
 	mkdir -p /tmp/parental-cache
-	key=$(printf '%s|%s|%s|%s' "$1" "$2" "$(stat -c %Y "$1" 2>/dev/null)" "$(stat -c %s "$1" 2>/dev/null)" | sha256sum | cut -d' ' -f1)
-	cf=/tmp/parental-cache/count.$key
+	local _st=$(stat -c '%Y %s' "$1" 2>/dev/null) _dir=${1%/*}
+	cf=/tmp/parental-cache/count.${_dir##*/}.${1##*/}.$2.${_st% *}.${_st#* }
 	if [ -f "$cf" ]; then cat "$cf"; return; fi
 	if [ "$2" = domain ]; then n=$(grep -cE 'DOMAIN(-SUFFIX)?,' "$1" 2>/dev/null)
 	else n=$(grep -c . "$1" 2>/dev/null); fi
@@ -195,44 +196,283 @@ status_json() {
 	echo ']}'
 }
 
-log_json() {
-	# Log query persisten /etc/parental/log, digabung per domain+perangkat.
-	printf '{"log":['
-	set -- "$D"/log/q*.log
-	if [ -f "$1" ]; then
-		awk -v cm="$(date +%m)" '
-		BEGIN{ms="JanFebMarAprMayJunJulAugSepOctNovDec";R["b"]=4;R["u"]=3;R["n"]=2;R["o"]=1}
-		$4 ~ /^dnsmasq\[[0-9]+\]:$/ && $6 ~ /\// {
-			k=FILENAME SUBSEP $5; v=$7
-			if (v=="query[A]" || v=="query[AAAA]") {
-				d=tolower($8); if (d !~ /^[a-z0-9_.-]+$/) next
-				c=$10; gsub(/[^0-9a-fA-F:.]/,"",c)
-				m=(index(ms,$1)+2)/3; if (m>cm+0) m-=12
-				split($3,t,":")
-				dom[k]=d; cl[k]=c; dt[k]=$1" "$2; tm[k]=$3; ty[k]=(v=="query[A]")
-				tk[k]=(m+12)*100000000+$2*1000000+t[1]*10000+t[2]*100+t[3]
-			} else if (k in dom && !(k in st)) {
-				if (v=="config" && $9=="is" && $10=="NXDOMAIN") st[k]="b"
-				else if ((v=="reply" || v=="cached") && $9=="is") {
-					if ($10=="0.0.0.0" || $10=="::") st[k]="u"
-					else if ($10=="NXDOMAIN") st[k]="n"
-				}
-			}
+# Log query tanpa batas tampilan, tetap ringan (seperti AdGuard Home):
+# backend membaca ekor file q*.log per potongan (tail -c) dan hanya
+# mengembalikan satu halaman (maks 500 entri) + kursor offset byte per
+# file untuk halaman berikutnya. Memori backend terbatas sebesar satu
+# halaman, berapa pun jutaan query di file; potongan diperbesar hanya
+# bila halaman belum penuh (pencarian/filter langka) atau potongan
+# belum menjangkau waktu entri tertua di halaman. Filter status dan
+# pencarian domain/perangkat dikerjakan backend sambil memindai
+# potongan, bukan di browser.
+log_page_awk() {
+	# $1=file $2=start $3=end $4=indeks file $5=limit $6=filter $7=cari
+	tail -c +$(($2 + 1)) "$1" 2>/dev/null | head -c $(($3 - $2)) |
+	awk -v start="$2" -v fidx="$4" -v limit="$5" -v filter="$6" \
+	    -v search="$7" -v cm="$(date +%m)" '
+	BEGIN {
+		pos = start; oldest = 0; nbuf = 0; mink = 0; mini = 0
+		split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", mn, " ")
+		for (i = 1; i <= 12; i++) mon[mn[i]] = i
+		if (search != "") while ((getline line < "/tmp/dhcp.leases") > 0) {
+			split(line, lf, " "); hname[lf[3]] = tolower(lf[4])
 		}
-		END{
-			for (k in dom) {
-				s=(k in st)?st[k]:"o"; key=dom[k] SUBSEP cl[k]
-				if (ty[k]) n[key]++
-				if (!(key in lk) || tk[k]>lk[key] || (tk[k]==lk[key] && R[s]>R[ls[key]])) {
-					lk[key]=tk[k]; ls[key]=s; ld[key]=dt[k]; lt[key]=tm[k]
-				}
+	}
+	function emit(k,   s, blocked, i, j) {
+		if (!(k in pend)) return
+		split(pend[k], q, "|"); delete pend[k]
+		s = (k in st) ? st[k] : "o"; delete st[k]
+		blocked = (s == "b" || s == "u")
+		if (filter == "b" && !blocked) return
+		if (filter == "o" && blocked) return
+		if (nbuf < limit) {
+			i = ++nbuf
+			if (nbuf == 1 || q[1] < mink) { mink = q[1]; mini = i }
+		} else if (q[1] > mink) {
+			i = mini; mink = 0
+			for (j = 1; j <= nbuf; j++) {
+				if (j == i) continue
+				if (mink == 0 || bk[j] < mink) { mink = bk[j]; mini = j }
 			}
-			for (key in lk) { split(key,p,SUBSEP)
-				printf "%.0f|%s|%s|%s|%s|%s|%d\n", lk[key], ld[key], lt[key], p[1], p[2], ls[key], (n[key]?n[key]:1) }
-		}' "$D"/log/q*.log | sort -t'|' -k1,1nr |
-		awk -F'|' '{printf "%s[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",%s]",(NR>1?",":""),$2,$3,$4,$5,$6,$7}'
+			if (mink == 0 || q[1] < mink) { mink = q[1]; mini = i }
+		} else return
+		bk[i] = q[1]
+		bv[i] = q[1] "|" q[2] "|" fidx "|" q[3] "|" q[4] "|" q[5] "|" q[6] "|" s "|" q[7]
+	}
+	{
+		line_off = pos; pos += length($0) + 1
+		if (start > 0 && NR == 1) next
+		v = $7
+		if (v == "query[A]" || v == "query[AAAA]") {
+			k = $5; emit(k)
+			d = $8; if (d ~ /[A-Z]/) d = tolower(d)
+			if (d !~ /^[a-z0-9_.-]+$/) next
+			c = $10; if (c ~ /[^0-9a-fA-F:.]/) gsub(/[^0-9a-fA-F:.]/, "", c)
+			if (search != "" && index(d, search) == 0 &&
+			    index(c, search) == 0 &&
+			    index(hname[c], search) == 0) next
+			m = mon[$1]; if (m > cm + 0) m -= 12
+			tk = (m + 12) * 100000000 + $2 * 1000000 + \
+				substr($3, 1, 2) * 10000 + substr($3, 4, 2) * 100 + substr($3, 7, 2)
+			pend[k] = tk "|" line_off "|" $1 " " $2 "|" $3 "|" d "|" c "|" \
+				(v == "query[A]" ? "A" : "AAAA")
+			if (oldest == 0 || tk < oldest) oldest = tk
+		} else if ((v == "config" || v == "reply" || v == "cached") && $9 == "is") {
+			k = $5
+			if (!(k in pend) || (k in st)) next
+			if (v == "config" && $10 == "NXDOMAIN") st[k] = "b"
+			else if (v != "config") {
+				if ($10 == "0.0.0.0" || $10 == "::") st[k] = "u"
+				else if ($10 == "NXDOMAIN") st[k] = "n"
+			}
+			if (k in st) emit(k)
+		}
+	}
+	END {
+		nk = 0; for (k in pend) keys[++nk] = k
+		for (x = 1; x <= nk; x++) emit(keys[x])
+		printf "#%d %.0f\n", fidx, oldest
+		for (i = 1; i <= nbuf; i++) print bv[i]
+	}'
+}
+
+log_json() {
+	# $1=limit $2=kursor offset per file (koma) $3=filter $4=cari
+	local limit=${1:-200} cursor=$2 filter=${3:-all} search=$4
+	case "$limit" in ''|*[!0-9]*) limit=200 ;; esac
+	[ "$limit" -lt 1 ] && limit=1
+	[ "$limit" -gt 500 ] && limit=500
+	case "$filter" in all|b|o) ;; *) filter=all ;; esac
+	search=$(printf '%s' "$search" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9 ._-')
+	search=$(printf '%.64s' "$search")
+	set -- "$D"/log/q*.log
+	if [ ! -f "$1" ]; then
+		echo '{"log":[],"cursor":"","more":0}'
+		return
 	fi
-	echo ']}'
+	local nfiles=$# ends="" sizes="" f sz i
+	for f in "$@"; do
+		sz=$(stat -c %s "$f" 2>/dev/null || wc -c < "$f")
+		sizes="$sizes $sz"
+	done
+	# Kursor: offset akhir per file; tanpa kursor mulai dari EOF.
+	local oldifs=$IFS; IFS=,
+	set -- $cursor
+	IFS=$oldifs
+	i=0
+	for sz in $sizes; do
+		i=$((i + 1))
+		eval "local cur=\${$i:-}"
+		case "$cur" in ''|*[!0-9]*) cur=$sz ;; esac
+		[ "$cur" -gt "$sz" ] && cur=$sz
+		ends="$ends $cur"
+	done
+	set -- "$D"/log/q*.log
+	# Baca segmen demi segmen mundur dari ekor: tiap byte dibaca
+	# sekali, segmen membesar 4x tiap putaran. Berhenti bila halaman
+	# penuh dan segmen sudah menjangkau waktu entri tertua halaman.
+	local chunk=262144 cand="" starts="$ends" oldest_list="" page_oldest=0 ncand=0
+	[ "$filter" != all ] || [ -n "$search" ] && chunk=1048576
+	local i2 nl="
+"
+	for i2 in $ends; do oldest_list="$oldest_list 0"; done
+	while :; do
+		i=0
+		local newstarts="" starts_rem=${starts# } oldest_new=""
+		for f in "$@"; do
+			i=$((i + 1))
+			local seg_end=${starts_rem%% *}
+			case "$starts_rem" in *" "*) starts_rem=${starts_rem#* } ;; *) starts_rem="" ;; esac
+			local seg_start=$((seg_end - chunk)); [ "$seg_start" -lt 0 ] && seg_start=0
+			newstarts="$newstarts $seg_start"
+			# nilai oldest file ini dipertahankan/diperbarui di bawah
+			local old_rem=${oldest_list# }
+			local fo_old=""
+			local j2=0
+			for fo_old in $old_rem; do
+				j2=$((j2 + 1)); [ "$j2" = "$i" ] && break
+			done
+			if [ "$seg_end" -le "$seg_start" ]; then
+				oldest_new="$oldest_new $fo_old"
+				continue
+			fi
+			local out=$(log_page_awk "$f" "$seg_start" "$seg_end" "$i" "$limit" "$filter" "$search")
+			local meta=${out%%"$nl"*} fo=${meta#* }
+			case "$fo" in ''|*[!0-9]*) fo=0 ;; esac
+			if [ "$fo" -gt 0 ]; then oldest_new="$oldest_new $fo"
+			else oldest_new="$oldest_new $fo_old"; fi
+			case "$out" in
+				*"$nl"*)
+					if [ -n "$cand" ]; then cand="$cand$nl${out#*"$nl"}"
+					else cand=${out#*"$nl"}; fi ;;
+			esac
+		done
+		starts=$newstarts
+		oldest_list=$oldest_new
+		cand=$(printf '%s\n' "$cand" |
+			sort -t'|' -k1,1nr -k2,2nr | head -n $((limit + 1)))
+		ncand=0
+		if [ -n "$cand" ]; then
+			local tmp=$cand
+			while case "$tmp" in *"$nl"*) true ;; *) false ;; esac; do
+				tmp=${tmp#*"$nl"}; ncand=$((ncand + 1))
+			done
+			ncand=$((ncand + 1))
+		fi
+		page_oldest=0
+		if [ "$ncand" -ge "$limit" ]; then
+			page_oldest=$(printf '%s\n' "$cand" |
+				awk -F'|' -v n="$limit" 'NR == n { print $1 }')
+		fi
+		local grow=0 j=0 oldest_rem=${oldest_list# }
+		for st in $starts; do
+			j=$((j + 1))
+			local fo=${oldest_rem%% *}
+			case "$oldest_rem" in *" "*) oldest_rem=${oldest_rem#* } ;; *) oldest_rem="" ;; esac
+			[ "$st" -gt 0 ] || continue
+			if [ "$ncand" -lt "$limit" ]; then grow=1; break; fi
+			if [ "${fo:-0}" -gt "$page_oldest" ] 2>/dev/null; then grow=1; break; fi
+		done
+		[ "$grow" = 0 ] && break
+		chunk=$((chunk * 4))
+	done
+	local page=$cand
+	[ "$ncand" -gt "$limit" ] && page=${cand%"$nl"*}
+	# Kursor berikutnya: offset entri tertua yang terkirim per file;
+	# file tanpa entri terkirim tetap di offset akhirnya (dibaca lagi
+	# halaman berikutnya, tidak ada entri hilang/dobel).
+	local next="" more=0
+	[ "$ncand" -gt "$limit" ] && more=1
+	local mins=$(printf '%s\n' "$page" | awk -F'|' '
+		NF >= 3 && (!($3 in m) || $2 < m[$3]) { m[$3] = $2 }
+		END { for (k in m) print k, m[k] }')
+	i=0
+	local ends_rem=${ends# } starts_rem=${starts# }
+	for f in "$@"; do
+		i=$((i + 1))
+		local end=${ends_rem%% *} st=${starts_rem%% *}
+		case "$ends_rem" in *" "*) ends_rem=${ends_rem#* } ;; *) ends_rem="" ;; esac
+		case "$starts_rem" in *" "*) starts_rem=${starts_rem#* } ;; *) starts_rem="" ;; esac
+		[ "$st" -gt 0 ] && more=1
+		local mk mv
+		while read -r mk mv; do
+			[ "$mk" = "$i" ] && end=$mv
+		done <<EOF
+$mins
+EOF
+		next="${next:+$next,}$end"
+	done
+	printf '{"log":['
+	printf '%s\n' "$page" | awk -F'|' 'NF >= 9 {
+		printf "%s[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",1,\"%s\"]", (n++ ? "," : ""), $4, $5, $6, $7, $8, $9 }'
+	printf '],"cursor":"%s","more":%s}\n' "$next" "$more"
+}
+
+# Ringkasan dashboard: dihitung backend sekali pindai streaming
+# (memori sebatas domain/klien unik), di-cache 30 detik di /tmp.
+# Browser hanya menerima total + 10 teratas, bukan semua baris log.
+log_stats_json() {
+	local force=$1
+	local cache=/tmp/parental-qlog-stats.json keyf=/tmp/parental-qlog-stats.key
+	set -- "$D"/log/q*.log
+	if [ ! -f "$1" ]; then
+		echo '{"total":0,"blocked":0,"clients":[],"domains":[],"blockedDomains":[]}'
+		return
+	fi
+	local key="" f
+	for f in "$@"; do
+		key="$key$f:$(stat -c %s "$f" 2>/dev/null):$(stat -c %Y "$f" 2>/dev/null);"
+	done
+	if [ "$force" != force ] && [ -f "$cache" ]; then
+		local age=$(( $(date +%s) - $(stat -c %Y "$cache" 2>/dev/null || echo 0) ))
+		if [ "$age" -lt 30 ]; then cat "$cache"; return; fi
+	fi
+	awk '
+	BEGIN { total = 0; blocked = 0 }
+	function emit(k,   s) {
+		if (!(k in pend)) return
+		split(pend[k], q, "|"); delete pend[k]
+		s = (k in st) ? st[k] : "o"; delete st[k]
+		total++; clients[q[2]]++; domains[q[1]]++
+		if (s == "b" || s == "u") { blocked++; bdomains[q[1]]++ }
+	}
+	function top(arr,   out, n, best, bestv, k) {
+		out = ""; n = 0
+		while (n < 10) {
+			best = ""; bestv = 0
+			for (k in arr) if (arr[k] > bestv) { bestv = arr[k]; best = k }
+			if (best == "") break
+			out = out (n ? "," : "") "[\"" best "\"," bestv "]"
+			delete arr[best]; n++
+		}
+		return out
+	}
+	{
+		v = $7
+		if (v == "query[A]" || v == "query[AAAA]") {
+			k = FILENAME SUBSEP $5; emit(k)
+			d = $8; if (d ~ /[A-Z]/) d = tolower(d)
+			if (d !~ /^[a-z0-9_.-]+$/) next
+			c = $10; if (c ~ /[^0-9a-fA-F:.]/) gsub(/[^0-9a-fA-F:.]/, "", c)
+			pend[k] = d "|" c
+		} else if ((v == "config" || v == "reply" || v == "cached") && $9 == "is") {
+			k = FILENAME SUBSEP $5
+			if (!(k in pend) || (k in st)) next
+			if (v == "config" && $10 == "NXDOMAIN") st[k] = "b"
+			else if (v != "config") {
+				if ($10 == "0.0.0.0" || $10 == "::") st[k] = "u"
+				else if ($10 == "NXDOMAIN") st[k] = "n"
+			}
+			if (k in st) emit(k)
+		}
+	}
+	END {
+		nk = 0; for (k in pend) keys[++nk] = k
+		for (x = 1; x <= nk; x++) emit(keys[x])
+		printf "{\"total\":%d,\"blocked\":%d,\"clients\":[%s],\"domains\":[%s],\"blockedDomains\":[%s]}\n", total, blocked, top(clients), top(domains), top(bdomains)
+	}' "$@" > "$cache.tmp" && mv "$cache.tmp" "$cache"
+	echo "$key" > "$keyf"
+	cat "$cache"
 }
 
 restore_config() {
@@ -263,7 +503,8 @@ backup_config() {
 case "${1:-status}" in
 	version) echo "dzaparental $DZ_VERSION" ;;
 	status-json) status_json ;;
-	log-json) log_json ;;
+	log-json) log_json "$2" "$3" "$4" "$5" ;;
+	log-stats-json) log_stats_json "$2" ;;
 	apply) apply_async ;;
 	apply-status) apply_status_json ;;
 	apply-sync)

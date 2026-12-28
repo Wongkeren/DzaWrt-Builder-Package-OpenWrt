@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzaparental + luci-app-dzaparental 1.0-r1 masuk package builder:
+"""dzaparental + luci-app-dzaparental 1.0-r2 di package builder:
 versi, dependensi dua branch, payload lengkap, pilihan workflow."""
 import json
 from pathlib import Path
@@ -20,11 +20,11 @@ luci_mk = (PB / 'luci-app-dzaparental/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
 
-check('versi dzaparental 1.0-r1 di kedua Makefile',
+check('versi dzaparental 1.0-r2 di kedua Makefile',
       eng_mk.count('PKG_VERSION:=1.0') == 1
-      and eng_mk.count('PKG_RELEASE:=1') == 1
+      and eng_mk.count('PKG_RELEASE:=2') == 1
       and luci_mk.count('PKG_VERSION:=1.0') == 1
-      and luci_mk.count('PKG_RELEASE:=1') == 1)
+      and luci_mk.count('PKG_RELEASE:=2') == 1)
 check('dependensi mesin lengkap, libustream virtual dua branch',
       all(d in eng_mk for d in (
           '+ca-bundle', '+conntrack', '+coreutils-sha256sum', '+curl',
@@ -80,6 +80,87 @@ check('build script: salin, pilihan dzaparental, ikut semua, dist',
 check('workflow pilihan dzaparental',
       'options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental]'
       in workflow)
+
+
+# --- perbaikan transisi 1.0-r2 ---
+lib = PB / 'dzaparental/files/usr/lib/dzaparental'
+common = (lib / 'common.sh').read_text()
+sched = (lib / 'sched.sh').read_text()
+flush = (lib / 'flush.sh').read_text()
+engine = (lib / 'engine.sh').read_text()
+rpcd = (PB / 'luci-app-dzaparental/root/usr/libexec/rpcd/dzaparental').read_text()
+overview = (PB / 'luci-app-dzaparental/htdocs/luci-static/resources/view/'
+            'dzaparental/overview.js').read_text()
+check('jam malam divalidasi rentang 00:00-23:59 (common+rpcd+sched+UI)',
+      'dz_sched_valid()' in common
+      and '([01][0-9]|2[0-3]):[0-5][0-9]' in common
+      and 'dz_sched_valid "$sched"' in common
+      and 'dz_sched_valid "$sched"' in rpcd
+      and '([01][0-9]|2[0-3]):[0-5][0-9]' in sched
+      and '([01][0-9]|2[0-3]):[0-5][0-9]' in overview)
+check('jam malam selesai: yang lepas ikut di-flush arah membuka',
+      'diff_macs "$old" "$M"' in sched
+      and 'flush.sh --open $lepas' in sched
+      and 'flush.sh $masuk' in sched)
+check('flush --open tanpa jeda reset, menutup tetap jeda 3 detik',
+      '--open) open=1' in flush
+      and 'nft delete table inet parental_jeda' in flush
+      and '[ $open = 0 ] && ( sleep 3' in flush)
+check('flush global cadangan hanya tanpa target spesifik',
+      'if [ -n "$targets" ]; then' in flush
+      and 'flush dilewati' in flush)
+check('engine membedakan penanda flush buka/tutup',
+      'parental.flush-open-macs' in engine
+      and 'flush.sh --open $open_macs' in engine
+      and 'flush.sh --open' in engine)
+check('rpcd menandai arah membuka per perangkat + global',
+      'flush_mark "$mac" open' in rpcd
+      and 'flush_global open' in rpcd)
+check('UI petunjuk muat ulang tab sesudah membuka blokir',
+      'OPEN_HINT' in overview and 'muat ulang tab' in overview
+      and "toast('Blokir dibuka.'+OPEN_HINT)" in overview)
+check('changelog dzaparental menjelaskan perbaikan r2',
+      'jeda reset 3 detik' in (PB / 'dzaparental/changelog.txt').read_text())
+
+# --- log query unlimited ringan 1.0-r2 ---
+sbin = (PB / 'dzaparental/files/usr/sbin/dzaparental').read_text()
+check('log backend: halaman ekor file + kursor offset, maks 500',
+      'log_page_awk()' in sbin and 'tail -c +' in sbin
+      and '"more":%s' in sbin and '[ "$limit" -gt 500 ]' in sbin)
+check('log backend: filter + pencarian domain/perangkat di router',
+      'filter == "b"' in sbin and 'hname[c]' in sbin
+      and '/tmp/dhcp.leases' in sbin)
+check('dashboard: ringkasan backend ter-cache, bukan semua baris',
+      'log_stats_json()' in sbin and 'parental-qlog-stats' in sbin
+      and 'callLogStats' in overview and 'STATS.total' in overview)
+check('rpcd log berparameter + log_stats di ACL',
+      'json_add_int limit 200' in rpcd and 'log_stats)' in rpcd
+      and 'log_stats' in acl['luci-app-dzaparental']['read']['ubus']['dzaparental'])
+check('UI log: muat per halaman, tombol muat lagi, jendela DOM terbatas',
+      'loadLogPage' in overview and 'Muat 200 lagi' in overview
+      and 'LOG.length>1000' in overview
+      and 'Tanpa batas tampilan' in overview)
+check('pengaman ukuran log dicek sebelum penanda harian',
+      sbin.index('log_page_awk') > 0
+      and common.index('52428800') < common.index('parental.logrotate.stamp'))
+check('changelog dzaparental menjelaskan log unlimited',
+      'tanpa batas tampilan' in (PB / 'dzaparental/changelog.txt').read_text())
+
+check('refresh log/dashboard di tempat + polling hanya tab aktif terlihat',
+      'ensurePoll' in overview and 'document.hidden' in overview
+      and "TAB==='Log'" in overview and "TAB==='Dashboard'" in overview
+      and 'loadLogPage(true,true)' in overview
+      and 'Muat ulang statistik' in overview
+      and 'callLogStats(true)' in overview)
+check('statistik force hanya refresh manual, polling pakai cache',
+      'json_add_boolean force 0' in rpcd
+      and 'log-stats-json force' in rpcd
+      and 'force" != force' in sbin)
+check('cache sinkronisasi konfigurasi berbasis hash isi',
+      'sync.key' in common and 'sha256sum' in common
+      and 'Cache sinkronisasi' in common)
+check('hitungan daftar tanpa sha256 per status',
+      'count.${_dir##*/}' in sbin)
 
 print(f"\n{len(fails)} gagal")
 raise SystemExit(1 if fails else 0)

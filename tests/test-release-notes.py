@@ -48,10 +48,10 @@ def check(notes, version, ext, files):
 def main():
     apk = ["dzawrt-1.2.9-r7.apk", "jarviswrt-2.9-r6.apk",
            "luci-app-optimasi-starlink-1.0-r8.apk", "optimasi-starlink-1.0-r8.apk",
-           "dzaparental-1.0-r1.apk", "luci-app-dzaparental-1.0-r1.apk"]
+           "dzaparental-1.0-r2.apk", "luci-app-dzaparental-1.0-r2.apk"]
     notes = render("25.12.7", "apk", "semua", apk)
     check(notes, "25.12.7", "apk", apk)
-    for token in ("dzawrt 1.2.9-r7", "optimasi-starlink 1.0-r8", "jarviswrt 2.9-r6", "dzaparental 1.0-r1"):
+    for token in ("dzawrt 1.2.9-r7", "optimasi-starlink 1.0-r8", "jarviswrt 2.9-r6", "dzaparental 1.0-r2"):
         assert notes.count(token) == 2, f"{token} harus muncul di dua bahasa"
 
     ipk = ["dzawrt_1.2.9-r7_all.ipk"]
@@ -63,17 +63,17 @@ def main():
     assert "layar HP" in notes  # pembaruan terakhir dzawrt sendiri
 
     # Pilihan dzaparental: hanya pembaruan dzaparental, bukan global.
-    par = ["dzaparental-1.0-r1.apk", "luci-app-dzaparental-1.0-r1.apk"]
+    par = ["dzaparental-1.0-r2.apk", "luci-app-dzaparental-1.0-r2.apk"]
     notes = render("25.12.7", "apk", "dzaparental", par)
     check(notes, "25.12.7", "apk", par)
-    assert notes.count("dzaparental 1.0-r1") == 2
+    assert notes.count("dzaparental 1.0-r2") == 2
     for other in ("dzawrt 1", "jarviswrt", "optimasi-starlink"):
         assert other not in notes, other
 
     # Semua: pembaruan terakhir masing-masing paket, teksnya beda-beda.
     notes = render("25.12.7", "apk", "semua", apk)
     for marker in ("layar HP", "Desain mesin saja", "Saklar Utama OFF",
-                   "masuk package builder"):
+                   "jeda reset 3 detik"):
         assert marker in notes, marker
 
     # Pilihan yang tidak terbangun harus gagal, bukan catatan global.
@@ -96,7 +96,7 @@ def main():
         assert title("dzawrt", version) == "dzawrt 1.2.9-r7"
         assert title("jarviswrt", version) == "jarviswrt 2.9-r6"
         assert title("optimasi-starlink", version) == "optimasi-starlink 1.0-r8"
-        assert title("dzaparental", version) == "dzaparental 1.0-r1"
+        assert title("dzaparental", version) == "dzaparental 1.0-r2"
     publish = (ROOT / "scripts/publish-latest.sh").read_text()
     assert '--title "$TITLE"' in publish and "($stamp WIB)" not in publish
 
