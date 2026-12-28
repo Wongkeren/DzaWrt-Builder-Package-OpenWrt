@@ -6,7 +6,7 @@
 # Daftar bawaan ada di /usr/share/dzaparental (milik paket), data pengguna
 # (white/black/remote/log) tetap di /etc/parental.
 
-DZ_VERSION="5.1"
+DZ_VERSION="1.0"
 D=/etc/parental
 DZ_SHARE=/usr/share/dzaparental
 DZ_RUNTIME=/tmp/parental-runtime

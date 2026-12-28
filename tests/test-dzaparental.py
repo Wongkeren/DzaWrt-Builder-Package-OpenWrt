@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzaparental + luci-app-dzaparental 5.1-r1 masuk package builder:
+"""dzaparental + luci-app-dzaparental 1.0-r1 masuk package builder:
 versi, dependensi dua branch, payload lengkap, pilihan workflow."""
 import json
 from pathlib import Path
@@ -20,10 +20,10 @@ luci_mk = (PB / 'luci-app-dzaparental/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
 
-check('versi dzaparental 5.1-r1 di kedua Makefile',
-      eng_mk.count('PKG_VERSION:=5.1') == 1
+check('versi dzaparental 1.0-r1 di kedua Makefile',
+      eng_mk.count('PKG_VERSION:=1.0') == 1
       and eng_mk.count('PKG_RELEASE:=1') == 1
-      and luci_mk.count('PKG_VERSION:=5.1') == 1
+      and luci_mk.count('PKG_VERSION:=1.0') == 1
       and luci_mk.count('PKG_RELEASE:=1') == 1)
 check('dependensi mesin lengkap, libustream virtual dua branch',
       all(d in eng_mk for d in (

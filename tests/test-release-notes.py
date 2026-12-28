@@ -50,10 +50,10 @@ def check(notes, version, ext, files):
 def main():
     apk = ["dzawrt-1.2.9-r7.apk", "jarviswrt-2.9-r6.apk",
            "luci-app-optimasi-starlink-1.0-r8.apk", "optimasi-starlink-1.0-r8.apk",
-           "dzaparental-5.1-r1.apk", "luci-app-dzaparental-5.1-r1.apk"]
+           "dzaparental-1.0-r1.apk", "luci-app-dzaparental-1.0-r1.apk"]
     notes = render("25.12.7", "apk", "semua", apk)
     check(notes, "25.12.7", "apk", apk)
-    for token in ("dzawrt 1.2.9-r7", "optimasi-starlink 1.0-r8", "jarviswrt 2.9-r6", "dzaparental 5.1-r1"):
+    for token in ("dzawrt 1.2.9-r7", "optimasi-starlink 1.0-r8", "jarviswrt 2.9-r6", "dzaparental 1.0-r1"):
         assert notes.count(token) == 2, f"{token} harus muncul di dua bahasa"
 
     ipk = ["dzawrt_1.2.9-r7_all.ipk"]
