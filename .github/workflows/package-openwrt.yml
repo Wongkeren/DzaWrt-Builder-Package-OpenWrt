@@ -22,6 +22,62 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build package OpenWrt ${{ matrix.version }} (patch terbaru terdeteksi otomatis saat Run)
         run: bash scripts/build-packages.sh '${{ matrix.version }}' '${{ inputs.package }}'
+      # Tanda tangan .apk (25.x) dengan kunci DzaWrt: perangkat yang
+      # ditanami keys/dzawrt-signing.pub di /etc/apk/keys/ menerima
+      # paket ini tanpa --allow-untrusted. Gagal tertutup: secret
+      # kosong/tidak cocok menghentikan run sebelum publish.
+      # .ipk (24.x) memakai usign, di luar cakupan langkah ini.
+      - name: Sign apk packages with DzaWrt key
+        if: startsWith(matrix.version, '25.')
+        env:
+          DZAWRT_APK_SIGNING_KEY: '${{ secrets.DZAWRT_APK_SIGNING_KEY }}'
+        run: |
+          set -eu
+          if [ -z "${DZAWRT_APK_SIGNING_KEY:-}" ]; then
+            echo "::error::Secret DZAWRT_APK_SIGNING_KEY kosong; paket tidak ditandatangani, publish dibatalkan."
+            exit 1
+          fi
+          umask 077
+          key_file="$(mktemp)"
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s\n' "$DZAWRT_APK_SIGNING_KEY" > "$key_file"
+          chmod 600 "$key_file"
+          # Kunci publik turunan secret wajib sama persis dengan repo.
+          derived="$(openssl pkey -in "$key_file" -pubout 2>/dev/null)"
+          committed="$(cat keys/dzawrt-signing.pub)"
+          if [ "$derived" != "$committed" ]; then
+            echo "::error::Secret DZAWRT_APK_SIGNING_KEY tidak cocok dengan keys/dzawrt-signing.pub."
+            exit 1
+          fi
+          # apk.static terpaku versi + sha256 (apk-tools 3.0.0 x86_64).
+          curl -fsSL -o /tmp/apk.static \
+            https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v3.0.0/x86_64/apk.static
+          echo "5f0fed5d3a82fb20c0442f0b9e6868bb22467d2e6dc5a47e877b56e642028321  /tmp/apk.static" \
+            | sha256sum -c -
+          chmod +x /tmp/apk.static
+          ls dist/*.apk >/dev/null
+          for f in dist/*.apk; do
+            /tmp/apk.static adbsign --allow-untrusted \
+              --reset-signatures --sign-key "$key_file" "$f"
+          done
+          rm -f "$key_file"
+          trap - EXIT
+          # Verifikasi tiap .apk hanya dengan kunci publik repo.
+          verify_root="$(mktemp -d)"
+          mkdir -p "$verify_root/keys"
+          cp keys/dzawrt-signing.pub "$verify_root/keys/"
+          for f in dist/*.apk; do
+            /tmp/apk.static verify --root "$verify_root" \
+              --keys-dir keys "$f"
+          done
+          rm -rf "$verify_root"
+          # Tanda tangan mengubah isi .apk: baris checksum .apk di
+          # SHA256SUMS.txt (dibuat build-packages.sh sebelum langkah
+          # ini) dihitung ulang; baris lain dipertahankan apa adanya.
+          (cd dist && grep -v '\.apk$' SHA256SUMS.txt > SHA256SUMS.new || true
+           sha256sum *.apk >> SHA256SUMS.new
+           mv SHA256SUMS.new SHA256SUMS.txt
+           cat SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with: {name: 'package-openwrt-${{ matrix.version }}-latest', path: dist/*, retention-days: 90}
       - name: Publish release (previous releases are kept)
