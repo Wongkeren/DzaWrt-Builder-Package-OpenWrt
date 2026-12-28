@@ -17,7 +17,7 @@ while gh release view "$TAG" >/dev/null 2>&1; do
 done
 # Badan catatan hanya berisi update package, tanpa link download;
 # asset diunduh dari antarmuka Release GitHub.
-gh release create "$TAG" "$@" --title "$TITLE ($stamp WIB)" \
+gh release create "$TAG" "$@" --title "$TITLE" \
   --notes-file "$NOTES" --latest=false
 echo "Release baru terbit: $TAG"
 echo "Release lama tetap tersimpan, tidak dihapus."

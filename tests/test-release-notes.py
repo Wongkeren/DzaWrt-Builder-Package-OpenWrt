@@ -83,6 +83,23 @@ def main():
     except subprocess.CalledProcessError:
         pass
 
+    # Judul Release mengikuti pilihan paket, tanpa tanggal/jam:
+    # satu paket -> "<nama> <versi>", semua -> "Package OpenWrt <versi>".
+    def title(select, version):
+        out = subprocess.run(
+            ["bash", str(ROOT / "scripts/release-title.sh"), select, version],
+            check=True, capture_output=True, text=True)
+        return out.stdout.strip()
+
+    for version in ("24.10.8", "25.12.7"):
+        assert title("semua", version) == f"Package OpenWrt {version}"
+        assert title("dzawrt", version) == "dzawrt 1.2.9-r7"
+        assert title("jarviswrt", version) == "jarviswrt 2.9-r6"
+        assert title("optimasi-starlink", version) == "optimasi-starlink 1.0-r8"
+        assert title("dzaparental", version) == "dzaparental 1.0-r1"
+    publish = (ROOT / "scripts/publish-latest.sh").read_text()
+    assert '--title "$TITLE"' in publish and "($stamp WIB)" not in publish
+
     print("test-release-notes: OK")
     print("----- contoh catatan (semua, apk) -----")
     print(render("25.12.7", "apk", "semua", apk))
