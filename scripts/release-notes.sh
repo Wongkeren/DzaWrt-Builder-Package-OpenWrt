@@ -10,7 +10,7 @@ set -euo pipefail
 VERSION="${1:?versi wajib}"; EXT="${2:?ekstensi wajib}"
 SELECT="${3:?pilihan wajib}"; DIST="${4:?dist wajib}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PACKAGES="dzawrt jarviswrt optimasi-starlink dzaparental dzatunnel"
+PACKAGES="dzawrt jarviswrt optimasi-starlink dzaparental mihomo-meta dzatunnel"
 
 pkgver() {
   local mk="$ROOT/openwrt/package-builder/$1/Makefile" v r
@@ -28,7 +28,12 @@ changelog() {
   fi
   printf '%s' "$line"
 }
-selected() { [ "$SELECT" = semua ] || [ "$SELECT" = "$1" ]; }
+selected() {
+  [ "$SELECT" = semua ] || [ "$SELECT" = "$1" ] && return 0
+  # Pilihan dzatunnel ikut membangun mihomo-meta (penyedia virtual
+  # mihomo dari feed DzaWrt sendiri), jadi catatannya ikut tampil.
+  [ "$SELECT" = dzatunnel ] && [ "$1" = mihomo-meta ]
+}
 # built <paket>: file paket mesinnya ada di dist (bukan luci-app-nya).
 built() {
   local f

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build package DzaWrt dengan SDK resmi OpenWrt.
-# Cara pakai: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental|dzatunnel>
+# Cara pakai: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental|dzatunnel|mihomo-meta>
 # Dependensi feed wajib feeds-install + dipilih di .config sebelum compile.
 set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
@@ -59,6 +59,7 @@ cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/dzaparental sdk/package/
 cp -a openwrt/package-builder/luci-app-dzaparental sdk/package/
 cp -a openwrt/package-builder/dzatunnel sdk/package/
+cp -a openwrt/package-builder/mihomo-meta sdk/package/
 # Checkout Actions memberi 644; backend rpcd wajib executable agar
 # objek ubus terdaftar (tanpa ini RPCError Object not found).
 chmod 755 sdk/package/luci-app-optimasi-starlink/root/usr/libexec/rpcd/optimasi-starlink
@@ -72,22 +73,13 @@ if grep -q '^src-git-full base ' feeds.conf.default; then
   echo "Feed base dipin ke tag v${VERSION} (clone dangkal)"
 fi
 grep '^src-git.* base ' feeds.conf.default || true
-# DzaTunnel bergantung pada paket virtual mihomo (disediakan
-# mihomo-meta), yang tidak ada di feed resmi OpenWrt. Feed sumber
-# mihomo ditambahkan hanya bila dzatunnel ikut dibangun, supaya
-# dependensinya terpilih di .config; tanpa ini paket tidak terpilih.
-case "$SELECT" in
-  semua|dzatunnel)
-    grep -q '^src-git nikki ' feeds.conf.default || \
-      echo 'src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main' >> feeds.conf.default
-    echo "Feed mihomo ditambahkan untuk dzatunnel"
-    ;;
-esac
+# DzaTunnel bergantung pada paket virtual mihomo. Penyedianya,
+# mihomo-meta, sekarang dibangun DzaWrt sendiri dari sumber resmi
+# MetaCubeX (openwrt/package-builder/mihomo-meta) dan ditandatangani
+# kunci DzaWrt saat publish. Tidak ada feed pihak ketiga lagi;
+# yang dibutuhkan dari feed resmi hanya golang/host untuk compile.
 echo "=== feeds update ==="
-case "$SELECT" in
-  semua|dzatunnel) retry ./scripts/feeds update base luci packages nikki ;;
-  *) retry ./scripts/feeds update base luci packages ;;
-esac
+retry ./scripts/feeds update base luci packages
 # Feed base wajib ikut: dependensi base ada di sana, bukan di SDK segar.
 retry ./scripts/feeds install \
   luci-base socat curl conntrack sqm-scripts \
@@ -96,26 +88,27 @@ retry ./scripts/feeds install \
   dnsmasq-full nftables https-dns-proxy iptables-nft ip6tables-nft iptables-mod-filter \
   ca-bundle libustream-mbedtls ip jsonfilter yq firewall4 ip-full
 case "$SELECT" in
-  semua|dzatunnel)
-    # mihomo-meta menyediakan paket virtual mihomo untuk dzatunnel.
-    retry ./scripts/feeds install mihomo-meta
+  semua|dzatunnel|mihomo-meta)
+    # golang/host untuk compile mihomo-meta dari sumber MetaCubeX.
+    retry ./scripts/feeds install golang
     ;;
 esac
 
 case "$SELECT" in
-  semua) pkgs='jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink dzaparental luci-app-dzaparental dzatunnel';;
+  semua) pkgs='jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink dzaparental luci-app-dzaparental mihomo-meta dzatunnel';;
   jarviswrt) pkgs='jarviswrt';;
   dzawrt) pkgs='dzawrt';;
   optimasi-starlink) pkgs='optimasi-starlink luci-app-optimasi-starlink';;
   dzaparental) pkgs='dzaparental luci-app-dzaparental';;
-  dzatunnel) pkgs='dzatunnel';;
+  dzatunnel) pkgs='mihomo-meta dzatunnel';;
+  mihomo-meta) pkgs='mihomo-meta';;
   *) echo "Pilihan paket tidak dikenal: $SELECT"; exit 1;;
 esac
 for p in $pkgs; do echo "CONFIG_PACKAGE_${p}=m" >> .config; done
 # Penyedia virtual mihomo dipilih eksplisit: mihomo-meta (stabil),
 # bukan mihomo-alpha, supaya pilihan defconfig tidak ambigu.
 case "$SELECT" in
-  semua|dzatunnel) echo "CONFIG_PACKAGE_mihomo-meta=m" >> .config ;;
+  semua|dzatunnel|mihomo-meta) echo "CONFIG_PACKAGE_mihomo-meta=m" >> .config ;;
 esac
 umask 022
 make defconfig
@@ -152,7 +145,7 @@ find sdk/bin/packages -type f \( \
   -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" -o \
   -name "optimasi-starlink*.$ext" -o -name "luci-app-optimasi-starlink*.$ext" -o \
   -name "dzaparental*.$ext" -o -name "luci-app-dzaparental*.$ext" -o \
-  -name "dzatunnel*.$ext" \) -exec cp -v {} dist/ \;
+  -name "dzatunnel*.$ext" -o -name "mihomo-meta*.$ext" \) -exec cp -v {} dist/ \;
 ls -lh dist
 test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done

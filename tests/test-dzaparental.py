@@ -78,7 +78,7 @@ check('build script: salin, pilihan dzaparental, ikut semua, dist',
       and 'dzaparental*.$ext' in build
       and 'luci-app-dzaparental*.$ext' in build)
 check('workflow pilihan dzaparental',
-      'options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental, dzatunnel]'
+      'options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental, dzatunnel, mihomo-meta]'
       in workflow)
 
 

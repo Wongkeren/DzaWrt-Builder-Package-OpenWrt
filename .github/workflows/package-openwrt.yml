@@ -6,7 +6,7 @@ on:
         description: Package yang dibangun — OpenWrt 24.10.8 (.ipk) + 25.12.7 (.apk), patch terbaru terdeteksi otomatis saat Run (bila 25.12.8 rilis, otomatis memakai 25.12.8 dan tag Release menyebut 25.12.8)
         type: choice
         default: semua
-        options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental, dzatunnel]
+        options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental, dzatunnel, mihomo-meta]
 permissions:
   contents: write
   actions: write
@@ -74,6 +74,22 @@ jobs:
             /tmp/apk.static adbsign --allow-untrusted \
               --reset-signatures --sign-key "$key_file" "$f"
           done
+          # Index feed DzaWrt sendiri (packages.adb) untuk
+          # mihomo-meta + dzatunnel, ditandatangani kunci yang sama.
+          # Installer/LuCI mendaftarkan URL release dzawrt-feed-25.12
+          # sebagai custom feed; tidak ada feed pihak ketiga lagi.
+          if ls dist/mihomo-meta*.apk >/dev/null 2>&1; then
+            mkdir -p dist/feed
+            /tmp/apk.static mkndx --keys-dir keys --sign-key "$key_file" \
+              --description "DzaWrt feed" \
+              --output dist/feed/packages.adb \
+              dist/mihomo-meta*.apk dist/dzatunnel*.apk 2>/dev/null || \
+            /tmp/apk.static mkndx --keys-dir keys --sign-key "$key_file" \
+              --description "DzaWrt feed" \
+              --output dist/feed/packages.adb \
+              dist/mihomo-meta*.apk
+            ls -lh dist/feed/packages.adb
+          fi
           rm -f "$key_file"
           trap - EXIT
           # Verifikasi tiap .apk hanya dengan kunci publik repo.
@@ -100,3 +116,23 @@ jobs:
           V="$(cat dist/version.txt)"
           TITLE="$(bash scripts/release-title.sh '${{ inputs.package }}' "$V")"
           bash scripts/publish-latest.sh "package-$V" "$TITLE" dist/notes.md "package-openwrt-$V-" dist/*.$(case "$V" in 25.*) echo apk;; *) echo ipk;; esac) dist/SHA256SUMS.txt
+      # Feed DzaWrt: release bertag tetap dzawrt-feed-25.12 yang
+      # isinya ditimpa tiap run dzatunnel/semua/mihomo-meta 25.x,
+      # supaya URL custom feed di perangkat tidak berubah.
+      - name: Publish DzaWrt feed (mihomo-meta + dzatunnel)
+        if: startsWith(matrix.version, '25.') && (inputs.package == 'semua' || inputs.package == 'dzatunnel' || inputs.package == 'mihomo-meta')
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -eu
+          test -f dist/feed/packages.adb
+          ls dist/mihomo-meta*.apk >/dev/null
+          if ! gh release view dzawrt-feed-25.12 >/dev/null 2>&1; then
+            gh release create dzawrt-feed-25.12 --latest=false \
+              --title "DzaWrt feed (OpenWrt 25.12)" \
+              --notes "Feed DzaWrt untuk DzaTunnel: mihomo-meta dibangun DzaWrt dari sumber resmi MetaCubeX dan ditandatangani kunci DzaWrt. Custom feed perangkat: https://github.com/Wongkeren/DzaWrt-Builder-Package-OpenWrt/releases/download/dzawrt-feed-25.12/packages.adb"
+          fi
+          gh release upload dzawrt-feed-25.12 --clobber \
+            dist/feed/packages.adb dist/mihomo-meta*.apk dist/dzatunnel*.apk 2>/dev/null || \
+          gh release upload dzawrt-feed-25.12 --clobber \
+            dist/feed/packages.adb dist/mihomo-meta*.apk
+          echo "Feed DzaWrt terbit: dzawrt-feed-25.12"

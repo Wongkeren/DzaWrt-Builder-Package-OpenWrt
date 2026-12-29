@@ -1,0 +1,4 @@
+# Pembaruan terakhir mihomo-meta. Perbarui file ini setiap patch
+# mihomo-meta baru, bersamaan dengan menaikkan versi paket.
+en: Mihomo core 1.19.35-r2 is now built by DzaWrt itself from the official MetaCubeX source and signed with the DzaWrt key, published in the DzaWrt feed (release dzawrt-feed-25.12). DzaTunnel no longer depends on a third-party feed or certificate for Mihomo.
+id: Core Mihomo 1.19.35-r2 sekarang dibangun DzaWrt sendiri dari sumber resmi MetaCubeX dan ditandatangani kunci DzaWrt, diterbitkan di feed DzaWrt (release dzawrt-feed-25.12). DzaTunnel tidak lagi bergantung pada feed atau sertifikat pihak ketiga untuk Mihomo.

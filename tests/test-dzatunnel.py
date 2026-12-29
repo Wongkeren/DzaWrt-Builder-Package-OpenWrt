@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.30.0-r1 di package builder: versi contoh saja."""
+"""dzatunnel 1.31.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,19 +11,36 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.30.0-r1', 'PKG_VERSION:=1.30.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.31.0-r1', 'PKG_VERSION:=1.31.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
 check('akun contoh placeholder', all('contoh.invalid' in (tpl/f'accounts/account-{i}.yaml').read_text() for i in (1,2)))
 check('build: salin, pilihan dzatunnel, ikut semua, dist',
       'cp -a openwrt/package-builder/dzatunnel sdk/package/' in build
-      and "dzatunnel) pkgs='dzatunnel';;" in build
+      and "dzatunnel) pkgs='mihomo-meta dzatunnel';;" in build
       and 'dzatunnel' in build.split('semua) pkgs=')[1].split(';;')[0]
       and 'dzatunnel*.$ext' in build)
-check('feed mihomo untuk dependensi', 'src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main' in build
-      and 'feeds install mihomo-meta' in build
+check('tanpa feed pihak ketiga', 'nikkinikki' not in build and 'src-git nikki' not in build)
+mmk = (PB / 'mihomo-meta/Makefile').read_text()
+check('mihomo-meta dibangun sendiri dari MetaCubeX',
+      'PKG_SOURCE_URL:=https://github.com/MetaCubeX/mihomo.git' in mmk
+      and 'PROVIDES:=mihomo' in mmk and 'golang/host' in mmk
+      and 'PKG_VERSION:=1.19.35' in mmk and 'PKG_RELEASE:=2' in mmk)
+check('build: mihomo-meta disalin + golang + dist',
+      'cp -a openwrt/package-builder/mihomo-meta sdk/package/' in build
+      and 'feeds install golang' in build
+      and 'mihomo-meta*.$ext' in build
       and 'CONFIG_PACKAGE_mihomo-meta=m' in build)
-check('workflow pilihan dzatunnel', 'dzaparental, dzatunnel]' in workflow)
+check('workflow: pilihan + index feed + release feed tetap',
+      'dzatunnel, mihomo-meta]' in workflow
+      and 'mkndx --keys-dir keys --sign-key' in workflow
+      and 'dzawrt-feed-25.12' in workflow)
+inst = (PB / 'dzatunnel/installer/dzatunnel-install').read_text()
+rpcd = (PB / 'dzatunnel/files/usr/libexec/rpcd/dzatunnel').read_text()
+check('installer + LuCI memakai feed/kunci DzaWrt',
+      'dzawrt-feed-25.12' in inst and 'dzawrt-signing.pub' in inst
+      and 'nikkinikki' not in inst
+      and 'ensure_dzawrt_feed' in rpcd and 'dzawrt-feed-25.12' in rpcd)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)
