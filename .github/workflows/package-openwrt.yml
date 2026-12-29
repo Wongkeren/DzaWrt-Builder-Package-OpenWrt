@@ -80,11 +80,14 @@ jobs:
           # sebagai custom feed; tidak ada feed pihak ketiga lagi.
           if ls dist/mihomo-meta*.apk >/dev/null 2>&1; then
             mkdir -p dist/feed
-            /tmp/apk.static mkndx --keys-dir keys --sign-key "$key_file" \
+            # --keys-dir wajib absolut: path relatif dicari apk dari
+            # root (/), bukan cwd, kunci tidak ketemu -> UNTRUSTED
+            # -> mkndx exit 99 (run #31).
+            /tmp/apk.static mkndx --keys-dir "$PWD/keys" --sign-key "$key_file" \
               --description "DzaWrt feed" \
               --output dist/feed/packages.adb \
-              dist/mihomo-meta*.apk dist/dzatunnel*.apk 2>/dev/null || \
-            /tmp/apk.static mkndx --keys-dir keys --sign-key "$key_file" \
+              dist/mihomo-meta*.apk dist/dzatunnel*.apk || \
+            /tmp/apk.static mkndx --keys-dir "$PWD/keys" --sign-key "$key_file" \
               --description "DzaWrt feed" \
               --output dist/feed/packages.adb \
               dist/mihomo-meta*.apk
@@ -132,7 +135,7 @@ jobs:
               --notes "Feed DzaWrt untuk DzaTunnel: mihomo-meta dibangun DzaWrt dari sumber resmi MetaCubeX dan ditandatangani kunci DzaWrt. Custom feed perangkat: https://github.com/Wongkeren/DzaWrt-Builder-Package-OpenWrt/releases/download/dzawrt-feed-25.12/packages.adb"
           fi
           gh release upload dzawrt-feed-25.12 --clobber \
-            dist/feed/packages.adb dist/mihomo-meta*.apk dist/dzatunnel*.apk 2>/dev/null || \
+            dist/feed/packages.adb dist/mihomo-meta*.apk dist/dzatunnel*.apk || \
           gh release upload dzawrt-feed-25.12 --clobber \
             dist/feed/packages.adb dist/mihomo-meta*.apk
           echo "Feed DzaWrt terbit: dzawrt-feed-25.12"

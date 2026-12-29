@@ -34,7 +34,7 @@ check('build: mihomo-meta disalin + golang + dist',
       and 'CONFIG_PACKAGE_mihomo-meta=m' in build)
 check('workflow: pilihan + index feed + release feed tetap',
       'dzatunnel, mihomo-meta]' in workflow
-      and 'mkndx --keys-dir keys --sign-key' in workflow
+      and 'mkndx --keys-dir "$PWD/keys" --sign-key' in workflow
       and 'dzawrt-feed-25.12' in workflow)
 inst = (PB / 'dzatunnel/installer/dzatunnel-install').read_text()
 rpcd = (PB / 'dzatunnel/files/usr/libexec/rpcd/dzatunnel').read_text()
