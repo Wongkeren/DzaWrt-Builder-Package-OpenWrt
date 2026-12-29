@@ -2,8 +2,19 @@
 """Tampilan versi patch persis + simulasi patch lebih baru (sandbox)."""
 import os, pathlib, subprocess, tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-wf = (ROOT / 'workflow-siap/package-openwrt.yml').read_text()
-assert "version: ['24.10.8', '25.12.7']" in wf
+wf = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
+# Pilihan versi: keduanya (default, perilaku lama) / 25 saja / 24 saja,
+# matrix dinamis dari job setup.
+assert "options: [keduanya, '25', '24']" in wf
+assert 'default: keduanya' in wf
+assert 'versions=["25.12.7"]' in wf
+assert 'versions=["24.10.8"]' in wf
+assert 'versions=["24.10.8","25.12.7"]' in wf
+assert 'version: ${{ fromJSON(needs.setup.outputs.versions) }}' in wf
+# Signing/feed hanya 25.x, publish release per versi: pilihan 24 saja
+# tidak menerbitkan feed, pilihan 25 saja tetap menerbitkannya.
+assert "if: startsWith(matrix.version, '25.')" in wf
+assert 'dzawrt-feed-25.12' in wf
 assert 'patch terbaru terdeteksi otomatis saat Run' in wf
 assert 'dist/version.txt' in wf  # tag Release dari versi hasil deteksi
 print('PASS workflow-matrix-patch-persis')

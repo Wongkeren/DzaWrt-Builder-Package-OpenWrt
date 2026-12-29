@@ -3,21 +3,43 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Package yang dibangun — OpenWrt 24.10.8 (.ipk) + 25.12.7 (.apk), patch terbaru terdeteksi otomatis saat Run (bila 25.12.8 rilis, otomatis memakai 25.12.8 dan tag Release menyebut 25.12.8)
+        description: Package yang dibangun, patch terbaru terdeteksi otomatis saat Run (bila 25.12.8 rilis, otomatis memakai 25.12.8 dan tag Release menyebut 25.12.8)
         type: choice
         default: semua
         options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental, dzatunnel, mihomo-meta]
+      openwrt:
+        description: Versi OpenWrt yang dibangun — 25 saja (.apk + feed DzaWrt), 24 saja (.ipk), atau keduanya
+        type: choice
+        default: keduanya
+        options: [keduanya, '25', '24']
 permissions:
   contents: write
   actions: write
 jobs:
+  # Matrix dinamis dari pilihan versi: 25 saja tidak lagi ikut
+  # membangun 24 (dan sebaliknya), hemat waktu run. Default
+  # keduanya = perilaku lama. Nilai matrix adalah versi awal;
+  # patch terbaru tetap terdeteksi otomatis di build-packages.sh.
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.pilih.outputs.versions }}
+    steps:
+      - id: pilih
+        run: |
+          case '${{ inputs.openwrt }}' in
+            25) echo 'versions=["25.12.7"]' >> "$GITHUB_OUTPUT" ;;
+            24) echo 'versions=["24.10.8"]' >> "$GITHUB_OUTPUT" ;;
+            *)  echo 'versions=["24.10.8","25.12.7"]' >> "$GITHUB_OUTPUT" ;;
+          esac
   build:
+    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        version: ['24.10.8', '25.12.7']
+        version: ${{ fromJSON(needs.setup.outputs.versions) }}
     steps:
       - uses: actions/checkout@v4
       - name: Build package OpenWrt ${{ matrix.version }} (patch terbaru terdeteksi otomatis saat Run)
