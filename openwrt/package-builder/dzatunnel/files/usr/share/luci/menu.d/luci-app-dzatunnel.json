@@ -1,0 +1,1 @@
+{"admin/services/dzatunnel":{"action":{"path":"dzatunnel/overview","type":"view"},"depends":{"acl":["luci-app-dzatunnel"]},"order":61,"title":"DzaTunnel"}}

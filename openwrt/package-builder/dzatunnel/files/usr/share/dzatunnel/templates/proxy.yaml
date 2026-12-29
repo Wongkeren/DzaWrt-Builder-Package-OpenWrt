@@ -1,0 +1,32 @@
+# === PROXY PENGGUNA (aman diedit) ===
+# Example only: replace the example accounts in the Proxy tab with
+# your own VPN account (trojan/vless/vmess/socks5). Parental rules
+# are added by the DzaTunnel generator on Save & Apply.
+proxies:
+  - name: Direct
+    type: direct
+    udp: true
+proxy-providers:
+  account-1:
+    type: file
+    path: ./providers/proxy/account-1.yaml
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+  account-2:
+    type: file
+    path: ./providers/proxy/account-2.yaml
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+proxy-groups:
+  - name: GLOBAL
+    type: select
+    proxies: [DIRECT]
+    use: [account-1, account-2]
+  - name: Parental-Umum
+    type: select
+    proxies: [GLOBAL, DIRECT]
+# === PROXY PENGGUNA SELESAI ===

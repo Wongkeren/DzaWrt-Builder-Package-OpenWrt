@@ -1,0 +1,9 @@
+# Example account only. Replace server and credentials in LuCI > Services > DzaTunnel > Proxy.
+proxies:
+  - name: Contoh-Trojan-GANTI
+    type: trojan
+    server: contoh.invalid
+    port: 443
+    password: "GANTI"
+    udp: true
+    sni: contoh.invalid

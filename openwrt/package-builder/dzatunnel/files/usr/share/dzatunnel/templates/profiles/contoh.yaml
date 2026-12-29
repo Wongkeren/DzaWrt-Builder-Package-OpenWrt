@@ -1,0 +1,32 @@
+# Nama: Contoh
+# dz-mode: proxy
+# Proxy akun VPN dari tab Proxy, grup bisa dipilih.
+# Profil ini hanya berisi pengaturan dasar (port/DNS/TUN).
+# Akun VPN ada di tab Proxy, rule parental ditambahkan generator
+# DzaTunnel saat Save & Apply. Jangan tambah proxies:/rules: di sini.
+# Port wajib tetap: mixed 6890, DNS 6453, controller 127.0.0.1:7090.
+mixed-port: 6890
+external-controller: 127.0.0.1:7090
+external-ui: ./ui
+allow-lan: true
+mode: rule
+log-level: info
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+dns:
+  enable: true
+  listen: 0.0.0.0:6453
+  ipv6: false
+  enhanced-mode: redir-host
+  default-nameserver: [1.1.1.1, 8.8.8.8]
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - https://8.8.8.8/dns-query
+  respect-rules: false
+tun:
+  enable: true
+  stack: system
+  auto-route: true
+  auto-detect-interface: true
+  dns-hijack: [any:53]

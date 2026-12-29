@@ -1,0 +1,1720 @@
+#!/bin/sh
+# 1.30.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
+dz_mihomo_pids() {
+  for _dzd in ${DZ_PROC:-/proc}/[0-9]*; do
+    [ -r "$_dzd/cmdline" ] || continue
+    _dzcmd=$(tr '\0' ' ' 2>/dev/null < "$_dzd/cmdline") || continue
+    case "$_dzcmd" in
+      *mihomo*"/etc/dzatunnel/"*|*mihomo*"/etc/dzaparental-mihomo/"*|*clash-meta*"/etc/dzatunnel/"*|*clash-meta*"/etc/dzaparental-mihomo/"*)
+        echo "${_dzd##*/}" ;;
+    esac
+  done
+}
+dz_mihomo_running() { [ -n "$(dz_mihomo_pids)" ]; }
+# rpcd backend DzaTunnel (paket uji sandbox).
+# Satu LuCI: Dashboard, Kontrol, Performa Game, Proxy, Profil,
+# Setting (Mixin + Proxy Config ), Log.
+# : Proxy sendiri (akun VPN), Profil sendiri (bisa
+# banyak, yaml per profil). Rule parental selalu hasil generator.
+. "${DZ_JSHN:-/usr/share/libubox/jshn.sh}"
+BASE=${DZ_BASE:-/etc/dzatunnel}
+LOG=${DZ_LOG:-/var/log/dzatunnel.log}
+SVC_LOG=${DZ_SVC_LOG:-/var/log/dzatunnel-service.log}
+CATEGORIES="youtube tiktok games sosmed streaming whatsapp meta ewallet"
+SUBS="mlbb freefire pubg codm roblox hoyoverse supercell steam epic pcgame konsol valorant apex cs2 dota lol honkai zenless wuthering deltaforce bloodstrike efootball minecraft gta warzone stumble squadbusters"
+APK=${DZ_APK:-apk}
+INIT=${DZ_INIT:-/etc/init.d/dzatunnel}
+UPDATE_LOCK=${DZ_UPDATE_LOCK:-/tmp/dzatunnel-update.lock}
+YACD_LOCK=${DZ_YACD_LOCK:-/tmp/dzatunnel-yacd-update.lock}
+ACTION_LOCK=${DZ_ACTION_LOCK:-/tmp/dzatunnel-action.lock}
+RULES_LOCK=${DZ_RULES_LOCK:-/tmp/dzatunnel-rules-update.lock}
+RULES_STATUS=${DZ_RULES_STATUS:-/tmp/dzatunnel-rules-update.status}
+ACTION_HELD=0
+YACD_API=${YACD_API_URL:-https://api.github.com/repos/MetaCubeX/Yacd-meta/releases/latest}
+METACUBE_API=${METACUBE_API_URL:-https://api.github.com/repos/MetaCubeX/metacubexd/releases/latest}
+WGET=${DZ_WGET:-wget}
+LEASES=${DZ_LEASES:-/tmp/dhcp.leases}
+NEIGH_FILE=${DZ_NEIGH_FILE:-}
+ARP_FILE=${DZ_ARP_FILE:-/proc/net/arp}
+LAN_IFACE=${DZ_LAN_IFACE:-br-lan}
+
+err() { json_init; json_add_string error "$1"; json_dump; exit 0; }
+ok() { json_init; json_add_boolean ok 1; [ -n "$1" ] && json_add_string message "$1"; json_dump; }
+valid_domain() { echo "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'; }
+valid_ip() { echo "$1" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; }
+valid_name() { echo "$1" | grep -Eq '^[A-Za-z0-9 _.-]{1,64}$'; }
+in_list() { case " $2 " in *" $1 "*) return 0;; *) return 1;; esac; }
+find_binary() {
+  b=$(uci -q get dzatunnel.main.binary)
+  [ -n "$b" ] && [ -x "$b" ] && { echo "$b"; return; }
+  for c in /usr/bin/mihomo /usr/libexec/mihomo /usr/bin/clash-meta; do
+    [ -x "$c" ] && { echo "$c"; return; }
+  done
+  command -v mihomo 2>/dev/null
+}
+# Log Service: perintah dan hasil Save & Apply/Restart/Reload/Stop/
+# update, termasuk error uji config dan start tunnel.
+svc_log() {
+  mkdir -p "$(dirname "$SVC_LOG")" 2>/dev/null
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$SVC_LOG" 2>/dev/null
+  if [ -f "$SVC_LOG" ] && [ "$(wc -c < "$SVC_LOG")" -gt 1048576 ]; then
+    tail -n 2000 "$SVC_LOG" > "$SVC_LOG.tmp" && mv "$SVC_LOG.tmp" "$SVC_LOG"
+  fi
+}
+
+# Satu lock aksi service (1.30.0-r1). Diagnosis log hardware:
+# proses init running/reload/reload/restart/stop/disable/enable
+# menggantung bersamaan karena tidak ada lock: klik berurutan,
+# health auto-stop, dan trigger reload procd tiap uci commit
+# menumpuk aksi yang sama. Sekarang aksi yang mengubah service
+# antre di satu lock; yang menunggu terlalu lama ditolak jelas,
+# tidak menumpuk proses init baru. Lock basi (pemilik mati atau
+# >180 detik) dibersihkan supaya tidak mengunci selamanya.
+release_action_lock() {
+  [ "$ACTION_HELD" = 1 ] || return 0
+  owner=$(sed -n '1p' "$ACTION_LOCK/owner" 2>/dev/null)
+  [ "$owner" = "$$" ] && rm -rf "$ACTION_LOCK" 2>/dev/null
+  ACTION_HELD=0
+}
+acquire_action_lock() {
+  wait_s=${DZ_ACTION_WAIT:-15}; waited=0
+  while ! mkdir "$ACTION_LOCK" 2>/dev/null; do
+    owner=$(sed -n '1p' "$ACTION_LOCK/owner" 2>/dev/null)
+    since=$(sed -n '3p' "$ACTION_LOCK/owner" 2>/dev/null)
+    case "$since" in ''|*[!0-9]*) since=0;; esac
+    if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null || [ $(( $(date +%s) - since )) -gt 180 ]; then
+      svc_log "Starting"
+      rm -rf "$ACTION_LOCK" 2>/dev/null
+      continue
+    fi
+    [ "$waited" -ge "$wait_s" ] && return 1
+    sleep 1; waited=$((waited+1))
+  done
+  printf '%s\n%s\n%s\n' "$$" "$1" "$(date +%s)" > "$ACTION_LOCK/owner" 2>/dev/null
+  ACTION_HELD=1
+  trap 'release_action_lock' EXIT
+  return 0
+}
+# Semua panggilan init berbatas waktu (1.30.0-r1): rc.common yang
+# menggantung tidak boleh menahan rpcd/aksi berikutnya tanpa
+# batas. timeout -k membunuh ash yang menunggu anaknya.
+run_init() {
+  timeout -k 2 "${DZ_INIT_TIMEOUT:-8}" "$INIT" "$@"
+}
+# Bersihkan instance procd lama yang tidak jalan sebelum start
+# (1.30.0-r1, diagnosis terminal Farid): instance lama
+# running=false exit_code=0 tertinggal, init start menggantung
+# 15 detik tanpa log start_service, ps bersih. Penyebab lock
+# procd rc.common dipegang anak sleep yatim dari health/delay
+# yang dulu di-spawn latar dari init. : sebelum
+# start, bila mihomo tidak jalan dan tidak ada rc.common
+# service ini yang hidup, hapus instance lama + file lock,
+# catat tahapnya di Log Service, lalu start terverifikasi.
+clean_stale_instance() {
+  dz_mihomo_running && return 0
+  for d in /proc/[0-9]*; do
+    [ "${d##*/}" = "$$" ] && continue
+    [ -r "$d/cmdline" ] || continue
+    cmd=$(tr '\0' ' ' 2>/dev/null < "$d/cmdline") || continue
+    case "$cmd" in
+      *init.d/dzatunnel\ start*|*init.d/dzatunnel\ restart*|*init.d/dzatunnel\ reload*|*init.d/dzatunnel\ stop*)
+        svc_log "Starting"
+        return 0;;
+    esac
+  done
+  timeout -k 1 2 ubus call service delete '{"name":"dzatunnel"}' >/dev/null 2>&1
+  rm -f "${DZ_PROCD_LOCK:-/var/lock/procd_dzatunnel.lock}" 2>/dev/null
+  svc_log "Starting"
+}
+# Opsi App Config (1.30.0-r1): delay start sesudah reboot +
+# centang Tes Profil, dikirim UI bersama apply/save.
+save_start_options() {
+  sd=$(printf %s "$input" | jsonfilter -e '@.start_delay' 2>/dev/null)
+  tp=$(printf %s "$input" | jsonfilter -e '@.test_profile' 2>/dev/null)
+  case "$sd" in ''|*[!0-9]*) ;; *) [ "$sd" -le 300 ] && uci set dzatunnel.main.start_delay="$sd";; esac
+  case "$tp" in true|1) uci set dzatunnel.main.test_profile=1;; false|0) uci set dzatunnel.main.test_profile=0;; esac
+}
+# Menyimpan pengaturan TIDAK menjalankan apa pun. Semuanya baru jalan
+# bareng saat profil dipilih dan Save & Apply (apply_profile).
+mark_pending() {
+  if [ "$(uci -q get dzatunnel.main.applied)" = "1" ]; then
+    uci set dzatunnel.main.pending=1
+    uci commit dzatunnel
+  fi
+}
+#  (1.30.0-r1): generate HANYA sekali saat Save
+# profil/akun/kontrol/setting, hasil config tersimpan di
+# generated/<profil>.yaml. Apply/Restart/Reload/Stop memakai
+# config tersimpan itu tanpa generate/uji ulang, kecuali
+# centang Tes Profil. Health/delay hanya sesudah mihomo jalan
+# di latar, tidak memblokir UI.
+cache_file() { echo "$BASE/generated/$1.yaml"; }
+store_generated() { # $1=profil $2=file config hasil generate+uji
+  mkdir -p "$BASE/generated" 2>/dev/null
+  cp "$2" "$(cache_file "$1")" 2>/dev/null && chmod 600 "$(cache_file "$1")" 2>/dev/null
+  svc_log "Profile $1 saved"
+}
+# Pakai config tersimpan: salin cache ke run/config.yaml.
+# Kembali 0 bila cache ada, 1 bila belum ada (perlu generate).
+use_stored_config() { # $1=profil
+  [ -f "$(cache_file "$1")" ] || return 1
+  mkdir -p "$BASE/run" 2>/dev/null
+  cp "$(cache_file "$1")" "$BASE/run/config.yaml" 2>/dev/null || return 1
+  svc_log "Profile $1 loaded"
+  return 0
+}
+# Generate sekali + simpan cache. Untuk save saat tunnel mati.
+generate_stored() { # $1=profil
+  gen_out=$(DZ_PROFILE="$1" ${DZ_GENERATE:-/usr/lib/dzatunnel/generate.sh} 2>&1) || { GEN_DETAIL="$gen_out"; return 1; }
+  store_generated "$1" "$BASE/run/config.yaml"
+  return 0
+}
+selected_profile() {
+  sp=$(uci -q get dzatunnel.main.profile)
+  case "$sp" in user|editor|parental|proxy|modem|'') sp=contoh;; esac
+  [ -f "$(profile_file "$sp")" ] || sp=contoh
+  echo "$sp"
+}
+# Health check sesudah start: jalan di latar, bila internet/DNS
+# gagal tunnel dihentikan otomatis (lihat health.sh).
+run_health() {
+  h=${DZ_HEALTH:-/usr/lib/dzatunnel/health.sh}
+  [ -x "$h" ] || return 0
+  ( DZ_BASE="$BASE" DZ_SVC_LOG="$SVC_LOG" DZ_INIT="$INIT" "$h" >/dev/null 2>&1 & )
+  svc_log "Health check scheduled"
+}
+# Stop/Disable LuCI harus sama hasilnya dengan perintah terminal
+# stop/disable: proses mihomo benar-benar mati, TUN/route bersih.
+# init stop saja pernah menyisakan proses hidup (respawn procd /
+# instance lama), jadi sesudah init stop+disable periksa proses;
+# bila masih hidup, matikan paksa dan tunggu sampai benar mati.
+hard_stop() {
+  # Sinkron terverifikasi (1.30.0-r1): worker async 1.9/1.10
+  # menggantung di init stop di hardware dan rpcd sudah
+  # menjawab selesai padahal mihomo masih hidup. stop.sh baru
+  # membunuh health/delay + mihomo langsung, terbatas waktu
+  # (maks ~4 detik), keluar 0 hanya bila proses benar mati.
+  worker=${DZ_STOP_WORKER:-/usr/lib/dzatunnel/stop.sh}
+  if [ -x "$worker" ]; then
+    DZ_INIT="$INIT" DZ_SVC_LOG="$SVC_LOG" "$worker" >/dev/null 2>&1
+    return $?
+  fi
+  dz_mihomo_running && kill -9 $(dz_mihomo_pids) 2>/dev/null
+  run_init disable >/dev/null 2>&1
+  dz_mihomo_running && return 1
+  return 0
+}
+profile_file() { echo "$BASE/profiles/$1.yaml"; }
+valid_profile_id() { echo "$1" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,63}$'; }
+profile_name() {
+  f=$(profile_file "$1")
+  n=""
+  [ -f "$f" ] && n=$(sed -n 's/^# Nama:[[:space:]]*//p' "$f" | head -1)
+  echo "${n:-$1}"
+}
+profile_mode() {
+  f=$(profile_file "$1"); m=""
+  [ -f "$f" ] && m=$(sed -n 's/^# dz-mode:[[:space:]]*\([a-z]*\).*/\1/p' "$f" | head -1)
+  case "$m" in direct|proxy|modem) echo "$m";; *) echo proxy;; esac
+}
+ensure_seed() {
+  # Self-heal: seed bawaan bila post-install/upgrade terlewat,
+  # supaya daftar profil dan editor tidak kosong.
+  if [ ! -f "$BASE/proxy.yaml" ] || [ ! -f "$BASE/profiles/contoh.yaml" ] || [ ! -f "$BASE/providers/proxy/account-1.yaml" ]; then
+    seed=${DZ_SEED:-/usr/lib/dzatunnel/seed.sh}
+    [ -x "$seed" ] && DZ_BASE="$BASE" "$seed" >/dev/null 2>&1
+  fi
+}
+account_file() { echo "$BASE/providers/proxy/$1.yaml"; }
+account_name() {
+  f=$(account_file "$1"); n=""
+  [ -f "$f" ] && n=$(sed -n 's/^# Nama:[[:space:]]*//p' "$f" | head -1)
+  echo "${n:-$1}"
+}
+# Akun baru didaftarkan ke proxy.yaml: blok proxy-providers +
+# ditambah ke tiap daftar use: grup, supaya langsung dipakai.
+register_account() {
+  id=$1; f="$BASE/proxy.yaml"
+  grep -q "^  $id:" "$f" && return 0
+  cp "$f" "$f.regbak" 2>/dev/null
+  awk -v id="$id" '
+    /^proxy-providers:/ && !done {
+      print; print "  " id ":";
+      print "    type: file";
+      print "    path: ./providers/proxy/" id ".yaml";
+      print "    health-check:";
+      print "      enable: true";
+      print "      url: https://www.gstatic.com/generate_204";
+      print "      interval: 300";
+      done=1; next }
+    /^proxy-groups:/ && !done {
+      print "proxy-providers:";
+      print "  " id ":";
+      print "    type: file";
+      print "    path: ./providers/proxy/" id ".yaml";
+      print "    health-check:";
+      print "      enable: true";
+      print "      url: https://www.gstatic.com/generate_204";
+      print "      interval: 300";
+      done=1; print; next }
+    { print }
+  ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  # Grup sendiri per akun (seperti Proxy-1/Proxy-2), lalu grup itu
+  # dimasukkan ke grup gabungan yang memuat Proxy-1.
+  if ! grep -q "name: 🚀 $id" "$f"; then
+    awk -v id="$id" '
+      /proxies: \[.*Proxy-1/ && /\][[:space:]]*$/ {
+        sub(/\][[:space:]]*$/, ", 🚀 " id "]"); print; next }
+      { print }
+    ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    cat >> "$f" <<GEOF
+  - name: 🚀 $id
+    type: load-balance
+    use: [$id]
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+GEOF
+  fi
+  chmod 600 "$f" 2>/dev/null
+}
+unregister_account() {
+  id=$1; f="$BASE/proxy.yaml"
+  cp "$f" "$f.regbak" 2>/dev/null
+  awk -v id="$id" '
+    /^proxy-providers:/ { inp=1; print; next }
+    inp && $0 ~ "^  " id ":" { skip=1; next }
+    inp && /^  [A-Za-z0-9_-]+:/ { skip=0 }
+    inp && /^[^[:space:]]/ { inp=0; skip=0 }
+    skip { next }
+    { print }
+  ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  awk -v id="$id" '
+    /^proxy-groups:/ { ing=1 }
+    ing && $0 ~ "^  - name: 🚀 " id "[[:space:]]*$" { skip=1; next }
+    skip && /^  - name:/ { skip=0 }
+    skip { next }
+    { gsub(", 🚀 " id, ""); print }
+  ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  chmod 600 "$f" 2>/dev/null
+}
+profile_label() {
+  case "$1" in
+    user|editor|parental|proxy|modem) echo "Contoh";;
+    '') echo "";;
+    *) profile_name "$1";;
+  esac
+}
+# Error rinci: pesan + detail uji config, tampil di LuCI dan Log Service.
+err_detail() {
+  svc_log "$1: $2"
+  json_init; json_add_string error "$1"; json_add_string detail "$2"; json_dump; exit 0
+}
+placeholder_lines() {
+  grep -nE '^[[:space:]]*[^#].*(contoh\.invalid|server-kamu\.example\.com|Contoh-[A-Za-z]+-GANTI)' "$1" 2>/dev/null
+}
+# Uji gabungan profil+proxy+rule parental ke folder sementara.
+# Mengembalikan 0 bila lolos; detail error di $TEST_DETAIL.
+test_combined() {
+  TEST_DETAIL=""
+  bin=$(find_binary)
+  [ -n "$bin" ] || return 0
+  tmp_run=$(mktemp -d)
+  ln -sfn "$BASE/providers" "$tmp_run/providers" 2>/dev/null
+  if ! gen_out=$(DZ_PROFILE="$1" DZ_RUN="$tmp_run" ${DZ_GENERATE:-/usr/lib/dzatunnel/generate.sh} 2>&1); then
+    TEST_DETAIL="Generator gagal: $gen_out"; rm -rf "$tmp_run"; return 1
+  fi
+  if ! test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$tmp_run" 2>&1); then
+    TEST_DETAIL="$test_out"; rm -rf "$tmp_run"; return 1
+  fi
+  store_generated "$1" "$tmp_run/config.yaml"
+  rm -rf "$tmp_run"; return 0
+}
+
+# Simpan kontrol/perangkat/performa saat tunnel AKTIF langsung
+# menerapkan rule baru (1.10.0-r1): generate ulang, uji config,
+# reload mihomo, tutup koneksi lama supaya sesi YouTube yang
+# sudah terbuka ikut kena rule REJECT baru. Tanpa Save & Apply
+# profil lagi. Kembali: 0 diterapkan, 1 tunnel tidak jalan
+# (tersimpan saja), 2 gagal (detail di $APPLY_DETAIL, config
+# lama dipulihkan, rule lama tetap jalan).
+apply_rules_now() {
+  APPLY_DETAIL=""
+  [ "$(uci -q get dzatunnel.main.applied)" = "1" ] || return 1
+  dz_mihomo_running || return 1
+  bin=$(find_binary)
+  [ -n "$bin" ] || { APPLY_DETAIL="binary mihomo tidak ditemukan"; return 2; }
+  bak="$BASE/run/config.yaml.bak-apply"
+  [ -f "$BASE/run/config.yaml" ] && cp "$BASE/run/config.yaml" "$bak" 2>/dev/null
+  if ! gen_out=$(${DZ_GENERATE:-/usr/lib/dzatunnel/generate.sh} 2>&1); then
+    [ -f "$bak" ] && mv "$bak" "$BASE/run/config.yaml"
+    APPLY_DETAIL="generate gagal: $gen_out"; return 2
+  fi
+  if ! test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1); then
+    [ -f "$bak" ] && mv "$bak" "$BASE/run/config.yaml"
+    APPLY_DETAIL="uji config gagal: $test_out"; return 2
+  fi
+  rm -f "$bak"
+  store_generated "$(selected_profile)" "$BASE/run/config.yaml"
+  if run_init reload >>"$SVC_LOG" 2>&1; then
+    how="reload mihomo"
+  elif run_init restart >>"$SVC_LOG" 2>&1; then
+    how="restart mihomo (reload gagal)"
+  else
+    APPLY_DETAIL="reload dan restart mihomo gagal, lihat Log Service"
+    return 2
+  fi
+  # Koneksi lama ditutup: tanpa ini tab/stream yang sudah
+  # terbuka tetap lewat rule lama sampai koneksinya putus
+  # sendiri, blokir kategori terasa tidak bekerja.
+  api_secret=$(uci -q get dzatunnel.setting.api_secret)
+  if command -v curl >/dev/null 2>&1; then
+    auth=""
+    [ -n "$api_secret" ] && auth="Authorization: Bearer $api_secret"
+    # Tutup koneksi lama + flush cache DNS/fake-ip (1.30.0-r1):
+    # transisi blokir->lepas tidak boleh menyisakan REJECT,
+    # jawaban DNS negatif, atau sesi QUIC lama di cache.
+    for ep in "DELETE /connections" "POST /cache/dns/flush" "POST /cache/fakeip/flush"; do
+      set -- $ep
+      if [ -n "$auth" ]; then
+        curl -fsS -m 3 -X "$1" -H "$auth" "http://127.0.0.1:7090$2" >/dev/null 2>&1
+      else
+        curl -fsS -m 3 -X "$1" "http://127.0.0.1:7090$2" >/dev/null 2>&1
+      fi
+    done
+  fi
+  uci set dzatunnel.main.pending=0
+  uci commit dzatunnel
+  svc_log "Control saved; rules updated"
+  return 0
+}
+# Pesan hasil simpan kontrol/perangkat untuk UI.
+save_apply_reply() { # $1=label tersimpan
+  apply_rules_now; rc=$?
+  if [ "$rc" = "0" ]; then
+    ok "$1 Rules updated."
+  elif [ "$rc" = "1" ]; then
+    # Tunnel mati: generate sekali sekarang saat Save, hasil
+    # tersimpan; Apply nanti tanpa generate lagi.
+    if generate_stored "$(selected_profile)"; then
+      uci set dzatunnel.main.pending=0; uci commit dzatunnel
+      ok "$1 Saved. Use Save & Apply to start."
+    else
+      mark_pending
+      err_detail "$1 Tapi config gagal di-generate saat Save." "$GEN_DETAIL"
+    fi
+  else
+    mark_pending
+    err_detail "$1 Tapi rule baru gagal diterapkan, rule lama tetap jalan. Perbaiki lalu simpan lagi atau Restart Service." "$APPLY_DETAIL"
+  fi
+}
+
+# Update mihomo sendiri dari LuCI: lewat apk dari feed mihomo yang
+# sudah terdaftar di perangkat, bukan wget binary mentah.
+installed_mihomo_pkg() {
+  # Update di LuCI mengikuti mihomo-meta (yang dipasang installer).
+  # Cadangan deteksi dari binary: /usr/bin/mihomo adalah symlink
+  # alternative ke /usr/libexec/mihomo milik mihomo-meta.
+  if "$APK" info -e mihomo-meta >/dev/null 2>&1; then echo mihomo-meta; return; fi
+  if "$APK" info -e mihomo-alpha >/dev/null 2>&1; then echo mihomo-alpha; return; fi
+  [ -x /usr/libexec/mihomo ] && { echo mihomo-meta; return; }
+  [ -x "$(find_binary)" ] && echo mihomo-meta
+}
+pkg_version() {
+  v=$("$APK" list -I "$1" 2>/dev/null | sed -n "s/^$1-\([^ ]*\) .*/\1/p" | head -1)
+  if [ -z "$v" ]; then
+    b=$(find_binary)
+    [ -n "$b" ] && v=$("$b" -v 2>/dev/null | sed -n 's/.*[Vv]ersion[^0-9]*\([0-9][0-9.]*\).*/\1/p' | head -1)
+  fi
+  echo "$v"
+}
+upgradable_version() {
+  "$APK" list -u "$1" 2>/dev/null | sed -n "s/^$1-\([^ ]*\) .*/\1/p" | head -1
+}
+
+# Spesifikasi menu Setting (Mixin + Proxy Config ):
+# key|type|default|extra. Port tetap dzatunnel 6890/6453/7090.
+SETTING_SPEC='log_level|enum|info|silent,error,warning,info,debug
+mode|enum|rule|rule,global,direct
+match_process|enum|off|off,strict,always
+outbound_interface|text||word
+modem_interface|enum|auto|auto,usb0,wwan0,wlan0,eth0
+ipv6|bool|1|
+unify_delay|bool|1|
+tcp_concurrent|bool|1|
+disable_tcp_keep_alive|bool|1|
+tcp_keep_alive_idle|int|600|0-86400
+tcp_keep_alive_interval|int|15|0-3600
+ui_path|text|ui|word
+ui_name|text|yacd|word
+ui_url|text|YACD|
+api_listen|text|[::]:7090|fixed7090
+api_secret|secret|dzatunnel|
+save_proxy_selection|bool|1|
+allow_lan|bool|1|
+http_port|port|6893|0-65535
+socks_port|port|6894|0-65535
+mixed_port|text|6890|fixed6890
+redir_port|port|6891|0-65535
+tproxy_port|port|6892|0-65535
+overwrite_authentication|bool|1|
+auth_enable|bool|1|
+auth_username|text|dzatunnel|word
+auth_password|secret|dzatunnel|
+tun_enable|bool|1|
+tun_device|text|dzatunnel|word
+tun_stack|enum|system|system,gvisor,mixed
+tun_mtu|text||word
+tun_gso|bool|0|
+tun_gso_max_size|text||word
+overwrite_dns_hijack|bool|1|
+dns_hijack|list|tcp://any:53 udp://any:53|hijack
+tun_auto_route|bool|1|
+tun_auto_detect_interface|bool|1|
+tun_strict_route|bool|1
+dns_enable|bool|1|
+dns_cache_algorithm|enum|arc|arc,lru
+dns_listen|text|[::]:6453|fixed6453
+dns_ipv6|bool|1|
+dns_mode|enum|fake-ip|fake-ip,redir-host,normal
+fake_ip_range|text|198.18.0.1/16|cidr
+fake_ip_filter|list|+.lan +.local +.localhost +.home.arpa +.in-addr.arpa +.ip6.arpa|
+fake_ip_filter_mode|enum|blacklist|blacklist,whitelist
+fake_ip_ttl|text||word
+fake_ip_cache|bool|1|
+respect_rules|bool|0|
+doh_http3|bool|1|
+use_system_hosts|bool|1|
+use_hosts|bool|1|
+overwrite_hosts|bool|0|
+overwrite_nameserver|bool|0|
+overwrite_proxy_server_nameserver_policy|bool|0|
+direct_nameserver_follow_policy|bool|0|
+overwrite_nameserver_policy|bool|0
+default_nameserver|list|1.1.1.1 8.8.8.8|
+nameserver|list|https://1.1.1.1/dns-query https://8.8.8.8/dns-query|
+proxy_server_nameserver|list|https://1.1.1.1/dns-query https://8.8.8.8/dns-query|
+direct_nameserver|list|https://1.1.1.1/dns-query https://8.8.8.8/dns-query|
+sniffer_enable|bool|1|
+sniff_redir_host|bool|1|
+sniff_pure_ip|bool|1|
+overwrite_force_sniff|bool|0|
+overwrite_ignore_sniff|bool|0|
+overwrite_sniff_by_protocol|bool|1
+sniff_http_ports|list|80 8080|ports
+sniff_tls_ports|list|443 8443|ports
+sniff_quic_ports|list|443 8443|ports
+sniffer_override_destination|bool|1|
+parental_rules|bool|1|
+final_match|enum|Parental-Umum|Parental-Umum,DIRECT,GLOBAL
+geodata_mode|bool|0|
+geo_auto_update|bool|0|
+geo_update_interval|int|24|1-720
+geox_geoip|text|https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat|url
+geox_geosite|text|https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat|url
+geox_mmdb|text|https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb|url
+geox_asn|text|https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb|url
+proxy_enable|bool|1|
+tcp_mode|enum|tun|tun,redir,tproxy
+udp_mode|enum|tun|tun,redir,tproxy
+ipv4_dns_hijack|bool|1|
+ipv6_dns_hijack|bool|1|
+ipv4_proxy|bool|1|
+ipv6_proxy|bool|1|
+fakeip_ping_hijack|bool|1|
+router_proxy_enable|bool|1|
+lan_proxy_enable|bool|1|
+lan_interfaces|text|br-lan|word
+bypass|list||bypass
+routing_mark|text||word
+bind_address|text||
+skip_auth_prefixes|list||'
+
+case "$1" in
+list)
+  cat <<'EOF'
+{"status":{},"get_config":{},"list_profiles":{},"get_profile":{"id":"contoh"},"get_proxy":{},"list_accounts":{},"get_account":{"id":"account-1"},"create_account":{"name":"Akun baru"},"delete_account":{"id":""},"set_account":{"id":"","content":""},"get_editor":{},"get_proxy_editor":{},"detect_clients":{},"log":{"offset":0,"limit":200,"kind":"running"},"clear_log":{"kind":"running"},"set_control":{"anti_iklan":true,"web_porn":true,"whitelist":[],"blocklist":[]},"set_devices":{"devices":[]},"create_profile":{"name":"Profil baru"},"delete_profile":{"id":""},"rename_profile":{"id":"","name":""},"set_profile":{"id":"","content":""},"set_proxy":{"content":""},"set_editor":{"content":""},"set_proxy_editor":{"content":""},"select_group":{"group":"Parental-Umum","proxy":"DIRECT"},"apply_profile":{"profile":"contoh","start_delay":0,"test_profile":true},"save_profile_selection":{"profile":"contoh","start_delay":0,"test_profile":true},"stop_service":{},"restart_service":{},"reload_service":{},"check_update":{},"update_mihomo":{},"update_yacd":{},"update_rules":{},"update_rules_status":{},"set_panel":{"panel":"yacd"},"reset_defaults":{},"set_enabled":{"enabled":true,"profile":"contoh"},"get_settings":{},"set_settings":{"settings":{},"mixin_content":""}}
+EOF
+  ;;
+call)
+  input=$(cat)
+  case "$2" in
+  apply_profile|stop_service|restart_service|reload_service|set_enabled|set_control|set_devices|set_settings|set_profile|set_proxy|set_editor|set_proxy_editor|create_profile|delete_profile|rename_profile|create_account|delete_account|set_account)
+    if ! acquire_action_lock "$2"; then
+      svc_log "Action rejected: another action is running"
+      err "Another action is running. Wait, then try again."
+    fi
+    ;;
+  esac
+  case "$2" in
+  status)
+    ensure_seed
+    bin=$(find_binary)
+    running=0; dz_mihomo_running && running=1
+    selected=""; delay=""; mihomo_version=""; connections=""; down_total=""; up_total=""; public_ip=""
+    if [ "$running" = "1" ]; then
+      api_secret=$(uci -q get dzatunnel.setting.api_secret)
+      # Controller dibaca pakai curl (dependensi paket), wget
+      # hanya cadangan. Header Authorization hanya bila secret ada.
+      ctrl_get() {
+        if command -v curl >/dev/null 2>&1; then
+          if [ -n "$api_secret" ]; then
+            curl -fsS -m 1 -H "Authorization: Bearer $api_secret" "http://127.0.0.1:7090$1" 2>/dev/null
+          else
+            curl -fsS -m 1 "http://127.0.0.1:7090$1" 2>/dev/null
+          fi
+        elif [ -n "$api_secret" ]; then
+          wget -qO- -T 1 --header="Authorization: Bearer $api_secret" "http://127.0.0.1:7090$1" 2>/dev/null
+        else
+          wget -qO- -T 1 "http://127.0.0.1:7090$1" 2>/dev/null
+        fi
+      }
+      grp=$(ctrl_get /proxies/Parental-Umum)
+      selected=$(printf %s "$grp" | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
+      delay=$(printf %s "$grp" | sed -n 's/.*"delay":\([0-9]*\).*/\1/p' | tail -1)
+      mihomo_version=$(ctrl_get /version | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+      conn=$(ctrl_get /connections)
+      if [ -n "$conn" ]; then
+        down_total=$(printf %s "$conn" | sed -n 's/.*"downloadTotal":\([0-9]*\).*/\1/p')
+        up_total=$(printf %s "$conn" | sed -n 's/.*"uploadTotal":\([0-9]*\).*/\1/p')
+        connections=$(printf %s "$conn" | grep -o '"id":"' | wc -l)
+        connections=$(printf %s "$connections" | tr -d ' ')
+      fi
+      # IP publik keluar tunnel: dicek LEWAT mixed proxy 6890
+      # (socks5h), bukan koneksi langsung router, jadi yang
+      # tampil IP keluar tunnel. Cache 60 detik supaya polling
+      # dashboard 5 detik tetap ringan.
+      ip_cache=${DZ_PUBLIC_IP_CACHE:-/tmp/dzatunnel-public-ip}
+      now_s=$(date +%s)
+      cache_at=0; cache_ip=""
+      if [ -f "$ip_cache" ]; then
+        cache_at=$(sed -n '1p' "$ip_cache" 2>/dev/null)
+        cache_ip=$(sed -n '2p' "$ip_cache" 2>/dev/null)
+        case "$cache_at" in ''|*[!0-9]*) cache_at=0;; esac
+      fi
+      public_ip="$cache_ip"
+      if [ $((now_s - cache_at)) -ge 60 ] && command -v curl >/dev/null 2>&1; then
+        # Refresh IP publik di latar (1.30.0-r1): status tidak
+        # menunggu jaringan, polling UI selesai saat status
+        # benar. Cache lama tetap ditampilkan sementara.
+        ip_lock=${DZ_PUBLIC_IP_LOCK:-/tmp/dzatunnel-public-ip.lock}
+        if mkdir "$ip_lock" 2>/dev/null; then
+          (
+            auth_user=$(uci -q get dzatunnel.setting.auth_username)
+            auth_pass=$(uci -q get dzatunnel.setting.auth_password)
+            auth_on=$(uci -q get dzatunnel.setting.auth_enable)
+            [ "$(uci -q get dzatunnel.setting.overwrite_authentication)" = "1" ] || auth_on=0
+            new_ip=""
+            for ip_url in https://api.ipify.org https://icanhazip.com https://ifconfig.me/ip; do
+              if [ "$auth_on" = "1" ] && [ -n "$auth_user" ]; then
+                new_ip=$(curl -fsS -m 4 --proxy "socks5h://127.0.0.1:6890" \
+                  --proxy-user "$auth_user:$auth_pass" "$ip_url" 2>/dev/null | tr -d ' \r\n')
+              else
+                new_ip=$(curl -fsS -m 4 --proxy "socks5h://127.0.0.1:6890" \
+                  "$ip_url" 2>/dev/null | tr -d ' \r\n')
+              fi
+              case "$new_ip" in
+                *[!0-9a-fA-F.:]*|'') new_ip="" ;;
+                *.*.*.*|*:*) break ;;
+                *) new_ip="" ;;
+              esac
+            done
+            [ -n "$new_ip" ] && printf '%s\n%s\n' "$(date +%s)" "$new_ip" > "$ip_cache" 2>/dev/null
+            rmdir "$ip_lock" 2>/dev/null
+          ) >/dev/null 2>&1 &
+        fi
+      fi
+    fi
+    uptime_s=""
+    applied_at=$(uci -q get dzatunnel.main.applied_at)
+    if [ "$running" = "1" ] && [ -n "$applied_at" ]; then
+      uptime_s=$(( $(date +%s) - applied_at ))
+      [ "$uptime_s" -lt 0 ] && uptime_s=0
+    fi
+    log_total=0; log_blocked=0
+    if [ -f "$LOG" ]; then
+      log_total=$(wc -l < "$LOG")
+      log_blocked=$(grep -c 'REJECT' "$LOG" 2>/dev/null || true)
+    fi
+    dev_filter=0; dev_free=0; cats_active=""; perf_active=""
+    idx=0
+    while uci -q get dzatunnel.@device[$idx] >/dev/null; do
+      if [ "$(uci -q get dzatunnel.@device[$idx].mode)" = "bebas" ]; then
+        dev_free=$((dev_free+1))
+      else
+        dev_filter=$((dev_filter+1))
+        for k in $(uci -q get dzatunnel.@device[$idx].kategori_diblokir); do
+          case " $cats_active " in *" $k "*) ;; *) cats_active="$cats_active $k";; esac
+        done
+      fi
+      # 1.30.0-r1: performa game tampil di dashboard untuk semua
+      # mode perangkat, sinkron dengan pilihan di tab Game.
+      for g in $(uci -q get dzatunnel.@device[$idx].performa_game); do
+        case " $perf_active " in *" $g "*) ;; *) perf_active="$perf_active $g";; esac
+      done
+      idx=$((idx+1))
+    done
+    profile=$(uci -q get dzatunnel.main.profile)
+    applied=$(uci -q get dzatunnel.main.applied)
+    enabled_uci=$(uci -q get dzatunnel.main.enabled)
+    pending=$(uci -q get dzatunnel.main.pending)
+    # Satu sumber kebenaran status: running dari proses nyata,
+    # enabled/applied dari UCI. Badge, toggle Enable, dan kartu
+    # dashboard semua membaca field ini, tidak saling mendahului.
+    if [ "$running" = "1" ]; then state=running
+    elif [ "$applied" = "1" ] && [ -n "$profile" ]; then state=applied_stopped
+    elif [ -n "$profile" ]; then state=stopped
+    else state=not_applied; fi
+    json_init
+    json_add_string version "1.30.0-r1"
+    json_add_string panel "$(uci -q get dzatunnel.main.panel || echo yacd)"
+    json_add_int start_delay "$(uci -q get dzatunnel.main.start_delay | grep -E '^[0-9]+$' || echo 0)"
+    json_add_boolean test_profile "$([ "$(uci -q get dzatunnel.main.test_profile)" = "0" ] && echo 0 || echo 1)"
+    json_add_string state "$state"
+    json_add_string profile "$profile"
+    json_add_string profile_label "$(profile_label "$profile")"
+    json_add_boolean applied "$([ "$applied" = "1" ] && echo 1 || echo 0)"
+    json_add_boolean enabled "$([ "$enabled_uci" = "1" ] && echo 1 || echo 0)"
+    json_add_string yacd_version "$(cat "$BASE/run/ui/.yacd-version" 2>/dev/null)"
+    json_add_boolean pending_changes "$([ "$pending" = "1" ] && echo 1 || echo 0)"
+    json_add_boolean running "$running"
+    json_add_string binary "$bin"
+    json_add_int mixed_port 6890
+    json_add_int dns_port 6453
+    json_add_int controller_port 7090
+    json_add_string group "Parental-Umum"
+    json_add_string selected "$selected"
+    json_add_string delay_ms "$delay"
+    json_add_string mihomo_version "$mihomo_version"
+    mihomo_pkg=$(installed_mihomo_pkg)
+    json_add_string mihomo_pkg "$mihomo_pkg"
+    json_add_string mihomo_pkg_version "$([ -n "$mihomo_pkg" ] && pkg_version "$mihomo_pkg")"
+    json_add_string uptime_s "$uptime_s"
+    json_add_string connections "$connections"
+    json_add_string download_total "$down_total"
+    json_add_string upload_total "$up_total"
+    json_add_string public_ip "$public_ip"
+    json_add_int log_total "$log_total"
+    json_add_int log_blocked "$log_blocked"
+    json_add_int devices_filtered "$dev_filter"
+    json_add_int devices_free "$dev_free"
+    json_add_string categories_active "$(echo $cats_active)"
+    json_add_string game_perf_active "$(echo $perf_active)"
+    json_add_boolean anti_iklan "$([ "$(uci -q get dzatunnel.main.anti_iklan)" = "1" ] && echo 1 || echo 0)"
+    json_add_boolean web_porn "$([ "$(uci -q get dzatunnel.main.web_porn)" = "1" ] && echo 1 || echo 0)"
+    json_dump
+    ;;
+  get_config)
+    json_init
+    json_add_string profile "$(uci -q get dzatunnel.main.profile)"
+    json_add_int start_delay "$(uci -q get dzatunnel.main.start_delay | grep -E '^[0-9]+$' || echo 0)"
+    json_add_boolean test_profile "$([ "$(uci -q get dzatunnel.main.test_profile)" = "0" ] && echo 0 || echo 1)"
+    json_add_boolean anti_iklan "$([ "$(uci -q get dzatunnel.main.anti_iklan)" = "1" ] && echo 1 || echo 0)"
+    json_add_boolean web_porn "$([ "$(uci -q get dzatunnel.main.web_porn)" = "1" ] && echo 1 || echo 0)"
+    json_add_array whitelist
+    for d in $(uci -q get dzatunnel.main.whitelist); do json_add_string "" "$d"; done
+    json_close_array
+    json_add_array blocklist
+    for d in $(uci -q get dzatunnel.main.blocklist); do json_add_string "" "$d"; done
+    json_close_array
+    json_add_array devices
+    idx=0
+    while uci -q get dzatunnel.@device[$idx] >/dev/null; do
+      json_add_object ""
+      json_add_string name "$(uci -q get dzatunnel.@device[$idx].name)"
+      json_add_string ip "$(uci -q get dzatunnel.@device[$idx].ip)"
+      json_add_string mac "$(uci -q get dzatunnel.@device[$idx].mac)"
+      json_add_string mode "$(uci -q get dzatunnel.@device[$idx].mode)"
+      json_add_array kategori_diblokir
+      for k in $(uci -q get dzatunnel.@device[$idx].kategori_diblokir); do json_add_string "" "$k"; done
+      json_close_array
+      json_add_array performa_game
+      for g in $(uci -q get dzatunnel.@device[$idx].performa_game); do json_add_string "" "$g"; done
+      json_close_array
+      json_close_object
+      idx=$((idx+1))
+    done
+    json_close_array
+    json_dump
+    ;;
+
+  detect_clients)
+    # Client LAN saja: lease DHCP + neighbor/ARP di interface LAN.
+    # WAN/modem dan IP router sendiri tidak ditampilkan.
+    lan_ip=$(uci -q get network.lan.ipaddr); lan_ip=${lan_ip:-192.168.1.1}
+    lan_mask=$(uci -q get network.lan.netmask); lan_mask=${lan_mask:-255.255.255.0}
+    configured=""
+    idx=0
+    while uci -q get dzatunnel.@device[$idx] >/dev/null; do
+      configured="$configured $(uci -q get dzatunnel.@device[$idx].ip)"
+      m=$(uci -q get dzatunnel.@device[$idx].mac)
+      [ -n "$m" ] && configured="$configured $(echo "$m" | tr 'A-F' 'a-f')"
+      idx=$((idx+1))
+    done
+    tmp=$(mktemp)
+    # Gabung sumber per IP: ip|mac|nama|sumber. Lease memberi nama.
+    if [ -f "$LEASES" ]; then
+      awk 'NF>=4 && $3 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
+        name=$4; if (name=="*") name="";
+        print $3 "|" tolower($2) "|" name "|DHCP" }' "$LEASES" >> "$tmp"
+    fi
+    if [ -n "$NEIGH_FILE" ]; then neigh_src=$(cat "$NEIGH_FILE" 2>/dev/null)
+    else neigh_src=$(ip neigh show dev "$LAN_IFACE" 2>/dev/null); fi
+    printf '%s\n' "$neigh_src" | awk -v dev="$LAN_IFACE" '
+      $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {
+        mac=""; ok=0;
+        for (i=1;i<=NF;i++) { if ($i=="dev" && $(i+1)==dev) ok=1;
+          if ($i=="lladdr") mac=tolower($(i+1)) }
+        if (ok && mac != "" && $NF != "FAILED" && $NF != "INCOMPLETE")
+          print $1 "|" mac "||neighbor" }' >> "$tmp"
+    if [ -f "$ARP_FILE" ]; then
+      awk -v dev="$LAN_IFACE" 'NR>1 && $6==dev && $4!="00:00:00:00:00:00" {
+        print $1 "|" tolower($4) "||ARP" }' "$ARP_FILE" >> "$tmp"
+    fi
+    json_init
+    json_add_array clients
+    # Saring subnet LAN, buang router/network/broadcast, gabung per IP.
+    awk -F'|' -v lan="$lan_ip" -v mask="$lan_mask" '
+      function ipnum(s,  a) { split(s,a,"."); return a[1]*16777216+a[2]*65536+a[3]*256+a[4] }
+      BEGIN { ln=ipnum(lan); mn=ipnum(mask) }
+      NF>=2 {
+        n=ipnum($1);
+        # AND bit demi bit (awk busybox tanpa and())
+        x=n; y=mn; net=0; bit=1;
+        for (i=0;i<32;i++) { if (x%2==1 && y%2==1) net+=bit; x=int(x/2); y=int(y/2); bit*=2 }
+        x=ln; y=mn; lnet=0; bit=1;
+        for (i=0;i<32;i++) { if (x%2==1 && y%2==1) lnet+=bit; x=int(x/2); y=int(y/2); bit*=2 }
+        if (net != lnet) next;
+        if ($1 == lan) next;
+        split($1,o,"."); if (o[4]==0 || o[4]==255) next;
+        if (!seen[$1]++) { mac[$1]=$2; name[$1]=$3; src[$1]=$4; order[++cnt]=$1 }
+        else {
+          if (mac[$1]=="" && $2!="") mac[$1]=$2;
+          if (name[$1]=="" && $3!="") name[$1]=$3;
+          if (index(src[$1],$4)==0) src[$1]=src[$1] "+" $4;
+        }
+      }
+      END { for (i=1;i<=cnt;i++) { ip=order[i];
+        nm=name[ip]; if (nm=="") nm="client-" ip;
+        print ip "|" mac[ip] "|" nm "|" src[ip] } }
+    ' "$tmp" > "$tmp.merged"
+    while IFS='|' read -r cip cmac cname csrc; do
+      [ -n "$cip" ] || continue
+      added=0
+      case " $configured " in *" $cip "*) added=1;; esac
+      [ -n "$cmac" ] && case " $configured " in *" $cmac "*) added=1;; esac
+      json_add_object ""
+      json_add_string name "$cname"
+      json_add_string ip "$cip"
+      json_add_string mac "$cmac"
+      json_add_string source "$csrc"
+      json_add_boolean added "$added"
+      json_close_object
+    done < "$tmp.merged"
+    rm -f "$tmp" "$tmp.merged"
+    json_close_array
+    json_dump
+    ;;
+  set_control)
+    anti=$(printf %s "$input" | jsonfilter -e '@.anti_iklan')
+    porn=$(printf %s "$input" | jsonfilter -e '@.web_porn')
+    wl=$(printf %s "$input" | jsonfilter -e '@.whitelist[*]')
+    bl=$(printf %s "$input" | jsonfilter -e '@.blocklist[*]')
+    for d in $wl $bl; do valid_domain "$d" || err "Invalid domain: $d"; done
+    uci set dzatunnel.main.anti_iklan="$([ "$anti" = "true" ] && echo 1 || echo 0)"
+    uci set dzatunnel.main.web_porn="$([ "$porn" = "true" ] && echo 1 || echo 0)"
+    uci -q delete dzatunnel.main.whitelist
+    for d in $wl; do uci add_list dzatunnel.main.whitelist="$d"; done
+    uci -q delete dzatunnel.main.blocklist
+    for d in $bl; do uci add_list dzatunnel.main.blocklist="$d"; done
+    uci commit dzatunnel
+    # UI mengirim apply_now=false saat simpan kontrol+perangkat
+    # berurutan, supaya reload cukup sekali di set_devices.
+    if [ "$(printf %s "$input" | jsonfilter -e '@.apply_now')" = "false" ]; then
+      mark_pending
+      ok "Kontrol tersimpan, diterapkan bersama perangkat."
+    else
+      save_apply_reply "Kontrol tersimpan."
+    fi
+    ;;
+  set_devices)
+    # 1.30.0-r1: input tanpa daftar devices / gagal parse TIDAK
+    # boleh menghapus perangkat tersimpan. Validasi penuh dulu,
+    # hapus+tulis ulang hanya sesudah semua baris terbukti valid.
+    case "$input" in *'"devices"'*) ;; *) err "Invalid devices data. Nothing was saved.";; esac
+    count=$(printf %s "$input" | jsonfilter -e '@.devices[*].ip' | wc -l)
+    count=$(printf %s "$count" | tr -d ' ')
+    if [ "$count" = "0" ]; then
+      case "$input" in *'"ip"'*) err "Invalid devices data. Nothing was saved.";; esac
+    fi
+    [ "$count" -le 64 ] || err "Too many devices"
+    tmp=$(mktemp)
+    i=0
+    while [ "$i" -lt "$count" ]; do
+      name=$(printf %s "$input" | jsonfilter -e "@.devices[$i].name")
+      ip=$(printf %s "$input" | jsonfilter -e "@.devices[$i].ip")
+      mode=$(printf %s "$input" | jsonfilter -e "@.devices[$i].mode")
+      mac=$(printf %s "$input" | jsonfilter -e "@.devices[$i].mac")
+      valid_name "$name" || { rm -f "$tmp"; err "Invalid device name"; }
+      valid_ip "$ip" || { rm -f "$tmp"; err "Invalid IP: $ip"; }
+      if [ -n "$mac" ]; then echo "$mac" | grep -Eiq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || { rm -f "$tmp"; err "Invalid MAC: $mac"; }; fi
+      grep -q "|$ip|" "$tmp" && { rm -f "$tmp"; err "IP perangkat dobel: $ip"; }
+      case "$mode" in filter|bebas) ;; *) rm -f "$tmp"; err "Invalid mode";; esac
+      cats=$(printf %s "$input" | jsonfilter -e "@.devices[$i].kategori_diblokir[*]")
+      perf=$(printf %s "$input" | jsonfilter -e "@.devices[$i].performa_game[*]")
+      for k in $cats; do in_list "$k" "$CATEGORIES" || { rm -f "$tmp"; err "Unknown category: $k"; }; done
+      for g in $perf; do in_list "$g" "$SUBS" || { rm -f "$tmp"; err "Unknown game: $g"; }; done
+      printf '%s|%s|%s|%s|%s|%s\n' "$name" "$ip" "$mode" "$(echo $cats)" "$(echo $perf)" "$mac" >> "$tmp"
+      i=$((i+1))
+    done
+    while uci -q delete dzatunnel.@device[0]; do :; done
+    while IFS='|' read -r name ip mode cats perf mac; do
+      s=$(uci add dzatunnel device)
+      uci set dzatunnel.$s.name="$name"
+      uci set dzatunnel.$s.ip="$ip"
+      [ -n "$mac" ] && uci set dzatunnel.$s.mac="$mac"
+      uci set dzatunnel.$s.mode="$mode"
+      for k in $cats; do uci add_list dzatunnel.$s.kategori_diblokir="$k"; done
+      for g in $perf; do uci add_list dzatunnel.$s.performa_game="$g"; done
+    done < "$tmp"
+    rm -f "$tmp"
+    uci commit dzatunnel
+    save_apply_reply "Perangkat tersimpan."
+    ;;
+  list_profiles)
+    ensure_seed
+    json_init
+    json_add_string selected "$(uci -q get dzatunnel.main.profile)"
+    json_add_boolean applied "$([ "$(uci -q get dzatunnel.main.applied)" = "1" ] && echo 1 || echo 0)"
+    json_add_array profiles
+    for f in "$BASE"/profiles/*.yaml; do
+      [ -f "$f" ] || continue
+      id=$(basename "$f" .yaml)
+      valid_profile_id "$id" || continue
+      json_add_object ""
+      json_add_string id "$id"
+      json_add_string name "$(profile_name "$id")"
+      json_add_string mode "$(profile_mode "$id")"
+      case "$id" in contoh|dzawrt-1-modem-only-wwan0|dzawrt-nikki-proxy-wifi-modem-dns-netral-turbo-wwan0) json_add_boolean builtin 1;; *) json_add_boolean builtin 0;; esac
+      json_close_object
+    done
+    json_close_array
+    json_dump
+    ;;
+  get_profile)
+    ensure_seed
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    valid_profile_id "$id" || err "Id profil tidak valid"
+    [ -f "$(profile_file "$id")" ] || err "Profil '$id' tidak ketemu"
+    json_init
+    json_add_string id "$id"
+    json_add_string name "$(profile_name "$id")"
+    json_add_string mode "$(profile_mode "$id")"
+    json_add_string content "$(cat "$(profile_file "$id")")"
+    json_dump
+    ;;
+  create_profile)
+    name=$(printf %s "$input" | jsonfilter -e '@.name')
+    valid_name "$name" || err "Nama profil tidak valid (huruf/angka/spasi, maks 64)"
+    id=$(echo "$name" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-60)
+    [ -n "$id" ] || id=profil
+    base_id=$id; n=2
+    while [ -f "$(profile_file "$id")" ]; do id="$base_id-$n"; n=$((n+1)); done
+    mkdir -p "$BASE/profiles"
+    tpl=${DZ_TEMPLATES:-/usr/share/dzatunnel/templates}/profiles/contoh.yaml
+    if [ -f "$tpl" ]; then
+      sed "s/^# Nama:.*/# Nama: $name/" "$tpl" > "$(profile_file "$id")"
+    else
+      printf '# Nama: %s\n# dz-mode: proxy\nmixed-port: 6890\nexternal-controller: 127.0.0.1:7090\n' "$name" > "$(profile_file "$id")"
+    fi
+    chmod 644 "$(profile_file "$id")" 2>/dev/null
+    svc_log "Profile created: $id"
+    json_init; json_add_boolean ok 1; json_add_string id "$id"
+    json_add_string message "Profil '$name' dibuat. Edit yaml-nya di tab Profil, lalu pilih dan Save & Apply di Dashboard."
+    json_dump
+    ;;
+  rename_profile)
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    name=$(printf %s "$input" | jsonfilter -e '@.name')
+    valid_profile_id "$id" || err "Id profil tidak valid"
+    valid_name "$name" || err "Nama profil tidak valid"
+    f=$(profile_file "$id"); [ -f "$f" ] || err "Profil '$id' tidak ketemu"
+    if grep -q '^# Nama:' "$f"; then
+      sed -i "s/^# Nama:.*/# Nama: $name/" "$f"
+    else
+      sed -i "1i # Nama: $name" "$f"
+    fi
+    svc_log "Profile renamed: $id"
+    ok "Profil diganti nama jadi '$name'."
+    ;;
+  delete_profile)
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    valid_profile_id "$id" || err "Id profil tidak valid"
+    case "$id" in contoh|dzawrt-1-modem-only-wwan0|dzawrt-nikki-proxy-wifi-modem-dns-netral-turbo-wwan0) err "Profil bawaan tidak bisa dihapus, tapi bisa diganti nama dan diedit yaml-nya.";; esac
+    [ -f "$(profile_file "$id")" ] || err "Profil '$id' tidak ketemu"
+    if [ "$(uci -q get dzatunnel.main.profile)" = "$id" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ]; then
+      err "Profil ini sedang ter-apply. Stop dulu atau apply profil lain sebelum menghapus."
+    fi
+    rm -f "$(profile_file "$id")"
+    svc_log "Profile deleted: $id"
+    ok "Profil '$id' dihapus."
+    ;;
+  set_profile)
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    content=$(printf %s "$input" | jsonfilter -e '@.content')
+    valid_profile_id "$id" || err "Id profil tidak valid"
+    [ -f "$(profile_file "$id")" ] || err "Profil '$id' tidak ketemu"
+    [ "${#content}" -le 262144 ] || err "YAML profil terlalu besar"
+    echo "$content" | grep -q '^proxies:' && err "Profil tidak boleh berisi proxies: — akun VPN ada di tab Proxy."
+    # proxy-groups/proxy-providers boleh di profil (profil bawaan
+    # unggahan punya grup sendiri); akun tetap di tab Proxy.
+    echo "$content" | grep -q '^rules:' && err "Profil tidak boleh berisi rules: — rule parental selalu dari generator dzatunnel."
+    echo "$content" | grep -q '^rule-providers:' && err "Profil tidak boleh berisi rule-providers: — itu bagian generator parental."
+    # Port profil ditimpa menu Setting (6890/6453/7090); bila profil
+    # menyebut port, wajib port dzatunnel supaya tidak bentrok.
+    if echo "$content" | grep -q '^mixed-port:'; then
+      echo "$content" | grep -q '^mixed-port:[[:space:]]*6890' || err "mixed-port wajib 6890 (port dzatunnel, diatur menu Setting)"
+    fi
+    if echo "$content" | grep -q '^external-controller:'; then
+      echo "$content" | grep -Eq 'external-controller:[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1|\[::\]):7090' || err "external-controller wajib port 7090 (diatur menu Setting)"
+    fi
+    if echo "$content" | grep -q '^external-ui:'; then
+      echo "$content" | grep -Eq '^external-ui:[[:space:]]*(\./ui|/etc/dzatunnel/run/ui)[[:space:]]*$' || err "external-ui wajib ./ui (YACD di bawah home mihomo run/ui). Path di luar home ditolak mihomo asli (SAFE_PATHS)."
+    fi
+    cp "$(profile_file "$id")" "$(profile_file "$id").bak" 2>/dev/null
+    printf '%s\n' "$content" > "$(profile_file "$id").tmp"
+    mv "$(profile_file "$id").tmp" "$(profile_file "$id")"
+    if ! test_combined "$id"; then
+      [ -f "$(profile_file "$id").bak" ] && mv "$(profile_file "$id").bak" "$(profile_file "$id")"
+      err_detail "YAML profil '$id' tidak lolos uji config. Profil lama dipertahankan." "$TEST_DETAIL"
+    fi
+    rm -f "$(profile_file "$id").bak"
+    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    svc_log "Profile $id saved"
+    ok "Profil '$(profile_name "$id")' tersimpan, config hasil generate tersimpan. Save & Apply menjalankannya tanpa generate lagi."
+    ;;
+  list_accounts)
+    ensure_seed
+    json_init
+    json_add_array accounts
+    for f in "$BASE"/providers/proxy/*.yaml; do
+      [ -f "$f" ] || continue
+      id=$(basename "$f" .yaml)
+      valid_profile_id "$id" || continue
+      json_add_object ""
+      json_add_string id "$id"
+      json_add_string name "$(account_name "$id")"
+      case "$id" in account-1|account-2) json_add_boolean builtin 1;; *) json_add_boolean builtin 0;; esac
+      json_close_object
+    done
+    json_close_array
+    json_dump
+    ;;
+  get_account)
+    ensure_seed
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    valid_profile_id "$id" || err "Id akun tidak valid"
+    [ -f "$(account_file "$id")" ] || err "Akun '$id' tidak ketemu"
+    json_init
+    json_add_string id "$id"
+    json_add_string name "$(account_name "$id")"
+    json_add_string content "$(cat "$(account_file "$id")")"
+    json_dump
+    ;;
+  create_account)
+    ensure_seed
+    name=$(printf %s "$input" | jsonfilter -e '@.name')
+    valid_name "$name" || err "Nama akun tidak valid (huruf/angka/spasi, maks 64)"
+    id=$(echo "$name" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-60)
+    [ -n "$id" ] || id=akun
+    base_id=$id; n=2
+    while [ -f "$(account_file "$id")" ]; do id="$base_id-$n"; n=$((n+1)); done
+    mkdir -p "$BASE/providers/proxy"
+    cat > "$(account_file "$id")" <<AEOF
+# Nama: $name
+# Akun VPN $id. Isi proxies: dengan akun trojan/vless/vmess/socks5
+# aslimu, lalu Simpan Akun. Contoh di bawah masih komentar.
+proxies: []
+#  - name: $name
+#    type: trojan
+#    server: server-vpn-kamu
+#    port: 443
+#    password: "password-kamu"
+#    udp: true
+#    sni: server-vpn-kamu
+AEOF
+    chmod 600 "$(account_file "$id")" 2>/dev/null
+    register_account "$id"
+    test_id=$(uci -q get dzatunnel.main.profile)
+    case "$test_id" in user|editor|parental|proxy|modem|'') test_id=contoh;; esac
+    [ -f "$(profile_file "$test_id")" ] || test_id=contoh
+    if ! test_combined "$test_id"; then
+      rm -f "$(account_file "$id")"
+      [ -f "$BASE/proxy.yaml.regbak" ] && mv "$BASE/proxy.yaml.regbak" "$BASE/proxy.yaml"
+      err_detail "Akun '$name' tidak bisa dibuat: uji config gabungan gagal." "$TEST_DETAIL"
+    fi
+    rm -f "$BASE/proxy.yaml.regbak"
+    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    svc_log "Account created: $id"
+    json_init; json_add_boolean ok 1; json_add_string id "$id"
+    json_add_string message "Akun '$name' dibuat dan terdaftar di grup Proxy. Pilih File:$id.yaml, isi akun VPN-nya, lalu Simpan Akun."
+    json_dump
+    ;;
+  delete_account)
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    valid_profile_id "$id" || err "Id akun tidak valid"
+    case "$id" in account-1|account-2) err "Akun bawaan tidak bisa dihapus, tapi bisa diedit yaml-nya.";; esac
+    [ -f "$(account_file "$id")" ] || err "Akun '$id' tidak ketemu"
+    cp "$(account_file "$id")" "$(account_file "$id").bak" 2>/dev/null
+    unregister_account "$id"
+    rm -f "$(account_file "$id")"
+    test_id=$(uci -q get dzatunnel.main.profile)
+    case "$test_id" in user|editor|parental|proxy|modem|'') test_id=contoh;; esac
+    [ -f "$(profile_file "$test_id")" ] || test_id=contoh
+    if ! test_combined "$test_id"; then
+      [ -f "$(account_file "$id").bak" ] && mv "$(account_file "$id").bak" "$(account_file "$id")"
+      [ -f "$BASE/proxy.yaml.regbak" ] && mv "$BASE/proxy.yaml.regbak" "$BASE/proxy.yaml"
+      err_detail "Akun '$id' tidak bisa dihapus: uji config gabungan gagal. Akun dipertahankan." "$TEST_DETAIL"
+    fi
+    rm -f "$(account_file "$id").bak" "$BASE/proxy.yaml.regbak"
+    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    svc_log "Account deleted: $id"
+    ok "Akun '$id' dihapus dan dilepas dari grup Proxy."
+    ;;
+  set_account)
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    content=$(printf %s "$input" | jsonfilter -e '@.content')
+    valid_profile_id "$id" || err "Id akun tidak valid"
+    [ -f "$(account_file "$id")" ] || err "Akun '$id' tidak ketemu"
+    [ "${#content}" -le 262144 ] || err "YAML akun terlalu besar"
+    echo "$content" | grep -q '^proxies:' || err "Bagian proxies: tidak ada di akun ini"
+    echo "$content" | grep -q '^proxy-groups:' && err "Akun tidak boleh berisi proxy-groups: — grup ada di editor Grup Proxy."
+    echo "$content" | grep -q '^rules:' && err "Akun tidak boleh berisi rules: — rule parental selalu dari generator dzatunnel."
+    echo "$content" | grep -q '^mixed-port:' && err "Akun tidak boleh berisi mixed-port — itu pengaturan profil."
+    ph=$(printf '%s\n' "$content" | grep -nE '^[[:space:]]*[^#].*(contoh\.invalid|server-kamu\.example\.com|Contoh-[A-Za-z]+-GANTI)' || true)
+    [ -z "$ph" ] || err_detail "Akun masih contoh dan belum bisa disimpan/di-apply. Ganti server dan kredensial contoh dengan akun VPN aslimu, atau biarkan contoh tetap komentar (#)." "$ph"
+    cp "$(account_file "$id")" "$(account_file "$id").bak" 2>/dev/null
+    printf '%s\n' "$content" > "$(account_file "$id").tmp"
+    mv "$(account_file "$id").tmp" "$(account_file "$id")"
+    chmod 600 "$(account_file "$id")" 2>/dev/null
+    test_id=$(uci -q get dzatunnel.main.profile)
+    case "$test_id" in user|editor|parental|proxy|modem|'') test_id=contoh;; esac
+    [ -f "$(profile_file "$test_id")" ] || test_id=contoh
+    if ! test_combined "$test_id"; then
+      [ -f "$(account_file "$id").bak" ] && mv "$(account_file "$id").bak" "$(account_file "$id")"
+      err_detail "YAML akun '$id' tidak lolos uji config gabungan (profil '$test_id' + akun + rule parental). Akun lama dipertahankan." "$TEST_DETAIL"
+    fi
+    rm -f "$(account_file "$id").bak"
+    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    svc_log "Account $id saved"
+    ok "Akun '$(account_name "$id")' tersimpan dan lolos uji config. Save & Apply menjalankannya tanpa generate lagi."
+    ;;
+  get_proxy|get_editor|get_proxy_editor)
+    ensure_seed
+    json_init
+    if [ -f "$BASE/proxy.yaml" ]; then
+      json_add_string content "$(cat "$BASE/proxy.yaml")"
+    else
+      json_add_string content ""
+    fi
+    json_dump
+    ;;
+  set_proxy|set_editor|set_proxy_editor)
+    content=$(printf %s "$input" | jsonfilter -e '@.content')
+    [ "${#content}" -le 262144 ] || err "YAML proxy terlalu besar"
+    echo "$content" | grep -q '^proxies:' || err "Bagian proxies: tidak ada di tab Proxy"
+    echo "$content" | grep -q '^proxy-groups:' || err "Bagian proxy-groups: tidak ada di tab Proxy"
+    # proxy-providers (account-1/account-2) boleh dan memang bawaan.
+    echo "$content" | grep -q 'Parental-Umum' || err "Grup Parental-Umum wajib ada di tab Proxy"
+    echo "$content" | grep -q '^rules:' && err "Proxy tidak boleh berisi rules: — rule parental selalu dari generator dzatunnel."
+    echo "$content" | grep -q '^mixed-port:' && err "Proxy tidak boleh berisi mixed-port — itu pengaturan profil di tab Profil."
+    ph=$(printf '%s\n' "$content" | grep -nE '^[[:space:]]*[^#].*(contoh\.invalid|server-kamu\.example\.com|Contoh-[A-Za-z]+-GANTI)' || true)
+    [ -z "$ph" ] || err_detail "Proxy masih contoh dan belum bisa disimpan/di-apply. Ganti server dan kredensial contoh dengan akun VPN aslimu, atau biarkan contoh tetap komentar (#)." "$ph"
+    cp "$BASE/proxy.yaml" "$BASE/proxy.yaml.bak" 2>/dev/null
+    printf '%s\n' "$content" > "$BASE/proxy.yaml.tmp"
+    mv "$BASE/proxy.yaml.tmp" "$BASE/proxy.yaml"
+    test_id=$(uci -q get dzatunnel.main.profile)
+    case "$test_id" in user|editor|parental|proxy|modem|'') test_id=contoh;; esac
+    [ -f "$(profile_file "$test_id")" ] || test_id=contoh
+    if ! test_combined "$test_id"; then
+      [ -f "$BASE/proxy.yaml.bak" ] && mv "$BASE/proxy.yaml.bak" "$BASE/proxy.yaml"
+      err_detail "YAML proxy tidak lolos uji config gabungan (profil '$test_id' + proxy + rule parental). Proxy lama dipertahankan." "$TEST_DETAIL"
+    fi
+    rm -f "$BASE/proxy.yaml.bak"
+    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    svc_log "Proxy saved"
+    ok "Proxy tersimpan dan lolos uji config. Akun ini dipakai profil mana pun; Save & Apply menjalankannya tanpa generate lagi."
+    ;;
+  select_group)
+    group=$(printf %s "$input" | jsonfilter -e '@.group')
+    proxy=$(printf %s "$input" | jsonfilter -e '@.proxy')
+    valid_name "$group" || err "Invalid group"
+    valid_name "$proxy" || err "Invalid proxy"
+    command -v curl >/dev/null || err "curl is required to switch groups"
+    api_secret=$(uci -q get dzatunnel.setting.api_secret)
+    curl -s -X PUT -H 'Content-Type: application/json' -H "Authorization: Bearer $api_secret" \
+      --data "{\"name\":\"$proxy\"}" \
+      "http://127.0.0.1:7090/proxies/$group" >/dev/null \
+      && ok "Group switched" || err "Mihomo controller did not accept the switch"
+    ;;
+  log)
+    kind=$(printf %s "$input" | jsonfilter -e '@.kind'); kind=${kind:-running}
+    case "$kind" in service) LOGFILE=$SVC_LOG;; *) kind=running; LOGFILE=$LOG;; esac
+    offset=$(printf %s "$input" | jsonfilter -e '@.offset'); offset=${offset:-0}
+    limit=$(printf %s "$input" | jsonfilter -e '@.limit'); limit=${limit:-200}
+    case "$offset" in *[!0-9]*|'') offset=0;; esac
+    case "$limit" in *[!0-9]*|'') limit=200;; esac
+    [ "$limit" -gt 500 ] && limit=500
+    total=0; [ -f "$LOGFILE" ] && total=$(wc -l < "$LOGFILE")
+    end=$((total-offset)); [ "$end" -lt 0 ] && end=0
+    start=$((end-limit+1)); [ "$start" -lt 1 ] && start=1
+    json_init
+    json_add_boolean running "$(dz_mihomo_running && echo 1 || echo 0)"
+    json_add_int total "$total"
+    json_add_int offset "$offset"
+    json_add_string kind "$kind"
+    json_add_array lines
+    if [ "$end" -ge 1 ] && [ -f "$LOGFILE" ]; then
+      sed -n "${start},${end}p" "$LOGFILE" > /tmp/dzatunnel-logpage
+      while IFS= read -r line; do json_add_string "" "$line"; done < /tmp/dzatunnel-logpage
+      rm -f /tmp/dzatunnel-logpage
+    fi
+    json_close_array
+    json_dump
+    ;;
+  clear_log)
+    kind=$(printf %s "$input" | jsonfilter -e '@.kind'); kind=${kind:-running}
+    case "$kind" in
+      service) : > "$SVC_LOG"; ok "Log Service dibersihkan.";;
+      *) : > "$LOG"; svc_log "Live log cleared"; ok "Log Berjalan dibersihkan.";;
+    esac
+    ;;
+  apply_profile)
+    ensure_seed
+    profile=$(printf %s "$input" | jsonfilter -e '@.profile')
+    case "$profile" in user|editor|parental|proxy|modem) profile=contoh;; esac
+    valid_profile_id "$profile" || err "Pilih profil dulu"
+    [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' tidak ketemu. Buat/pilih profil lain di tab Profil."
+    save_start_options
+    svc_log "Applying $profile"
+    apply_t0=$(date +%s)
+    # Cepat  (1.30.0-r1): profil sama, sudah
+    # ter-apply, tidak ada perubahan pending, tunnel jalan ->
+    # tidak perlu generate/uji/restart ulang belasan detik.
+    if [ "$(uci -q get dzatunnel.main.profile)" = "$profile" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ] && [ "$(uci -q get dzatunnel.main.pending)" != "1" ] && dz_mihomo_running; then
+      svc_log "Already running: $profile"
+      ok "Profil $(profile_label "$profile") sudah jalan tanpa perubahan. Tunnel, parental blocking, dashboard and query log tetap jalan."
+      exit 0
+    fi
+    bin=$(find_binary)
+    [ -n "$bin" ] || { svc_log "Save & Apply failed: Mihomo not found"; err "Binary mihomo tidak ditemukan. Pasang dulu lewat installer."; }
+    old_profile=$(uci -q get dzatunnel.main.profile)
+    old_applied=$(uci -q get dzatunnel.main.applied)
+    uci set dzatunnel.main.profile="$profile"
+    uci commit dzatunnel
+    gen_t0=$(date +%s); gen_secs=0; stored=0
+    if use_stored_config "$profile"; then
+      stored=1
+    elif ! gen_out=$(${DZ_GENERATE:-/usr/lib/dzatunnel/generate.sh} 2>&1); then
+      svc_log "Save & Apply failed: $gen_out"
+      uci set dzatunnel.main.profile="$old_profile"
+      uci commit dzatunnel
+      err_detail "Profil '$(profile_name "$profile")' tidak bisa dihasilkan. Tidak ada yang dijalankan." "$gen_out"
+    else
+      store_generated "$profile" "$BASE/run/config.yaml"
+      gen_secs=$(( $(date +%s) - gen_t0 ))
+    fi
+    # Cache uji config  (1.30.0-r1): config hasil
+    # generate yang hash-nya sama dengan yang sudah pernah lolos
+    # mihomo -t tidak diuji ulang. Apply lagi dari berhenti
+    # kemarin mengulang uji penuh memuat semua rule-provider
+    # sampai belasan detik di hardware.
+    cfg_hash=$(md5sum "$BASE/run/config.yaml" 2>/dev/null | awk '{print $1}')
+    tested_file="$BASE/run/.tested-hash"
+    test_t0=$(date +%s)
+    # Centang Tes Profil (1.30.0-r1, permintaan Farid):
+    # dicentang = profil dicek dulu sebelum service jalan,
+    # selalu uji walau config sama; salah = service tidak
+    # dijalankan, error tampil. Tidak dicentang = cache uji
+    # dipakai, config sama tidak diuji ulang (cepat).
+    if [ "$(uci -q get dzatunnel.main.test_profile)" != "0" ]; then
+      svc_log "Testing profile $profile"
+      if ! test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1); then
+        svc_log "Profile test failed: $test_out"
+        uci set dzatunnel.main.profile="$old_profile"
+        uci commit dzatunnel
+        err_detail "Tes Profil gagal: profil '$(profile_name "$profile")' salah. Service tidak dijalankan." "$test_out"
+      fi
+      [ -n "$cfg_hash" ] && printf '%s\n' "$cfg_hash" > "$tested_file" 2>/dev/null
+      svc_log "Profile test passed: $profile"
+    elif [ "$stored" = "1" ]; then
+      svc_log "Profile test skipped: $profile"
+    elif [ -n "$cfg_hash" ] && [ "$(cat "$tested_file" 2>/dev/null)" = "$cfg_hash" ]; then
+      svc_log "Profile test skipped: $profile"
+    else
+      if ! test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1); then
+        svc_log "Profile test failed: $test_out"
+        uci set dzatunnel.main.profile="$old_profile"
+        uci commit dzatunnel
+        err_detail "Profil '$(profile_name "$profile")' gagal uji config Mihomo. Tidak ada yang dijalankan." "$test_out"
+      fi
+      [ -n "$cfg_hash" ] && printf '%s\n' "$cfg_hash" > "$tested_file" 2>/dev/null
+      svc_log "Profile test passed: $profile"
+    fi
+    printf '%s %s\n' "$profile" "$(date +%s)" > "${DZ_PREPARED:-/tmp/dzatunnel-prepared}" 2>/dev/null
+    uci set dzatunnel.main.applied=1
+    uci set dzatunnel.main.enabled=1
+    uci set dzatunnel.main.pending=0
+    uci set dzatunnel.main.applied_at=$(date +%s)
+    uci commit dzatunnel
+    DZ_INIT_TIMEOUT=3 run_init enable >/dev/null 2>&1
+    # Dari berhenti cukup start, bukan restart (1.30.0-r1):
+    # restart procd menjalankan stop dulu dan menunggu instance
+    # lama, itu yang membuat apply lagi tembus 20 detik.
+    # Health cukup dijadwalkan init, tidak dobel dari rpcd.
+    init_t0=$(date +%s)
+    if dz_mihomo_running; then init_cmd=restart; else init_cmd=start; clean_stale_instance; fi
+    run_init $init_cmd >>"$SVC_LOG" 2>&1; init_rc=$?
+    i=0; while ! dz_mihomo_running && [ "$i" -lt 3 ]; do sleep 1; i=$((i+1)); done
+    if [ "$init_rc" = 0 ] && dz_mihomo_running; then
+      svc_log "Applied: $profile"
+    else
+      svc_log "Save & Apply failed: $profile"
+      err "Profil ter-apply tapi tunnel gagal start. Lihat Log Service."
+    fi
+    ok "Profil $(profile_label "$profile") ter-apply. Tunnel, parental blocking, dashboard and query log now run together."
+    ;;
+  save_profile_selection)
+    ensure_seed
+    profile=$(printf %s "$input" | jsonfilter -e '@.profile')
+    case "$profile" in user|editor|parental|proxy|modem) profile=contoh;; esac
+    valid_profile_id "$profile" || err "Pilih profil dulu"
+    [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' tidak ketemu. Buat/pilih profil lain di tab Profil."
+    save_start_options
+    uci set dzatunnel.main.profile="$profile"
+    uci commit dzatunnel
+    # Generate sekali saat Save bila cache belum ada; sesudah
+    # itu Apply memakai config tersimpan tanpa generate lagi.
+    if [ ! -f "$(cache_file "$profile")" ]; then
+      generate_stored "$profile" || err_detail "Pilihan profil tersimpan tapi config gagal di-generate." "$GEN_DETAIL"
+    fi
+    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    svc_log "Profile selection saved: $profile"
+    ok "Pilihan profil $(profile_label "$profile") + config hasil generate tersimpan. SAVE & APPLY menjalankannya tanpa generate lagi."
+    ;;
+  stop_service)
+    svc_log "Stop service"
+    uci set dzatunnel.main.applied=0
+    uci set dzatunnel.main.enabled=0
+    uci set dzatunnel.main.pending=0
+    uci commit dzatunnel
+    if ! hard_stop; then
+      svc_log "Stop failed"
+      err "Stop failed: DzaTunnel process is still running. Try Stop again, then refresh."
+    fi
+    svc_log "Stopped"
+    ok "Stopped."
+    ;;
+  restart_service)
+    svc_log "Restart Service"
+    profile=$(uci -q get dzatunnel.main.profile)
+    if [ "$(uci -q get dzatunnel.main.applied)" != "1" ] || [ -z "$profile" ]; then
+      err "Choose a profile and Save & Apply first. Nothing is running to restart."
+    fi
+    bin=$(find_binary)
+    [ -n "$bin" ] || err "Mihomo binary not found."
+    # Cepat  (1.30.0-r1): Restart hanya me-restart
+    # proses dengan config yang sudah jalan. Generate + uji
+    # config (yang memakan belasan detik memuat semua
+    # rule-provider) hanya bila ada perubahan pending atau
+    # config belum ada.
+    if use_stored_config "$profile"; then
+      if [ "$(uci -q get dzatunnel.main.test_profile)" != "0" ]; then
+        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { svc_log "Profile test failed: $test_out"; err_detail "Tes Profil gagal. Service tidak di-restart." "$test_out"; }
+      fi
+      svc_log "Restarting profile $profile"
+    elif [ ! -f "$BASE/run/config.yaml" ]; then
+      generate_stored "$profile" || { svc_log "Restart failed: $GEN_DETAIL"; err_detail "Profil tidak bisa dihasilkan. Service tidak di-restart." "$GEN_DETAIL"; }
+    else
+      svc_log "Restarting profile $profile"
+    fi
+    uci set dzatunnel.main.pending=0
+    uci set dzatunnel.main.applied_at=$(date +%s)
+    uci commit dzatunnel
+    printf '%s %s\n' "$profile" "$(date +%s)" > "${DZ_PREPARED:-/tmp/dzatunnel-prepared}" 2>/dev/null
+    dz_mihomo_running || clean_stale_instance
+    run_init restart >>"$SVC_LOG" 2>&1
+    svc_log "Restarted: $profile"
+    run_health
+    ok "Service di-restart with profile $(profile_label "$profile"). Tunnel, parental blocking, dashboard and query log run together again."
+    ;;
+  reload_service)
+    svc_log "Reload Service"
+    profile=$(uci -q get dzatunnel.main.profile)
+    if [ "$(uci -q get dzatunnel.main.applied)" != "1" ] || [ -z "$profile" ]; then
+      err "Choose a profile and Save & Apply first. Nothing is running to reload."
+    fi
+    dz_mihomo_running || err "Service is not running. Use Save & Apply or Restart Service."
+    # Cepat  (1.30.0-r1): Reload hanya memuat ulang
+    # config lewat controller, proses tidak di-restart.
+    # Generate + uji config hanya bila ada perubahan pending;
+    # flag prepared membuat init reload tidak mengulanginya.
+    if use_stored_config "$profile"; then
+      if [ "$(uci -q get dzatunnel.main.test_profile)" != "0" ]; then
+        bin=$(find_binary); [ -n "$bin" ] || err "Mihomo binary not found."
+        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { svc_log "Profile test failed: $test_out"; err_detail "Tes Profil gagal. Service tidak di-reload." "$test_out"; }
+      fi
+      svc_log "Reloading profile $profile"
+    elif [ ! -f "$BASE/run/config.yaml" ]; then
+      generate_stored "$profile" || { svc_log "Reload failed: $GEN_DETAIL"; err_detail "Profil tidak bisa dihasilkan. Service tidak di-reload." "$GEN_DETAIL"; }
+    else
+      svc_log "Reloading profile $profile"
+    fi
+    printf '%s %s\n' "$profile" "$(date +%s)" > "${DZ_PREPARED:-/tmp/dzatunnel-prepared}" 2>/dev/null
+    if run_init reload >>"$SVC_LOG" 2>&1; then
+      # 1.30.0-r1: Reload memasang ulang firewall dari Setting.
+      [ -x /usr/lib/dzatunnel/firewall.sh ] && /usr/lib/dzatunnel/firewall.sh up >>"$SVC_LOG" 2>&1
+      svc_log "Reloaded: $profile"
+      uci set dzatunnel.main.pending=0
+      uci commit dzatunnel
+      ok "Service reloaded with profile $(profile_label "$profile") without a full restart."
+    else
+      svc_log "Reload failed: $profile"
+      err "Reload gagal. The running profile was left as it was; try Restart Service."
+    fi
+    ;;
+  set_enabled)
+    ensure_seed
+    en=$(printf %s "$input" | jsonfilter -e '@.enabled')
+    profile=$(printf %s "$input" | jsonfilter -e '@.profile')
+    [ -n "$profile" ] || profile=$(uci -q get dzatunnel.main.profile)
+    case "$profile" in user|editor|parental|proxy|modem) profile=contoh;; esac
+    if [ "$en" = "true" ] || [ "$en" = "1" ]; then
+      valid_profile_id "$profile" || err "Pilih profil dulu sebelum Enable."
+      [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' tidak ketemu. Buat/pilih profil lain di tab Profil."
+      svc_log "Enabling $profile"
+      bin=$(find_binary); [ -n "$bin" ] || err "Binary mihomo tidak ditemukan. Pasang dulu lewat installer."
+      old_profile=$(uci -q get dzatunnel.main.profile)
+      uci set dzatunnel.main.profile="$profile"; uci commit dzatunnel
+      if ! use_stored_config "$profile"; then
+        generate_stored "$profile" || { uci set dzatunnel.main.profile="$old_profile"; uci commit dzatunnel; svc_log "Enable failed: $GEN_DETAIL"; err_detail "Enable gagal: profil tidak bisa dihasilkan. Service tetap disable." "$GEN_DETAIL"; }
+      fi
+      if [ "$(uci -q get dzatunnel.main.test_profile)" != "0" ]; then
+        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { uci set dzatunnel.main.profile="$old_profile"; uci commit dzatunnel; svc_log "Profile test failed: $test_out"; err_detail "Enable gagal Tes Profil. Service tetap disable." "$test_out"; }
+      fi
+      uci set dzatunnel.main.applied=1; uci set dzatunnel.main.enabled=1
+      uci set dzatunnel.main.pending=0; uci set dzatunnel.main.applied_at=$(date +%s); uci commit dzatunnel
+      DZ_INIT_TIMEOUT=3 run_init enable >/dev/null 2>&1
+      run_init restart >>"$SVC_LOG" 2>&1 || { svc_log "Enable failed: $profile"; err "Enable ter-apply tapi tunnel gagal start. Lihat Log Service."; }
+      svc_log "Enabled: $profile"
+      run_health
+      ok "Enable: profil $(profile_label "$profile") berjalan. Tunnel, blokir parental, dashboard, log, dan YACD jalan bareng; reboot tetap enable."
+    else
+      svc_log "Disable service"
+      uci set dzatunnel.main.applied=0; uci set dzatunnel.main.enabled=0
+      uci set dzatunnel.main.pending=0; uci commit dzatunnel
+      if ! hard_stop; then
+        svc_log "Disable failed"
+        err "Disable failed: DzaTunnel process is still running. Try Disable again, then refresh."
+      fi
+      svc_log "Disabled"
+      ok "Disable: tunnel, blokir parental, dashboard data, log berjalan, dan YACD berhenti. Reboot tetap disable; Enable menjalankan profil terpilih lagi."
+    fi
+    ;;
+  set_panel)
+    json_get_var panel panel
+    case "$panel" in yacd|metacubexd) ;; *) err "Panel must be yacd or metacubexd.";; esac
+    uci set dzatunnel.main.panel="$panel"; uci commit dzatunnel
+    ensure_seed
+    svc_log "Panel selected: $panel"
+    ok "Dashboard panel: $panel. Open Dashboard to view it."
+    ;;
+  update_rules)
+    # Async (1.30.0-r1, diagnosis hardware Farid): update rule
+    # lama berjalan sinkron di rpcd, UI timeout padahal file
+    # provider terupdate. Sekarang proses jalan di latar dengan
+    # lock + file status, rpcd langsung membalas, UI polling
+    # update_rules_status sampai selesai/gagal.
+    if [ -d "$RULES_LOCK" ]; then
+      owner=$(sed -n '1p' "$RULES_LOCK/owner" 2>/dev/null)
+      if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+        ok "Rule update is already running."
+        exit 0
+      fi
+      rm -rf "$RULES_LOCK" 2>/dev/null
+    fi
+    mkdir "$RULES_LOCK" 2>/dev/null || { ok "Rule update is already running."; exit 0; }
+    printf 'state=running\nmessage=Updating rules...\n' > "$RULES_STATUS" 2>/dev/null
+    svc_log "Update rules started"
+    (
+      trap '' HUP
+      printf '%s\n' "$$" > "$RULES_LOCK/owner" 2>/dev/null
+      out=$("$BASE/../lib/dzatunnel/rules-update.sh" 2>/dev/null || /usr/lib/dzatunnel/rules-update.sh 2>/dev/null)
+      case "$out" in
+        updated=*)
+          printf 'state=done\nmessage=Rules updated without regenerate (%s). Existing lists kept, no duplicates.\n' "$out" > "$RULES_STATUS" 2>/dev/null
+          svc_log "Rules updated ($out)" ;;
+        *)
+          printf 'state=failed\nmessage=Rule update failed. Existing lists were kept unchanged.\n' > "$RULES_STATUS" 2>/dev/null
+          svc_log "Rule update failed" ;;
+      esac
+      rm -rf "$RULES_LOCK" 2>/dev/null
+    ) </dev/null >/dev/null 2>&1 &
+    ok "Rule update started in the background."
+    ;;
+  update_rules_status)
+    state=$(sed -n 's/^state=//p' "$RULES_STATUS" 2>/dev/null | head -1)
+    msg=$(sed -n 's/^message=//p' "$RULES_STATUS" 2>/dev/null | head -1)
+    [ -d "$RULES_LOCK" ] && state=running
+    case "$state" in running|done|failed) ;; *) state=idle;; esac
+    json_init; json_add_boolean ok 1; json_add_string state "$state"
+    json_add_string message "${msg:-No rule update has run yet.}"; json_dump
+    ;;
+  reset_defaults)
+    svc_log "Reset defaults"
+    uci set dzatunnel.setting.dns_mode=fake-ip
+    uci set dzatunnel.setting.tcp_mode=tun
+    uci set dzatunnel.setting.udp_mode=tun
+    uci set dzatunnel.main.panel=yacd
+    uci set dzatunnel.main.start_delay=0
+    uci set dzatunnel.main.test_profile=1
+    uci set dzatunnel.main.pending=1
+    uci commit dzatunnel
+    ensure_seed
+    ok "Defaults restored. Press SAVE & APPLY to apply."
+    ;;
+  update_yacd)
+    panel=$(uci -q get dzatunnel.main.panel); case "$panel" in metacubexd) ;; *) panel=yacd;; esac
+    svc_log "Update dashboard: $panel"
+    mkdir "$YACD_LOCK" 2>/dev/null || err "Dashboard update is already running. Wait for it to finish."
+    current=$(cat "$BASE/run/ui/.yacd-version" 2>/dev/null)
+    if [ "$panel" = "yacd" ]; then api="$YACD_API"; else api="$METACUBE_API"; fi
+    tag=$("$WGET" -qO- -T 15 "$api" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    if [ -z "$tag" ]; then rmdir "$YACD_LOCK"; svc_log "Dashboard update check failed"; err "Could not check the latest dashboard version. The current panel was kept."; fi
+    if [ "$current" = "$tag" ] && [ "$(cat "$BASE/run/ui/.panel-name" 2>/dev/null)" = "$panel" ] && [ -f "$BASE/run/ui/index.html" ]; then
+      rmdir "$YACD_LOCK"; svc_log "Dashboard is up to date"
+      ok "Dashboard $panel $tag is already the latest. Nothing changed."; exit 0
+    fi
+    tmp=${DZ_YACD_TMP:-/tmp/dzatunnel-yacd-update}; rm -rf "$tmp"; mkdir -p "$tmp/ui"
+    if [ "$panel" = "yacd" ]; then
+      dl="https://codeload.github.com/MetaCubeX/Yacd-meta/tar.gz/refs/heads/gh-pages"
+    else
+      dl="https://github.com/MetaCubeX/metacubexd/releases/download/$tag/compressed-dist.tgz"
+    fi
+    if "$WGET" -q -T 60 -O "$tmp/panel.tgz" "$dl" \
+       && tar -xzf "$tmp/panel.tgz" -C "$tmp/ui" --strip-components=1 2>/dev/null || tar -xzf "$tmp/panel.tgz" -C "$tmp/ui"; then
+      [ -f "$tmp/ui/index.html" ] || { found=$(find "$tmp/ui" -name index.html | head -1); [ -n "$found" ] && cp -a "$(dirname "$found")/." "$tmp/ui/"; }
+    fi
+    if [ -f "$tmp/ui/index.html" ]; then
+      mkdir -p "$BASE/run/ui"
+      rm -rf "$BASE/run/ui"/* "$BASE/run/ui"/.[!.]* 2>/dev/null
+      cp -a "$tmp/ui/." "$BASE/run/ui/"
+      printf '%s\n' "$tag" > "$BASE/run/ui/.yacd-version"
+      printf '%s\n' "$panel" > "$BASE/run/ui/.panel-name"
+      chmod -R a+rX "$BASE/run/ui" 2>/dev/null
+      rm -rf "$tmp"; rmdir "$YACD_LOCK"
+      svc_log "Dashboard updated: $panel $tag"
+      ok "Dashboard updated: $panel ${current:-none} -> $tag."
+    else
+      rm -rf "$tmp"; rmdir "$YACD_LOCK"
+      svc_log "Dashboard update failed"
+      err "Dashboard $panel $tag download failed. The current panel was kept."
+    fi
+    ;;
+  check_update)
+    svc_log "Checking Mihomo update"
+    pkg=$(installed_mihomo_pkg)
+    [ -n "$pkg" ] || err "mihomo-meta not found. Install it first with the installer (feed mihomo)."
+    [ "$pkg" = "mihomo-meta" ] || err "mihomo-alpha is installed and is not overwritten. LuCI update follows mihomo-meta; install mihomo-meta manually if you want to switch."
+    installed=$(pkg_version "$pkg")
+    "$APK" update >/dev/null 2>&1 || err "Could not refresh the package feed. Check the internet connection; nothing was changed."
+    available=$(upgradable_version "$pkg")
+    feed_latest="${available:-$installed}"
+    github_latest=$(github_latest_version)
+    json_init
+    json_add_boolean ok 1
+    json_add_string package "$pkg"
+    json_add_string installed_version "$installed"
+    json_add_string available_version "$feed_latest"
+    json_add_string feed_version "$feed_latest"
+    json_add_string github_version "$github_latest"
+    if [ -n "$available" ] && [ "$available" != "$installed" ]; then
+      json_add_boolean update_available 1
+      json_add_string message "Installed $installed, feed latest $feed_latest${github_latest:+, GitHub latest $github_latest}. Update available from the feed. Press Update Mihomo to install it."
+    elif [ -n "$github_latest" ] && [ "$github_latest" != "$feed_latest" ]; then
+      json_add_boolean update_available 0
+      json_add_string message "Installed $installed, feed latest $feed_latest, GitHub latest $github_latest. Waiting for the feed; update stays via the feed."
+    else
+      json_add_boolean update_available 0
+      json_add_string message "Installed $installed, feed latest $feed_latest${github_latest:+, GitHub latest $github_latest}. Up to date."
+    fi
+    json_dump
+    ;;
+  update_mihomo)
+    svc_log "Update Mihomo"
+    pkg=$(installed_mihomo_pkg)
+    [ -n "$pkg" ] || err "mihomo-meta not found. Install it first with the installer (feed mihomo)."
+    [ "$pkg" = "mihomo-meta" ] || err "mihomo-alpha is installed and is not overwritten. LuCI update follows mihomo-meta; install mihomo-meta manually if you want to switch."
+    mkdir "$UPDATE_LOCK" 2>/dev/null || err "A Mihomo update is already running. Wait for it to finish."
+    installed=$(pkg_version "$pkg")
+    if ! "$APK" update >/dev/null 2>&1; then
+      rmdir "$UPDATE_LOCK"
+      err "Could not refresh the package feed. Check the internet connection; Mihomo $installed was left as it was."
+    fi
+    available=$(upgradable_version "$pkg")
+    if [ -z "$available" ] || [ "$available" = "$installed" ]; then
+      rmdir "$UPDATE_LOCK"
+      ok "Mihomo is already the latest version from the feed ($pkg $installed). Skipped, nothing was changed."
+      exit 0
+    fi
+    was_running=0; dz_mihomo_running && was_running=1
+    if ! "$APK" upgrade "$pkg" >/tmp/dzatunnel-update.log 2>&1; then
+      rmdir "$UPDATE_LOCK"
+      err "Mihomo update failed. The old version ($pkg $installed) was left in place and keeps running. See /tmp/dzatunnel-update.log on the device."
+    fi
+    new_version=$(pkg_version "$pkg")
+    rmdir "$UPDATE_LOCK"
+    if [ "$was_running" = "1" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ]; then
+      run_init restart >/dev/null 2>&1
+      ok "Mihomo updated: $pkg $installed -> ${new_version:-$available}. Profile, rules and ports unchanged; service restarted because it was running."
+    else
+      ok "Mihomo updated: $pkg $installed -> ${new_version:-$available}. Profile, rules and ports unchanged; service was not running, so it was not started."
+    fi
+    ;;
+  get_settings)
+    ensure_seed
+    json_init
+    json_add_object settings
+    spec_tmp=$(mktemp); printf '%s\n' "$SETTING_SPEC" > "$spec_tmp"
+    while IFS='|' read -r key type def extra; do
+      [ -n "$key" ] || continue
+      val=$(uci -q get "dzatunnel.setting.$key")
+      case "$type" in
+        bool) json_add_boolean "$key" "$([ "${val:-$def}" = "1" ] && echo 1 || echo 0)";;
+        int|port) json_add_int "$key" "${val:-$def}";;
+        list)
+          json_add_array "$key"
+          # shellcheck disable=SC2086
+          for it in ${val:-$def}; do json_add_string "" "$it"; done
+          json_close_array;;
+        *) json_add_string "$key" "${val:-$def}";;
+      esac
+    done < "$spec_tmp"
+    rm -f "$spec_tmp"
+    json_close_object
+    json_add_string mixin_content "$(cat "$BASE/mixin-content.yaml" 2>/dev/null)"
+    json_dump
+    ;;
+  set_settings)
+    ensure_seed
+    mixin_content=$(printf %s "$input" | jsonfilter -e '@.mixin_content')
+    [ "${#mixin_content}" -le 65536 ] || err "Mixin File Content terlalu besar"
+    if printf '%s\n' "$mixin_content" | grep -q "$(printf '\t')"; then
+      err "Mixin File Content tidak boleh memakai tab (YAML). Pakai spasi."
+    fi
+    bad_mixin=$(printf '%s\n' "$mixin_content" | grep -E '^(mixed-port|port|socks-port|redir-port|tproxy-port|external-controller|external-ui|external-ui-name|external-ui-url|secret|authentication|allow-lan|mode|log-level|ipv6|profile|dns|tun|sniffer|proxies|proxy-providers|proxy-groups|rule-providers|rules):' || true)
+    [ -z "$bad_mixin" ] || err_detail "Mixin File Content berisi kunci yang diatur form Setting/profil/Proxy/rule parental. Hapus baris itu dan pakai form-nya." "$bad_mixin"
+    tmp=$(mktemp); snap=$(mktemp)
+    printf '%s\n' "$SETTING_SPEC" > "$tmp.spec"
+    while IFS='|' read -r key type def extra; do
+      [ -n "$key" ] || continue
+      printf '%s\t%s\n' "$key" "$(uci -q get "dzatunnel.setting.$key")" >> "$snap"
+      case "$type" in
+        bool)
+          raw=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
+          case "$raw" in true|1) val=1;; false|0) val=0;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus true/false";; esac;;
+        int|port)
+          val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
+          case "$val" in ''|*[!0-9-]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus angka";; esac
+          lo=${extra%%-*}; hi=${extra##*-}
+          if [ "$val" -lt "$lo" ] || [ "$val" -gt "$hi" ]; then
+            rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key di luar rentang $lo-$hi: $val"
+          fi;;
+        enum)
+          val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
+          case ",$extra," in *",$val,"*) ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key tidak valid: $val (pilihan: $extra)";; esac;;
+        list)
+          val=$(printf %s "$input" | jsonfilter -e "@.settings.$key[*]" | tr '\n' ' ')
+          val=$(echo $val)
+          for it in $val; do
+            case "$extra" in
+              ports) case "$it" in ''|*[!0-9]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Port sniff tidak valid: $it";; esac
+                     [ "$it" -ge 1 ] && [ "$it" -le 65535 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Port sniff di luar rentang: $it"; };;
+              hijack) echo "$it" | grep -Eq '^(tcp://|udp://)?[A-Za-z0-9.*-]+:[0-9]+$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "DNS hijack tidak valid: $it"; };;
+              bypass) echo "$it" | grep -Eq '^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+|([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2})$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Bypass tidak valid (domain/CIDR): $it"; };;
+              *) echo "$it" | grep -Eq '^[A-Za-z0-9+._:/@*-]+$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Isi $key tidak valid: $it"; };;
+            esac
+          done;;
+        secret)
+          val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
+          [ "${#val}" -le 128 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key terlalu panjang"; }
+          case "$val" in *[\'\"\\]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key tidak boleh berisi tanda kutip/backslash";; esac;;
+        *)
+          val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
+          [ "${#val}" -le 512 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key terlalu panjang"; }
+          case "$extra" in
+            fixed7090) case "$val" in *':7090') ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "API Listen wajib port 7090 (port dzatunnel)";; esac;;
+            fixed6453) case "$val" in *':6453') ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "DNS Listen wajib port 6453 (port dzatunnel)";; esac;;
+            fixed6890) [ "$val" = "6890" ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Mixed Port wajib 6890 (port dzatunnel)"; };;
+            url) case "$val" in ''|http://*|https://*) ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus URL http/https";; esac
+                 case "$val" in *[\'\"\ ]) rm -f "$tmp" "$tmp.spec" "$snap"; err "URL $key tidak valid";; esac;;
+            word) echo "$val" | grep -Eq '^[A-Za-z0-9_.-]*$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key hanya huruf/angka/_.-"; };;
+            cidr) echo "$val" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus CIDR, mis. 198.18.0.1/16"; };;
+            *) case "$val" in *[\'\"\\]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key tidak boleh berisi tanda kutip/backslash";; esac;;
+          esac;;
+      esac
+      printf '%s\t%s\t%s\n' "$key" "$type" "$val" >> "$tmp"
+    done < "$tmp.spec"
+    # Port inbound tidak boleh bentrok other apps/dzatunnel.
+    seen_ports=""
+    for pk in http_port socks_port redir_port tproxy_port; do
+      pv=$(awk -F'\t' -v k="$pk" '$1==k{print $3}' "$tmp")
+      case "$pv" in 0) continue;; 6890|6453|7090|7890|7891|7892|7893|9090|1053|1080)
+        rm -f "$tmp" "$tmp.spec" "$snap"; err "Port $pk=$pv conflicts. Use 6891-6894 or 0.";; esac
+      case " $seen_ports " in *" $pv "*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Port inbound dobel: $pv";; esac
+      seen_ports="$seen_ports $pv"
+    done
+    # Tulis UCI + Mixin File Content, uji gabungan, rollback bila gagal.
+    uci set dzatunnel.setting=setting
+    while IFS="$(printf '\t')" read -r key type val; do
+      if [ "$type" = "list" ]; then
+        uci -q delete "dzatunnel.setting.$key"
+        for it in $val; do uci add_list "dzatunnel.setting.$key=$it"; done
+      else
+        uci set "dzatunnel.setting.$key=$val"
+      fi
+    done < "$tmp"
+    uci commit dzatunnel
+    [ -f "$BASE/mixin-content.yaml" ] && cp "$BASE/mixin-content.yaml" "$BASE/mixin-content.yaml.bak"
+    if [ -n "$mixin_content" ]; then
+      printf '%s\n' "$mixin_content" > "$BASE/mixin-content.yaml"
+      chmod 600 "$BASE/mixin-content.yaml" 2>/dev/null
+    else
+      rm -f "$BASE/mixin-content.yaml"
+    fi
+    test_id=$(uci -q get dzatunnel.main.profile)
+    case "$test_id" in user|editor|parental|proxy|modem|'') test_id=contoh;; esac
+    [ -f "$(profile_file "$test_id")" ] || test_id=contoh
+    if ! test_combined "$test_id"; then
+      while IFS="$(printf '\t')" read -r key old; do
+        if [ -n "$old" ]; then uci set "dzatunnel.setting.$key=$old"
+        else uci -q delete "dzatunnel.setting.$key"; fi
+      done < "$snap"
+      uci commit dzatunnel
+      if [ -f "$BASE/mixin-content.yaml.bak" ]; then mv "$BASE/mixin-content.yaml.bak" "$BASE/mixin-content.yaml"
+      else rm -f "$BASE/mixin-content.yaml"; fi
+      rm -f "$tmp" "$tmp.spec" "$snap"
+      err_detail "Setting tidak lolos uji config gabungan (profil '$test_id' + Setting + rule parental). Setting lama dipertahankan." "$TEST_DETAIL"
+    fi
+    rm -f "$tmp" "$tmp.spec" "$snap" "$BASE/mixin-content.yaml.bak"
+    # 1.30.0-r1: Setting baru = pending, Save & Apply wajib
+    # restart + pasang ulang firewall mengikuti Setting.
+    uci set dzatunnel.main.pending=1; uci commit dzatunnel
+    svc_log "Settings saved"
+    ok "Setting tersimpan dan lolos uji config. Config hasil generate tersimpan; SAVE & APPLY menjalankannya tanpa generate lagi."
+    ;;
+
+  *) err "Unknown method";;
+  esac
+  ;;
+esac

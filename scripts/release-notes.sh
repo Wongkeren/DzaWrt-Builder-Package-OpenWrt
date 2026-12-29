@@ -10,7 +10,7 @@ set -euo pipefail
 VERSION="${1:?versi wajib}"; EXT="${2:?ekstensi wajib}"
 SELECT="${3:?pilihan wajib}"; DIST="${4:?dist wajib}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PACKAGES="dzawrt jarviswrt optimasi-starlink dzaparental"
+PACKAGES="dzawrt jarviswrt optimasi-starlink dzaparental dzatunnel"
 
 pkgver() {
   local mk="$ROOT/openwrt/package-builder/$1/Makefile" v r

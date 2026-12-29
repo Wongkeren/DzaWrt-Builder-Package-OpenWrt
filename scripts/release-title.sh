@@ -19,7 +19,7 @@ pkgver() {
 case "$SELECT" in
   semua)
     echo "Package OpenWrt $VERSION" ;;
-  dzawrt|jarviswrt|optimasi-starlink|dzaparental)
+  dzawrt|jarviswrt|optimasi-starlink|dzaparental|dzatunnel)
     # dzaparental: LuCI-nya ikut terbangun, judul tetap nama mesinnya.
     echo "$SELECT $(pkgver "$SELECT")" ;;
   *)

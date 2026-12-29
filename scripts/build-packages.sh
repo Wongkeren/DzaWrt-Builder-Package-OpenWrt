@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build package DzaWrt dengan SDK resmi OpenWrt.
-# Cara pakai: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental>
+# Cara pakai: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental|dzatunnel>
 # Dependensi feed wajib feeds-install + dipilih di .config sebelum compile.
 set -euo pipefail
 VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
@@ -58,10 +58,12 @@ cp -a openwrt/package-builder/optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/dzaparental sdk/package/
 cp -a openwrt/package-builder/luci-app-dzaparental sdk/package/
+cp -a openwrt/package-builder/dzatunnel sdk/package/
 # Checkout Actions memberi 644; backend rpcd wajib executable agar
 # objek ubus terdaftar (tanpa ini RPCError Object not found).
 chmod 755 sdk/package/luci-app-optimasi-starlink/root/usr/libexec/rpcd/optimasi-starlink
 chmod 755 sdk/package/luci-app-dzaparental/root/usr/libexec/rpcd/dzaparental
+chmod 755 sdk/package/dzatunnel/files/usr/libexec/rpcd/dzatunnel sdk/package/dzatunnel/files/etc/init.d/dzatunnel sdk/package/dzatunnel/files/usr/lib/dzatunnel/*.sh
 
 cd sdk
 # Pin feed base ke tag rilis + clone dangkal (hindari clone penuh).
@@ -70,25 +72,51 @@ if grep -q '^src-git-full base ' feeds.conf.default; then
   echo "Feed base dipin ke tag v${VERSION} (clone dangkal)"
 fi
 grep '^src-git.* base ' feeds.conf.default || true
+# DzaTunnel bergantung pada paket virtual mihomo (disediakan
+# mihomo-meta), yang tidak ada di feed resmi OpenWrt. Feed sumber
+# mihomo ditambahkan hanya bila dzatunnel ikut dibangun, supaya
+# dependensinya terpilih di .config; tanpa ini paket tidak terpilih.
+case "$SELECT" in
+  semua|dzatunnel)
+    grep -q '^src-git nikki ' feeds.conf.default || \
+      echo 'src-git nikki https://github.com/nikkinikki-org/OpenWrt-nikki.git;main' >> feeds.conf.default
+    echo "Feed mihomo ditambahkan untuk dzatunnel"
+    ;;
+esac
 echo "=== feeds update ==="
-retry ./scripts/feeds update base luci packages
+case "$SELECT" in
+  semua|dzatunnel) retry ./scripts/feeds update base luci packages nikki ;;
+  *) retry ./scripts/feeds update base luci packages ;;
+esac
 # Feed base wajib ikut: dependensi base ada di sana, bukan di SDK segar.
 retry ./scripts/feeds install \
   luci-base socat curl conntrack sqm-scripts \
   coreutils-sha256sum coreutils-base64 coreutils-mkfifo \
   coreutils-timeout flock \
   dnsmasq-full nftables https-dns-proxy iptables-nft ip6tables-nft iptables-mod-filter \
-  ca-bundle libustream-mbedtls ip jsonfilter
+  ca-bundle libustream-mbedtls ip jsonfilter yq firewall4 ip-full
+case "$SELECT" in
+  semua|dzatunnel)
+    # mihomo-meta menyediakan paket virtual mihomo untuk dzatunnel.
+    retry ./scripts/feeds install mihomo-meta
+    ;;
+esac
 
 case "$SELECT" in
-  semua) pkgs='jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink dzaparental luci-app-dzaparental';;
+  semua) pkgs='jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink dzaparental luci-app-dzaparental dzatunnel';;
   jarviswrt) pkgs='jarviswrt';;
   dzawrt) pkgs='dzawrt';;
   optimasi-starlink) pkgs='optimasi-starlink luci-app-optimasi-starlink';;
   dzaparental) pkgs='dzaparental luci-app-dzaparental';;
+  dzatunnel) pkgs='dzatunnel';;
   *) echo "Pilihan paket tidak dikenal: $SELECT"; exit 1;;
 esac
 for p in $pkgs; do echo "CONFIG_PACKAGE_${p}=m" >> .config; done
+# Penyedia virtual mihomo dipilih eksplisit: mihomo-meta (stabil),
+# bukan mihomo-alpha, supaya pilihan defconfig tidak ambigu.
+case "$SELECT" in
+  semua|dzatunnel) echo "CONFIG_PACKAGE_mihomo-meta=m" >> .config ;;
+esac
 umask 022
 make defconfig
 for p in $pkgs; do grep -q "^CONFIG_PACKAGE_${p}=m" .config || { echo "Paket $p tidak terpilih di .config, dependensi belum lengkap"; exit 1; }; done
@@ -106,6 +134,11 @@ if echo " $pkgs " | grep -q ' luci-app-optimasi-starlink '; then
   test -n "$backend" && test -x "$backend" || { echo "Backend rpcd optimasi-starlink tidak executable di staging: $backend"; exit 1; }
   echo "Backend rpcd executable: $backend"
 fi
+if echo " $pkgs " | grep -q ' dzatunnel '; then
+  backend=$(find build_dir -path '*dzatunnel*/usr/libexec/rpcd/dzatunnel' -type f | head -1)
+  test -n "$backend" && test -x "$backend" || { echo "Backend rpcd dzatunnel tidak executable di staging: $backend"; exit 1; }
+  echo "Backend rpcd executable: $backend"
+fi
 if echo " $pkgs " | grep -q ' luci-app-dzaparental '; then
   backend=$(find build_dir -path '*luci-app-dzaparental*/usr/libexec/rpcd/dzaparental' -type f | head -1)
   test -n "$backend" && test -x "$backend" || { echo "Backend rpcd dzaparental tidak executable di staging: $backend"; exit 1; }
@@ -118,7 +151,8 @@ case "$VERSION" in 25.*) ext=apk;; *) ext=ipk;; esac
 find sdk/bin/packages -type f \( \
   -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" -o \
   -name "optimasi-starlink*.$ext" -o -name "luci-app-optimasi-starlink*.$ext" -o \
-  -name "dzaparental*.$ext" -o -name "luci-app-dzaparental*.$ext" \) -exec cp -v {} dist/ \;
+  -name "dzaparental*.$ext" -o -name "luci-app-dzaparental*.$ext" -o \
+  -name "dzatunnel*.$ext" \) -exec cp -v {} dist/ \;
 ls -lh dist
 test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done
