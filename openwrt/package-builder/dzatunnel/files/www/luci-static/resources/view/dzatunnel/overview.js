@@ -69,14 +69,9 @@ var FALLBACK_PROFILES = [
 	{ id: 'contoh', name: 'Example', mode: 'proxy', builtin: true },
 ];
 
-/* Language: English by default; Indonesian when LuCI language is Indonesian. */
-var DZ_LANG = (function() {
-	try {
-		var l = (document.documentElement.getAttribute('lang') || '').toLowerCase();
-		if (!l && window.L && L.env && L.env.lang) l = String(L.env.lang).toLowerCase();
-		return l.indexOf('id') === 0 ? 'id' : 'en';
-	} catch (e) { return 'en'; }
-})();
+/* Language: English by default. Indonesian only when selected
+   in Settings (language=id); LuCI language does not override it. */
+var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
 	'Parental control with built-in Mihomo rules. Version 1.40.0-r1. Select a profile, then Save & Apply.':
@@ -126,7 +121,16 @@ var DZ_ID = {
 	'Queries and blocked requests.':'Query dan request terblokir.','Saved':'Tersimpan','Done.':'Berhasil.',
 	'Tunnel is running.':'Tunnel berjalan.','Tunnel not running. See Service Log.':'Tunnel tidak jalan. Lihat Log Service.',
 	'Direct only':'DIRECT saja','VPN account (Proxy tab)':'Akun VPN (tab Proxy)',
-	'Proxy via modem, Wi-Fi direct':'Proxy lewat modem, Wi-Fi direct','Example':'Contoh'
+	'Proxy via modem, Wi-Fi direct':'Proxy lewat modem, Wi-Fi direct','Example':'Contoh',
+	'Language':'Bahasa','Setting':'Pengaturan',
+	'Choose Profile':'Pilih Profil','Enable starts the selected profile. Disable stops it.':'Enable menjalankan profil terpilih. Disable menghentikannya.',
+	'Enabling profile…':'Mengaktifkan profil…','Disabling profile…':'Menonaktifkan profil…',
+	'Backend not responding. Refresh the page, or run /etc/init.d/rpcd restart in the terminal.':'Backend tidak merespons. Refresh halaman, atau jalankan /etc/init.d/rpcd restart di terminal.',
+	'Example device':'Contoh perangkat','Profile test failed:':'Tes Profil gagal:',
+	'Control saved.':'Kontrol tersimpan.','Devices saved.':'Perangkat tersimpan.',
+	'Live log cleared.':'Log Berjalan dibersihkan.','General Config':'Konfigurasi Umum',
+	'External Control Config':'Konfigurasi Kontrol Eksternal','Inbound Config':'Konfigurasi Inbound',
+	'Details':'Detail',
 };
 var DZ_ID_KEYS = Object.keys(DZ_ID).sort(function(a,b){ return b.length - a.length; });
 function dzTr(s) {
@@ -216,6 +220,7 @@ var CSS = [
 '@keyframes dz-spin{to{transform:rotate(360deg)}}',
 '@keyframes dz-loadbar{0%{left:-40%;width:40%}50%{left:30%;width:55%}100%{left:100%;width:40%}}',
 '@keyframes dz-rainbow{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}',
+'.dz-applying{position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.45);display:flex;align-items:center;justify-content:center}.dz-applyingbox{background:#1e293b;color:#f8fafc;border-radius:10px;padding:18px 26px;font-size:15px;font-weight:600;box-shadow:0 12px 40px rgba(0,0,0,.45);display:flex;align-items:center;gap:12px}.dz-applyingbox::before{content:"";width:20px;height:20px;border-radius:50%;border:3px solid rgba(248,250,252,.25);border-top-color:#38bdf8;animation:dz-spin .8s linear infinite}',
 '.dz-loading{position:relative;overflow:hidden;border:2px solid transparent;background:linear-gradient(rgba(37,99,235,.12),rgba(124,58,237,.12)) padding-box,linear-gradient(120deg,#2563eb,#7c3aed,#db2777,#f59e0b,#22c55e) border-box;background-size:100% 100%,300% 300%;animation:dz-rainbow 2.2s ease infinite}',
 '.dz-loading::before{content:"";display:inline-block;width:13px;height:13px;margin-right:8px;vertical-align:-2px;border-radius:50%;border:3px solid rgba(37,99,235,.25);border-top-color:#db2777;border-right-color:#f59e0b;animation:dz-spin .7s linear infinite}',
 '.dz-loading::after{content:"";position:absolute;bottom:0;height:4px;border-radius:4px;background:linear-gradient(90deg,#2563eb,#7c3aed,#db2777,#f59e0b,#22c55e);animation:dz-loadbar 1.3s ease-in-out infinite}',
@@ -344,12 +349,13 @@ return view.extend({
 			callProfiles().catch(function() { return { profiles: [] }; }),
 			callGetProxy().catch(function() { return { content: '' }; }),
 			callAccounts().catch(function() { return { accounts: [] }; }),
-			callDetectClients().catch(function() { return { clients: [] }; }),
+			Promise.resolve({ clients: [] }), /* detect lazily on Control tab: lighter first load */
 			callSettings().catch(function() { return { settings: {}, mixin_content: '' }; })
 		]);
 	},
 	render: function(data) {
 		var status = data[0] || {}, config = data[1] || {}, profilesData = data[2] || {}, proxyData = data[3] || {}, accountsData = data[4] || {}, detected = (data[5] && data[5].clients) || [], settingsData = data[6] || {};
+		DZ_LANG = ((settingsData.settings || {}).language === 'id') ? 'id' : 'en';
 		var profiles = (profilesData.profiles && profilesData.profiles.length) ? profilesData.profiles : FALLBACK_PROFILES;
 		var devices = (config.devices || []).map(function(d) {
 			return { name: d.name || '', ip: d.ip || '', mac: d.mac || '', mode: d.mode || 'filter',
@@ -361,7 +367,7 @@ return view.extend({
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
 		if (!devices.length)
-			devices.push({ name: 'Contoh perangkat', ip: '192.168.1.50', mac: '',
+			devices.push({ name: 'Example device', ip: '192.168.1.50', mac: '',
 				mode: 'filter', kategori_diblokir: [], performa_game: [] });
 		var devicesDirty = false;
 		var activeTab = 0;
@@ -411,7 +417,7 @@ return view.extend({
 			b.style.setProperty('--c', tab[1]);
 			b.addEventListener('click', function(ev) {
 				ev.preventDefault();
-				activeTab = i; pages.forEach(function(p, j) { p.style.display = i === j ? '' : 'none'; }); if (i === 2) renderGame();
+				activeTab = i; pages.forEach(function(p, j) { p.style.display = i === j ? '' : 'none'; }); if (i === 2) renderGame(); if (i === 1 && !window.__dzDetectedLoaded) { window.__dzDetectedLoaded = true; callDetectClients().then(function(r) { detected = (r && r.clients) || []; renderDetected(); }).catch(function() {}); }
 				tabBtns.forEach(function(x, j) { x.className = 'dz-tab' + (i === j ? ' on' : ''); });
 			});
 			tabBtns.push(b); tabBar.appendChild(b);
@@ -533,7 +539,7 @@ return view.extend({
 		function refreshDashboard() {
 			return callStatus().then(function(st) {
 				if (!st || !st.version) return st;
-				status = st; syncBadges(st); syncCore(st);
+				status = st; syncBadges(st); syncCore(st); syncEnableBtns(!!st.running);
 				dashFields(st).forEach(function(item) {
 					if (dashValues[item[0]]) dashValues[item[0]].textContent = item[2];
 				});
@@ -596,6 +602,21 @@ return view.extend({
 		]), '#f59e0b'));
 		testProfileInput.checked = status.test_profile !== false;
 
+		var applyingBox = null;
+		function showApplying(text) {
+			if (!applyingBox) { applyingBox = el('div', { 'class': 'dz-applying' }, el('div', { 'class': 'dz-applyingbox' }, '')); document.body.appendChild(applyingBox); }
+			applyingBox.firstChild.textContent = text; applyingBox.style.display = 'flex';
+		}
+		function hideApplying() { if (applyingBox) applyingBox.style.display = 'none'; }
+		function syncEnableBtns(running) {
+			if (typeof enableBtn === 'undefined' || !enableBtn) return;
+			enableBtn.style.background = running ? '#16a34a' : '#f8fafc';
+			enableBtn.style.color = running ? '#fff' : '#16a34a';
+			enableBtn.style.borderColor = '#16a34a';
+			disableBtn.style.background = running ? '#f8fafc' : '#dc2626';
+			disableBtn.style.color = running ? '#dc2626' : '#fff';
+			disableBtn.style.borderColor = '#dc2626';
+		}
 		function serviceAction(call, args, busyText, mode) {
 			var resolveAction; var actionPromise = new Promise(function(res) { resolveAction = res; });
 			var isStop = (mode === true || mode === 'stop');
@@ -607,14 +628,14 @@ return view.extend({
 			var tick = function() {
 				if (done) return;
 				actionError.style.display = '';
-				actionError.classList.add('dz-loading'); actionError.textContent = label + ' ' + secs + 's';
+				showApplying(label + ' ' + secs + 's'); actionError.classList.add('dz-loading'); actionError.textContent = label + ' ' + secs + 's';
 				secs++;
 			};
 			tick();
 			var timer = window.setInterval(tick, 1000);
 			var finish = function(ok, msg) {
 				if (done) return; resolveAction(ok);
-				done = true; window.__dzActionBusy = false; window.__dzPollRunning = false; window.clearInterval(timer); actionError.classList.remove('dz-loading');
+				done = true; hideApplying(); window.__dzActionBusy = false; window.__dzPollRunning = false; window.clearInterval(timer); actionError.classList.remove('dz-loading');
 				actionError.style.display = '';
 				actionError.textContent = (ok ? '✅ Done in ' : '❌ Failed after ') + secs + 's — ' + msg;
 			};
@@ -633,7 +654,7 @@ return view.extend({
 						if (!st.running) {
 							finish(true, (r && r.message) || 'Stopped.');
 							if (r) notify(r);
-							window.setTimeout(function() { window.location.reload(); }, 800);
+							refreshDashboard();
 							return;
 						}
 						if (++tries >= 60) {
@@ -669,7 +690,7 @@ return view.extend({
 						if (st.running) {
 							finish(true, (r && r.message) || 'Tunnel is running.');
 							if (r) notify(r);
-							window.setTimeout(function() { window.location.reload(); }, 400);
+							refreshDashboard();
 							return;
 						}
 						if (++tries >= 60) {
@@ -702,7 +723,7 @@ return view.extend({
 				} else {
 					finish(true, (r && r.message) || 'Done.');
 					notify(r);
-					window.setTimeout(function() { window.location.reload(); }, 1200);
+					refreshDashboard();
 				}
 			}).catch(function(e) {
 				if (isStop) { pollStop(null); return; }
@@ -725,7 +746,7 @@ return view.extend({
 		}); });
 		var disableBtn = el('button', { 'class': 'dz-resetbtn' }, '⏹️ Disable');
 		disableBtn.addEventListener('click', function(ev) { ev.preventDefault(); dzBusy(disableBtn, function() { return serviceAction(callStop, [], 'Disabling profile…', true); }); });
-		profileBtns.appendChild(enableBtn); profileBtns.appendChild(disableBtn);
+		profileBtns.appendChild(enableBtn); profileBtns.appendChild(disableBtn); syncEnableBtns(!!status.running);
 		dash.appendChild(profileBtns);
 		coreBtns.appendChild(button('RELOAD SERVICE', function() { return serviceAction(callReload, [], 'Reloading service…', 'running'); }, '#0891b2'));
 		coreBtns.appendChild(button('RESTART SERVICE', function() { return serviceAction(callRestart, [], 'Restarting service…', 'running'); }, '#e11d48'));
@@ -917,7 +938,7 @@ return view.extend({
 				gameBox.appendChild(card('📱 No device yet', el('div', {}, [
 					note('Add a device in Control, or add the example device here. Game choices are saved per device.'),
 					button('➕ Add example device', function() {
-						devices.push({ name: 'Contoh perangkat', ip: '192.168.1.50', mac: '',
+						devices.push({ name: 'Example device', ip: '192.168.1.50', mac: '',
 							mode: 'filter', kategori_diblokir: [], performa_game: [] });
 						devicesDirty = true;
 						renderDevices(); renderGame(); renderDetected();
@@ -1155,6 +1176,7 @@ return view.extend({
 		var SETTING_SECTIONS = [
 			[ 'Mixin', [
 				[ 'General Config', [
+					[ 'Language', function() { return enumSelect('language', 'en', [ [ 'en', 'English' ], [ 'id', 'Bahasa Indonesia' ] ]); } ],
 					[ 'Log Level', function() { return enumSelect('log_level', 'info', [ [ 'silent', 'silent' ], [ 'error', 'error' ], [ 'warning', 'warning' ], [ 'info', 'info' ], [ 'debug', 'debug' ] ]); } ],
 					[ 'Mode', function() { return enumSelect('mode', 'rule', [ [ 'rule', 'Rule Mode' ], [ 'global', 'Global Mode' ], [ 'direct', 'Direct Mode' ] ]); } ],
 					[ 'Match Process', function() { return enumSelect('match_process', 'off', [ [ 'off', 'off' ], [ 'strict', 'strict' ], [ 'always', 'always' ] ]); } ],
@@ -1337,14 +1359,14 @@ return view.extend({
 			var tick = function() {
 				if (done) return;
 				actionError.style.display = '';
-				actionError.classList.add('dz-loading'); actionError.textContent = label + ' ' + secs + 's';
+				showApplying(label + ' ' + secs + 's'); actionError.classList.add('dz-loading'); actionError.textContent = label + ' ' + secs + 's';
 				secs++;
 			};
 			tick();
 			var timer = window.setInterval(tick, 1000);
 			var finish = function(ok, msg) {
 				if (done) return; resolveAction(ok);
-				done = true; window.__dzActionBusy = false; window.clearInterval(timer); actionError.classList.remove('dz-loading');
+				done = true; hideApplying(); window.__dzActionBusy = false; window.clearInterval(timer); actionError.classList.remove('dz-loading');
 				actionError.style.display = '';
 				actionError.textContent = (ok ? '✅ Done in ' : '❌ Failed after ') + secs + 's — ' + msg;
 			};
@@ -1353,7 +1375,7 @@ return view.extend({
 				if (!apply) {
 					finish(true, (r && r.message) || 'Settings saved.');
 					notify(r);
-					window.setTimeout(function() { window.location.reload(); }, 1200);
+					refreshDashboard();
 					return null;
 				}
 				return callApplyProfile(chosenProfile, startOptions()[0], startOptions()[1]);
@@ -1362,7 +1384,7 @@ return view.extend({
 				if (r.error) { finish(false, r.error); showError(r.error, r.detail); notify(r); return; }
 				finish(true, (r && r.message) || 'Settings applied.');
 				notify(r);
-				window.setTimeout(function() { window.location.reload(); }, 1200);
+				refreshDashboard();
 			}).catch(function(e) {
 				var msg = 'Backend not responding (' + (e && e.message ? e.message : e) + '). Nothing changed.';
 				finish(false, msg); showError(msg);

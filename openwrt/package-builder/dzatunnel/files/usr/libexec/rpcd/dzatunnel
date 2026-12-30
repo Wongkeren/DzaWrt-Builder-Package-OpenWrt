@@ -360,7 +360,7 @@ test_combined() {
     TEST_DETAIL="Generator gagal: $gen_out"; rm -rf "$tmp_run"; return 1
   fi
   if ! test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$tmp_run" 2>&1); then
-    TEST_DETAIL="Tes Profil gagal: $(test_reason "$test_out")\n$test_out"; rm -rf "$tmp_run"; return 1
+    TEST_DETAIL="Profile test failed: $(test_reason "$test_out")\n$test_out"; rm -rf "$tmp_run"; return 1
   fi
   store_generated "$1" "$tmp_run/config.yaml"
   rm -rf "$tmp_run"; return 0
@@ -387,7 +387,7 @@ apply_rules_now() {
   fi
   if ! test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1); then
     [ -f "$bak" ] && mv "$bak" "$BASE/run/config.yaml"
-    APPLY_DETAIL="Tes Profil gagal: $(test_reason "$test_out")\n$test_out"; return 2
+    APPLY_DETAIL="Profile test failed: $(test_reason "$test_out")\n$test_out"; return 2
   fi
   rm -f "$bak"
   store_generated "$(selected_profile)" "$BASE/run/config.yaml"
@@ -437,11 +437,11 @@ save_apply_reply() { # $1=label tersimpan
       ok "$1 Saved. Use Save & Apply to start."
     else
       mark_pending
-      err_detail "$1 Tapi config gagal di-generate saat Save." "$GEN_DETAIL"
+      err_detail "$1 But config generation failed on Save." "$GEN_DETAIL"
     fi
   else
     mark_pending
-    err_detail "$1 Tapi rule baru gagal diterapkan, rule lama tetap jalan. Perbaiki lalu simpan lagi atau Restart Service." "$APPLY_DETAIL"
+    err_detail "$1 But the new rules failed to apply; the previous rules remain active. Fix them, then save again or Restart Service." "$APPLY_DETAIL"
   fi
 }
 
@@ -491,7 +491,8 @@ upgradable_version() {
 
 # Spesifikasi menu Setting (Mixin + Proxy Config ):
 # key|type|default|extra. Port tetap dzatunnel 6890/6453/7090.
-SETTING_SPEC='log_level|enum|info|silent,error,warning,info,debug
+SETTING_SPEC='language|enum|en|en,id
+log_level|enum|info|silent,error,warning,info,debug
 mode|enum|rule|rule,global,direct
 match_process|enum|off|off,strict,always
 outbound_interface|text||word
@@ -590,7 +591,7 @@ skip_auth_prefixes|list||'
 case "$1" in
 list)
   cat <<'EOF'
-{"status":{},"get_config":{},"list_profiles":{},"get_profile":{"id":"contoh"},"get_proxy":{},"list_accounts":{},"get_account":{"id":"account-1"},"create_account":{"name":"Akun baru"},"delete_account":{"id":""},"set_account":{"id":"","content":""},"get_editor":{},"get_proxy_editor":{},"detect_clients":{},"log":{"offset":0,"limit":200,"kind":"running"},"clear_log":{"kind":"running"},"set_control":{"anti_iklan":true,"web_porn":true,"whitelist":[],"blocklist":[]},"set_devices":{"devices":[]},"create_profile":{"name":"Profil baru"},"delete_profile":{"id":""},"rename_profile":{"id":"","name":""},"set_profile":{"id":"","content":""},"set_proxy":{"content":""},"set_editor":{"content":""},"set_proxy_editor":{"content":""},"select_group":{"group":"Parental-Umum","proxy":"DIRECT"},"apply_profile":{"profile":"contoh","start_delay":0,"test_profile":true},"save_profile_selection":{"profile":"contoh","start_delay":0,"test_profile":true},"stop_service":{},"restart_service":{},"reload_service":{},"check_update":{},"update_mihomo":{},"update_yacd":{},"update_rules":{},"update_rules_status":{},"set_panel":{"panel":"yacd"},"reset_defaults":{},"set_enabled":{"enabled":true,"profile":"contoh"},"get_settings":{},"set_settings":{"settings":{},"mixin_content":""}}
+{"status":{},"get_config":{},"list_profiles":{},"get_profile":{"id":"contoh"},"get_proxy":{},"list_accounts":{},"get_account":{"id":"account-1"},"create_account":{"name":"New account"},"delete_account":{"id":""},"set_account":{"id":"","content":""},"get_editor":{},"get_proxy_editor":{},"detect_clients":{},"log":{"offset":0,"limit":200,"kind":"running"},"clear_log":{"kind":"running"},"set_control":{"anti_iklan":true,"web_porn":true,"whitelist":[],"blocklist":[]},"set_devices":{"devices":[]},"create_profile":{"name":"New profile"},"delete_profile":{"id":""},"rename_profile":{"id":"","name":""},"set_profile":{"id":"","content":""},"set_proxy":{"content":""},"set_editor":{"content":""},"set_proxy_editor":{"content":""},"select_group":{"group":"Parental-Umum","proxy":"DIRECT"},"apply_profile":{"profile":"contoh","start_delay":0,"test_profile":true},"save_profile_selection":{"profile":"contoh","start_delay":0,"test_profile":true},"stop_service":{},"restart_service":{},"reload_service":{},"check_update":{},"update_mihomo":{},"update_yacd":{},"update_rules":{},"update_rules_status":{},"set_panel":{"panel":"yacd"},"reset_defaults":{},"set_enabled":{"enabled":true,"profile":"contoh"},"get_settings":{},"set_settings":{"settings":{},"mixin_content":""}}
 EOF
   ;;
 call)
@@ -889,9 +890,9 @@ call)
     # berurutan, supaya reload cukup sekali di set_devices.
     if [ "$(printf %s "$input" | jsonfilter -e '@.apply_now')" = "false" ]; then
       mark_pending
-      ok "Kontrol tersimpan, diterapkan bersama perangkat."
+      ok "Control saved and applied with the devices."
     else
-      save_apply_reply "Kontrol tersimpan."
+      save_apply_reply "Control saved."
     fi
     ;;
   set_devices)
@@ -915,7 +916,7 @@ call)
       valid_name "$name" || { rm -f "$tmp"; err "Invalid device name"; }
       valid_ip "$ip" || { rm -f "$tmp"; err "Invalid IP: $ip"; }
       if [ -n "$mac" ]; then echo "$mac" | grep -Eiq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || { rm -f "$tmp"; err "Invalid MAC: $mac"; }; fi
-      grep -q "|$ip|" "$tmp" && { rm -f "$tmp"; err "IP perangkat dobel: $ip"; }
+      grep -q "|$ip|" "$tmp" && { rm -f "$tmp"; err "Duplicate device IP: $ip"; }
       case "$mode" in filter|bebas) ;; *) rm -f "$tmp"; err "Invalid mode";; esac
       cats=$(printf %s "$input" | jsonfilter -e "@.devices[$i].kategori_diblokir[*]")
       perf=$(printf %s "$input" | jsonfilter -e "@.devices[$i].performa_game[*]")
@@ -936,7 +937,7 @@ call)
     done < "$tmp"
     rm -f "$tmp"
     uci commit dzatunnel
-    save_apply_reply "Perangkat tersimpan."
+    save_apply_reply "Devices saved."
     ;;
   list_profiles)
     ensure_seed
@@ -961,8 +962,8 @@ call)
   get_profile)
     ensure_seed
     id=$(printf %s "$input" | jsonfilter -e '@.id')
-    valid_profile_id "$id" || err "Id profil tidak valid"
-    [ -f "$(profile_file "$id")" ] || err "Profil '$id' tidak ketemu"
+    valid_profile_id "$id" || err "Invalid profile ID"
+    [ -f "$(profile_file "$id")" ] || err "Profil '$id' not found"
     json_init
     json_add_string id "$id"
     json_add_string name "$(profile_name "$id")"
@@ -972,7 +973,7 @@ call)
     ;;
   create_profile)
     name=$(printf %s "$input" | jsonfilter -e '@.name')
-    valid_name "$name" || err "Nama profil tidak valid (huruf/angka/spasi, maks 64)"
+    valid_name "$name" || err "Invalid profile name (letters, numbers, spaces; max 64)"
     id=$(echo "$name" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-60)
     [ -n "$id" ] || id=profil
     base_id=$id; n=2
@@ -988,15 +989,15 @@ call)
     svc_log "Profile created: $id"
     profile_log "Profile created: $id"
     json_init; json_add_boolean ok 1; json_add_string id "$id"
-    json_add_string message "Profil '$name' dibuat. Edit yaml-nya di tab Profil, lalu pilih dan Save & Apply di Dashboard."
+    json_add_string message "Profile '$name' created. Edit its YAML in the Profiles tab, then select it and Save & Apply on the Dashboard."
     json_dump
     ;;
   rename_profile)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
     name=$(printf %s "$input" | jsonfilter -e '@.name')
-    valid_profile_id "$id" || err "Id profil tidak valid"
-    valid_name "$name" || err "Nama profil tidak valid"
-    f=$(profile_file "$id"); [ -f "$f" ] || err "Profil '$id' tidak ketemu"
+    valid_profile_id "$id" || err "Invalid profile ID"
+    valid_name "$name" || err "Invalid profile name"
+    f=$(profile_file "$id"); [ -f "$f" ] || err "Profil '$id' not found"
     if grep -q '^# Nama:' "$f"; then
       sed -i "s/^# Nama:.*/# Nama: $name/" "$f"
     else
@@ -1004,59 +1005,59 @@ call)
     fi
     svc_log "Profile renamed: $id"
     profile_log "Profile renamed: $id"
-    ok "Profil diganti nama jadi '$name'."
+    ok "Profile renamed to '$name'."
     ;;
   delete_profile)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
-    valid_profile_id "$id" || err "Id profil tidak valid"
-    case "$id" in contoh|dzawrt-1-modem-only-wwan0|dzawrt-nikki-proxy-wifi-modem-dns-netral-turbo-wwan0) err "Profil bawaan tidak bisa dihapus, tapi bisa diganti nama dan diedit yaml-nya.";; esac
-    [ -f "$(profile_file "$id")" ] || err "Profil '$id' tidak ketemu"
+    valid_profile_id "$id" || err "Invalid profile ID"
+    case "$id" in contoh|dzawrt-1-modem-only-wwan0|dzawrt-nikki-proxy-wifi-modem-dns-netral-turbo-wwan0) err "Built-in profiles cannot be deleted, but can be renamed and edited.";; esac
+    [ -f "$(profile_file "$id")" ] || err "Profil '$id' not found"
     if [ "$(uci -q get dzatunnel.main.profile)" = "$id" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ]; then
-      err "Profil ini sedang ter-apply. Stop dulu atau apply profil lain sebelum menghapus."
+      err "This profile is currently applied. Stop it or apply another profile before deleting."
     fi
     rm -f "$(profile_file "$id")" "$BASE/generated/$id.yaml"
     svc_log "Profile deleted: $id"
     profile_log "Profile deleted: $id"
-    ok "Profil '$id' dihapus."
+    ok "Profile '$id' deleted."
     ;;
   set_profile)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
     content=$(printf %s "$input" | jsonfilter -e '@.content')
-    valid_profile_id "$id" || err "Id profil tidak valid"
-    [ -f "$(profile_file "$id")" ] || err "Profil '$id' tidak ketemu"
-    [ "${#content}" -le 262144 ] || err "YAML profil terlalu besar"
+    valid_profile_id "$id" || err "Invalid profile ID"
+    [ -f "$(profile_file "$id")" ] || err "Profil '$id' not found"
+    [ "${#content}" -le 262144 ] || err "Profile YAML is too large"
     # Profil final permanen (marker dz-final) memang berisi
     # proxies/rules/rule-providers lengkap seperti file rule;
     # boleh diedit dan disimpan lagi. Profil biasa tetap tidak
     # boleh: akun di tab Proxy, rule parental dari Control.
     if ! echo "$content" | grep -q '^# dz-final: 1'; then
-      echo "$content" | grep -q '^proxies:' && err "Profil tidak boleh berisi proxies: — akun VPN ada di tab Proxy."
-      echo "$content" | grep -q '^rules:' && err "Profil tidak boleh berisi rules: — rule parental selalu dari generator dzatunnel."
-      echo "$content" | grep -q '^rule-providers:' && err "Profil tidak boleh berisi rule-providers: — itu bagian generator parental."
+      echo "$content" | grep -q '^proxies:' && err "A profile must not contain proxies: — VPN accounts belong in the Proxy tab."
+      echo "$content" | grep -q '^rules:' && err "A profile must not contain rules: — parental rules always come from the DzaTunnel generator."
+      echo "$content" | grep -q '^rule-providers:' && err "A profile must not contain rule-providers: — those belong to the parental generator."
     fi
     # Port profil ditimpa menu Setting (6890/6453/7090); bila profil
     # menyebut port, wajib port dzatunnel supaya tidak bentrok.
     if echo "$content" | grep -q '^mixed-port:'; then
-      echo "$content" | grep -q '^mixed-port:[[:space:]]*6890' || err "mixed-port wajib 6890 (port dzatunnel, diatur menu Setting)"
+      echo "$content" | grep -q '^mixed-port:[[:space:]]*6890' || err "mixed-port must be 6890 (the DzaTunnel port, managed in Settings)"
     fi
     if echo "$content" | grep -q '^external-controller:'; then
-      echo "$content" | grep -Eq 'external-controller:[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1|\[::\]):7090' || err "external-controller wajib port 7090 (diatur menu Setting)"
+      echo "$content" | grep -Eq 'external-controller:[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1|\[::\]):7090' || err "external-controller must use port 7090 (managed in Settings)"
     fi
     if echo "$content" | grep -q '^external-ui:'; then
-      echo "$content" | grep -Eq '^external-ui:[[:space:]]*(\./ui|/etc/dzatunnel/run/ui)[[:space:]]*$' || err "external-ui wajib ./ui (YACD di bawah home mihomo run/ui). Path di luar home ditolak mihomo asli (SAFE_PATHS)."
+      echo "$content" | grep -Eq '^external-ui:[[:space:]]*(\./ui|/etc/dzatunnel/run/ui)[[:space:]]*$' || err "external-ui must be ./ui (the dashboard under the Mihomo home run/ui). Paths outside the home are rejected by Mihomo (SAFE_PATHS)."
     fi
     cp "$(profile_file "$id")" "$(profile_file "$id").bak" 2>/dev/null
     printf '%s\n' "$content" > "$(profile_file "$id").tmp"
     mv "$(profile_file "$id").tmp" "$(profile_file "$id")"
     if ! test_combined "$id"; then
       [ -f "$(profile_file "$id").bak" ] && mv "$(profile_file "$id").bak" "$(profile_file "$id")"
-      err_detail "YAML profil '$id' tidak lolos uji config. Profil lama dipertahankan." "$TEST_DETAIL"
+      err_detail "Profile YAML '$id' failed the config test. The previous profile was kept." "$TEST_DETAIL"
     fi
     rm -f "$(profile_file "$id").bak"
     uci set dzatunnel.main.pending=0; uci commit dzatunnel
     svc_log "Profile $id saved"
     profile_log "Profile $id saved"
-    ok "Profil '$(profile_name "$id")' tersimpan sebagai profil final permanen. Save & Apply menjalankannya tanpa generate lagi."
+    ok "Profile '$(profile_name "$id")' saved as the permanent final profile. Save & Apply runs it without regenerating."
     ;;
   list_accounts)
     ensure_seed
@@ -1078,8 +1079,8 @@ call)
   get_account)
     ensure_seed
     id=$(printf %s "$input" | jsonfilter -e '@.id')
-    valid_profile_id "$id" || err "Id akun tidak valid"
-    [ -f "$(account_file "$id")" ] || err "Akun '$id' tidak ketemu"
+    valid_profile_id "$id" || err "Invalid account ID"
+    [ -f "$(account_file "$id")" ] || err "Akun '$id' not found"
     json_init
     json_add_string id "$id"
     json_add_string name "$(account_name "$id")"
@@ -1089,7 +1090,7 @@ call)
   create_account)
     ensure_seed
     name=$(printf %s "$input" | jsonfilter -e '@.name')
-    valid_name "$name" || err "Nama akun tidak valid (huruf/angka/spasi, maks 64)"
+    valid_name "$name" || err "Invalid account name (letters, numbers, spaces; max 64)"
     id=$(echo "$name" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-60)
     [ -n "$id" ] || id=akun
     base_id=$id; n=2
@@ -1116,20 +1117,20 @@ AEOF
     if ! test_combined "$test_id"; then
       rm -f "$(account_file "$id")"
       [ -f "$BASE/proxy.yaml.regbak" ] && mv "$BASE/proxy.yaml.regbak" "$BASE/proxy.yaml"
-      err_detail "Akun '$name' tidak bisa dibuat: uji config gabungan gagal." "$TEST_DETAIL"
+      err_detail "Account '$name' could not be created: the combined config test failed." "$TEST_DETAIL"
     fi
     rm -f "$BASE/proxy.yaml.regbak"
     uci set dzatunnel.main.pending=0; uci commit dzatunnel
     svc_log "Account created: $id"
     json_init; json_add_boolean ok 1; json_add_string id "$id"
-    json_add_string message "Akun '$name' dibuat dan terdaftar di grup Proxy. Pilih File:$id.yaml, isi akun VPN-nya, lalu Simpan Akun."
+    json_add_string message "Account '$name' created and registered in the Proxy groups. Select File:$id.yaml, enter the VPN account, then Save Account."
     json_dump
     ;;
   delete_account)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
-    valid_profile_id "$id" || err "Id akun tidak valid"
-    case "$id" in account-1|account-2) err "Akun bawaan tidak bisa dihapus, tapi bisa diedit yaml-nya.";; esac
-    [ -f "$(account_file "$id")" ] || err "Akun '$id' tidak ketemu"
+    valid_profile_id "$id" || err "Invalid account ID"
+    case "$id" in account-1|account-2) err "Built-in accounts cannot be deleted, but their YAML can be edited.";; esac
+    [ -f "$(account_file "$id")" ] || err "Akun '$id' not found"
     cp "$(account_file "$id")" "$(account_file "$id").bak" 2>/dev/null
     unregister_account "$id"
     rm -f "$(account_file "$id")"
@@ -1139,25 +1140,25 @@ AEOF
     if ! test_combined "$test_id"; then
       [ -f "$(account_file "$id").bak" ] && mv "$(account_file "$id").bak" "$(account_file "$id")"
       [ -f "$BASE/proxy.yaml.regbak" ] && mv "$BASE/proxy.yaml.regbak" "$BASE/proxy.yaml"
-      err_detail "Akun '$id' tidak bisa dihapus: uji config gabungan gagal. Akun dipertahankan." "$TEST_DETAIL"
+      err_detail "Account '$id' could not be deleted: the combined config test failed. The account was kept." "$TEST_DETAIL"
     fi
     rm -f "$(account_file "$id").bak" "$BASE/proxy.yaml.regbak"
     uci set dzatunnel.main.pending=0; uci commit dzatunnel
     svc_log "Account deleted: $id"
-    ok "Akun '$id' dihapus dan dilepas dari grup Proxy."
+    ok "Account '$id' deleted and removed from the Proxy groups."
     ;;
   set_account)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
     content=$(printf %s "$input" | jsonfilter -e '@.content')
-    valid_profile_id "$id" || err "Id akun tidak valid"
-    [ -f "$(account_file "$id")" ] || err "Akun '$id' tidak ketemu"
-    [ "${#content}" -le 262144 ] || err "YAML akun terlalu besar"
-    echo "$content" | grep -q '^proxies:' || err "Bagian proxies: tidak ada di akun ini"
-    echo "$content" | grep -q '^proxy-groups:' && err "Akun tidak boleh berisi proxy-groups: — grup ada di editor Grup Proxy."
-    echo "$content" | grep -q '^rules:' && err "Akun tidak boleh berisi rules: — rule parental selalu dari generator dzatunnel."
-    echo "$content" | grep -q '^mixed-port:' && err "Akun tidak boleh berisi mixed-port — itu pengaturan profil."
+    valid_profile_id "$id" || err "Invalid account ID"
+    [ -f "$(account_file "$id")" ] || err "Akun '$id' not found"
+    [ "${#content}" -le 262144 ] || err "Account YAML is too large"
+    echo "$content" | grep -q '^proxies:' || err "The proxies: section is missing in this account"
+    echo "$content" | grep -q '^proxy-groups:' && err "An account must not contain proxy-groups: — groups belong in the Proxy Groups editor."
+    echo "$content" | grep -q '^rules:' && err "An account must not contain rules: — parental rules always come from the DzaTunnel generator."
+    echo "$content" | grep -q '^mixed-port:' && err "An account must not contain mixed-port — that is a profile setting."
     ph=$(printf '%s\n' "$content" | grep -nE '^[[:space:]]*[^#].*(contoh\.invalid|server-kamu\.example\.com|Contoh-[A-Za-z]+-GANTI)' || true)
-    [ -z "$ph" ] || err_detail "Akun masih contoh dan belum bisa disimpan/di-apply. Ganti server dan kredensial contoh dengan akun VPN aslimu, atau biarkan contoh tetap komentar (#)." "$ph"
+    [ -z "$ph" ] || err_detail "This account is still an example and cannot be saved or applied. Replace the example server and credentials with your real VPN account, or keep the example commented out (#)." "$ph"
     cp "$(account_file "$id")" "$(account_file "$id").bak" 2>/dev/null
     printf '%s\n' "$content" > "$(account_file "$id").tmp"
     mv "$(account_file "$id").tmp" "$(account_file "$id")"
@@ -1167,12 +1168,12 @@ AEOF
     [ -f "$(profile_file "$test_id")" ] || test_id=contoh
     if ! test_combined "$test_id"; then
       [ -f "$(account_file "$id").bak" ] && mv "$(account_file "$id").bak" "$(account_file "$id")"
-      err_detail "YAML akun '$id' tidak lolos uji config gabungan (profil '$test_id' + akun + rule parental). Akun lama dipertahankan." "$TEST_DETAIL"
+      err_detail "Account YAML '$id' failed the combined config test (profile '$test_id' + account + parental rules). The previous account was kept." "$TEST_DETAIL"
     fi
     rm -f "$(account_file "$id").bak"
     uci set dzatunnel.main.pending=0; uci commit dzatunnel
     svc_log "Account $id saved"
-    ok "Akun '$(account_name "$id")' tersimpan dan lolos uji config. Save & Apply menjalankannya tanpa generate lagi."
+    ok "Account '$(account_name "$id")' saved and passed the config test. Save & Apply runs it without regenerating."
     ;;
   get_proxy|get_editor|get_proxy_editor)
     ensure_seed
@@ -1186,15 +1187,15 @@ AEOF
     ;;
   set_proxy|set_editor|set_proxy_editor)
     content=$(printf %s "$input" | jsonfilter -e '@.content')
-    [ "${#content}" -le 262144 ] || err "YAML proxy terlalu besar"
-    echo "$content" | grep -q '^proxies:' || err "Bagian proxies: tidak ada di tab Proxy"
-    echo "$content" | grep -q '^proxy-groups:' || err "Bagian proxy-groups: tidak ada di tab Proxy"
+    [ "${#content}" -le 262144 ] || err "Proxy YAML is too large"
+    echo "$content" | grep -q '^proxies:' || err "The proxies: section is missing in the Proxy tab"
+    echo "$content" | grep -q '^proxy-groups:' || err "The proxy-groups: section is missing in the Proxy tab"
     # proxy-providers (account-1/account-2) boleh dan memang bawaan.
-    echo "$content" | grep -q 'Parental-Umum' || err "Grup Parental-Umum wajib ada di tab Proxy"
-    echo "$content" | grep -q '^rules:' && err "Proxy tidak boleh berisi rules: — rule parental selalu dari generator dzatunnel."
-    echo "$content" | grep -q '^mixed-port:' && err "Proxy tidak boleh berisi mixed-port — itu pengaturan profil di tab Profil."
+    echo "$content" | grep -q 'Parental-Umum' || err "The Parental-Umum group must exist in the Proxy tab"
+    echo "$content" | grep -q '^rules:' && err "The Proxy tab must not contain rules: — parental rules always come from the DzaTunnel generator."
+    echo "$content" | grep -q '^mixed-port:' && err "The Proxy tab must not contain mixed-port — that is a profile setting in the Profiles tab."
     ph=$(printf '%s\n' "$content" | grep -nE '^[[:space:]]*[^#].*(contoh\.invalid|server-kamu\.example\.com|Contoh-[A-Za-z]+-GANTI)' || true)
-    [ -z "$ph" ] || err_detail "Proxy masih contoh dan belum bisa disimpan/di-apply. Ganti server dan kredensial contoh dengan akun VPN aslimu, atau biarkan contoh tetap komentar (#)." "$ph"
+    [ -z "$ph" ] || err_detail "The Proxy tab still contains an example and cannot be saved or applied. Replace the example server and credentials with your real VPN account, or keep the example commented out (#)." "$ph"
     cp "$BASE/proxy.yaml" "$BASE/proxy.yaml.bak" 2>/dev/null
     printf '%s\n' "$content" > "$BASE/proxy.yaml.tmp"
     mv "$BASE/proxy.yaml.tmp" "$BASE/proxy.yaml"
@@ -1203,12 +1204,12 @@ AEOF
     [ -f "$(profile_file "$test_id")" ] || test_id=contoh
     if ! test_combined "$test_id"; then
       [ -f "$BASE/proxy.yaml.bak" ] && mv "$BASE/proxy.yaml.bak" "$BASE/proxy.yaml"
-      err_detail "YAML proxy tidak lolos uji config gabungan (profil '$test_id' + proxy + rule parental). Proxy lama dipertahankan." "$TEST_DETAIL"
+      err_detail "Proxy YAML failed the combined config test (profile '$test_id' + proxy + parental rules). The previous proxy was kept." "$TEST_DETAIL"
     fi
     rm -f "$BASE/proxy.yaml.bak"
     uci set dzatunnel.main.pending=0; uci commit dzatunnel
     svc_log "Proxy saved"
-    ok "Proxy tersimpan dan lolos uji config. Akun ini dipakai profil mana pun; Save & Apply menjalankannya tanpa generate lagi."
+    ok "Proxy saved and passed the config test. These accounts are used by every profile; Save & Apply runs them without regenerating."
     ;;
   select_group)
     group=$(printf %s "$input" | jsonfilter -e '@.group')
@@ -1250,17 +1251,17 @@ AEOF
   clear_log)
     kind=$(printf %s "$input" | jsonfilter -e '@.kind'); kind=${kind:-running}
     case "$kind" in
-      service) : > "$SVC_LOG"; ok "Log Service dibersihkan.";;
-      profile) : > "$PROFILE_LOG"; ok "Log Profil dibersihkan.";;
-      *) : > "$LOG"; svc_log "Live log cleared"; ok "Log Berjalan dibersihkan.";;
+      service) : > "$SVC_LOG"; ok "Service log cleared.";;
+      profile) : > "$PROFILE_LOG"; ok "Profile log cleared.";;
+      *) : > "$LOG"; svc_log "Live log cleared"; ok "Live log cleared.";;
     esac
     ;;
   apply_profile)
     ensure_seed
     profile=$(printf %s "$input" | jsonfilter -e '@.profile')
     case "$profile" in user|editor|parental|proxy|modem) profile=contoh;; esac
-    valid_profile_id "$profile" || err "Pilih profil dulu"
-    [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' tidak ketemu. Buat/pilih profil lain di tab Profil."
+    valid_profile_id "$profile" || err "Select a profile first"
+    [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' not found. Create or select another profile in the Profiles tab."
     save_start_options
     svc_log "Applying $profile"; profile_log "Apply: $profile"
     apply_t0=$(date +%s)
@@ -1269,11 +1270,11 @@ AEOF
     # tidak perlu generate/uji/restart ulang belasan detik.
     if [ "$(uci -q get dzatunnel.main.profile)" = "$profile" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ] && [ "$(uci -q get dzatunnel.main.pending)" != "1" ] && dz_mihomo_running; then
       svc_log "Already running: $profile"; profile_log "Apply already running: $profile"
-      ok "Profil $(profile_label "$profile") sudah jalan tanpa perubahan. Tunnel, parental blocking, dashboard and query log tetap jalan."
+      ok "Profile $(profile_label "$profile") is already running unchanged. Tunnel, parental blocking, dashboard and query log remain active."
       exit 0
     fi
     bin=$(find_binary)
-    [ -n "$bin" ] || { svc_log "Save & Apply failed: Mihomo not found"; err "Binary mihomo tidak ditemukan. Pasang dulu lewat installer."; }
+    [ -n "$bin" ] || { svc_log "Save & Apply failed: Mihomo not found"; err "Mihomo binary not found. Install it first with the installer."; }
     profile_log "Save & Apply failed: Mihomo not found"
     old_profile=$(uci -q get dzatunnel.main.profile)
     old_applied=$(uci -q get dzatunnel.main.applied)
@@ -1287,7 +1288,7 @@ AEOF
       profile_log "Save & Apply failed: $gen_out"
       uci set dzatunnel.main.profile="$old_profile"
       uci commit dzatunnel
-      err_detail "Profil '$(profile_name "$profile")' tidak bisa dihasilkan. Tidak ada yang dijalankan." "$gen_out"
+      err_detail "Profile '$(profile_name "$profile")' could not be generated. Nothing was started." "$gen_out"
     else
       store_generated "$profile" "$BASE/run/config.yaml"
       gen_secs=$(( $(date +%s) - gen_t0 ))
@@ -1312,7 +1313,7 @@ AEOF
         log_test_failed "$test_out"
         uci set dzatunnel.main.profile="$old_profile"
         uci commit dzatunnel
-        err_detail "Tes Profil gagal: $(test_reason "$test_out") Profil '$(profile_name "$profile")' tidak dijalankan." "$test_out"
+        err_detail "Profile test failed: $(test_reason "$test_out") Profile '$(profile_name "$profile")' was not started." "$test_out"
       fi
       [ -n "$cfg_hash" ] && printf '%s\n' "$cfg_hash" > "$tested_file" 2>/dev/null
       svc_log "Profile test passed: $profile"
@@ -1328,7 +1329,7 @@ AEOF
         log_test_failed "$test_out"
         uci set dzatunnel.main.profile="$old_profile"
         uci commit dzatunnel
-        err_detail "Tes Profil gagal: $(test_reason "$test_out") Profil '$(profile_name "$profile")' tidak dijalankan." "$test_out"
+        err_detail "Profile test failed: $(test_reason "$test_out") Profile '$(profile_name "$profile")' was not started." "$test_out"
       fi
       [ -n "$cfg_hash" ] && printf '%s\n' "$cfg_hash" > "$tested_file" 2>/dev/null
       svc_log "Profile test passed: $profile"
@@ -1355,28 +1356,28 @@ AEOF
     else
       svc_log "Save & Apply failed: $profile"
       profile_log "Save & Apply failed: $profile"
-      err "Profil ter-apply tapi tunnel gagal start. Lihat Log Service."
+      err "Profile applied but the tunnel failed to start. See the Service Log."
     fi
-    ok "Profil $(profile_label "$profile") ter-apply. Tunnel, parental blocking, dashboard and query log now run together."
+    ok "Profile $(profile_label "$profile") applied. Tunnel, parental blocking, dashboard and query log now run together."
     ;;
   save_profile_selection)
     ensure_seed
     profile=$(printf %s "$input" | jsonfilter -e '@.profile')
     case "$profile" in user|editor|parental|proxy|modem) profile=contoh;; esac
-    valid_profile_id "$profile" || err "Pilih profil dulu"
-    [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' tidak ketemu. Buat/pilih profil lain di tab Profil."
+    valid_profile_id "$profile" || err "Select a profile first"
+    [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' not found. Create or select another profile in the Profiles tab."
     save_start_options
     uci set dzatunnel.main.profile="$profile"
     uci commit dzatunnel
     # Tulis profil final permanen saat Save bila belum final;
     # sesudah itu Apply memakai file profil tanpa generate lagi.
     if ! profile_final "$profile"; then
-      generate_stored "$profile" || err_detail "Pilihan profil tersimpan tapi config gagal di-generate." "$GEN_DETAIL"
+      generate_stored "$profile" || err_detail "Profile selection saved but config generation failed." "$GEN_DETAIL"
     fi
     uci set dzatunnel.main.pending=0; uci commit dzatunnel
     svc_log "Profile selection saved: $profile"
     profile_log "Profile selection saved: $profile"
-    ok "Pilihan profil $(profile_label "$profile") tersimpan sebagai profil final permanen. SAVE & APPLY menjalankannya tanpa generate lagi."
+    ok "Profile selection $(profile_label "$profile") saved as the permanent final profile. SAVE & APPLY runs it without regenerating."
     ;;
   stop_service)
     svc_log "Stop service"
@@ -1407,12 +1408,12 @@ AEOF
     # config belum ada.
     if use_stored_config "$profile"; then
       if [ "$(uci -q get dzatunnel.main.test_profile)" != "0" ]; then
-        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { log_test_failed "$test_out"; err_detail "Tes Profil gagal: $(test_reason "$test_out") Service tidak di-restart." "$test_out"; }
+        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { log_test_failed "$test_out"; err_detail "Profile test failed: $(test_reason "$test_out") The service was not restarted." "$test_out"; }
       fi
       svc_log "Restarting profile $profile"
       profile_log "Restarting profile $profile"
     elif [ ! -f "$BASE/run/config.yaml" ]; then
-      generate_stored "$profile" || { svc_log "Restart failed: $GEN_DETAIL"; err_detail "Profil tidak bisa dihasilkan. Service tidak di-restart." "$GEN_DETAIL"; }
+      generate_stored "$profile" || { svc_log "Restart failed: $GEN_DETAIL"; err_detail "Profile could not be generated. The service was not restarted." "$GEN_DETAIL"; }
       profile_log "Restart failed: $GEN_DETAIL"
     else
       svc_log "Restarting profile $profile"
@@ -1427,7 +1428,7 @@ AEOF
     svc_log "Restarted: $profile"
     profile_log "Restarted: $profile"
     run_health
-    ok "Service di-restart with profile $(profile_label "$profile"). Tunnel, parental blocking, dashboard and query log run together again."
+    ok "Service restarted with profile $(profile_label "$profile"). Tunnel, parental blocking, dashboard and query log run together again."
     ;;
   reload_service)
     svc_log "Reload Service"
@@ -1444,12 +1445,12 @@ AEOF
     if use_stored_config "$profile"; then
       if [ "$(uci -q get dzatunnel.main.test_profile)" != "0" ]; then
         bin=$(find_binary); [ -n "$bin" ] || err "Mihomo binary not found."
-        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { log_test_failed "$test_out"; err_detail "Tes Profil gagal: $(test_reason "$test_out") Service tidak di-reload." "$test_out"; }
+        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { log_test_failed "$test_out"; err_detail "Profile test failed: $(test_reason "$test_out") The service was not reloaded." "$test_out"; }
       fi
       svc_log "Reloading profile $profile"
       profile_log "Reloading profile $profile"
     elif [ ! -f "$BASE/run/config.yaml" ]; then
-      generate_stored "$profile" || { svc_log "Reload failed: $GEN_DETAIL"; err_detail "Profil tidak bisa dihasilkan. Service tidak di-reload." "$GEN_DETAIL"; }
+      generate_stored "$profile" || { svc_log "Reload failed: $GEN_DETAIL"; err_detail "Profile could not be generated. The service was not reloaded." "$GEN_DETAIL"; }
       profile_log "Reload failed: $GEN_DETAIL"
     else
       svc_log "Reloading profile $profile"
@@ -1467,7 +1468,7 @@ AEOF
     else
       svc_log "Reload failed: $profile"
       profile_log "Reload failed: $profile"
-      err "Reload gagal. The running profile was left as it was; try Restart Service."
+      err "Reload failed. The running profile was left as it was; try Restart Service."
     fi
     ;;
   set_enabled)
@@ -1477,29 +1478,29 @@ AEOF
     [ -n "$profile" ] || profile=$(uci -q get dzatunnel.main.profile)
     case "$profile" in user|editor|parental|proxy|modem) profile=contoh;; esac
     if [ "$en" = "true" ] || [ "$en" = "1" ]; then
-      valid_profile_id "$profile" || err "Pilih profil dulu sebelum Enable."
-      [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' tidak ketemu. Buat/pilih profil lain di tab Profil."
+      valid_profile_id "$profile" || err "Select a profile before Enable."
+      [ -f "$(profile_file "$profile")" ] || err "Profil '$profile' not found. Create or select another profile in the Profiles tab."
       svc_log "Enabling $profile"
       profile_log "Enabling $profile"
-      bin=$(find_binary); [ -n "$bin" ] || err "Binary mihomo tidak ditemukan. Pasang dulu lewat installer."
+      bin=$(find_binary); [ -n "$bin" ] || err "Mihomo binary not found. Install it first with the installer."
       old_profile=$(uci -q get dzatunnel.main.profile)
       uci set dzatunnel.main.profile="$profile"; uci commit dzatunnel
       if ! use_stored_config "$profile"; then
-        generate_stored "$profile" || { uci set dzatunnel.main.profile="$old_profile"; uci commit dzatunnel; svc_log "Enable failed: $GEN_DETAIL"; err_detail "Enable gagal: profil tidak bisa dihasilkan. Service tetap disable." "$GEN_DETAIL"; }
+        generate_stored "$profile" || { uci set dzatunnel.main.profile="$old_profile"; uci commit dzatunnel; svc_log "Enable failed: $GEN_DETAIL"; err_detail "Enable failed: the profile could not be generated. The service remains disabled." "$GEN_DETAIL"; }
         profile_log "Enable failed: $GEN_DETAIL"
       fi
       if [ "$(uci -q get dzatunnel.main.test_profile)" != "0" ]; then
-        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { uci set dzatunnel.main.profile="$old_profile"; uci commit dzatunnel; log_test_failed "$test_out"; err_detail "Tes Profil gagal: $(test_reason "$test_out") Service tetap disable." "$test_out"; }
+        test_out=$(SAFE_PATHS="$BASE" "$bin" -t -d "$BASE/run" 2>&1) || { uci set dzatunnel.main.profile="$old_profile"; uci commit dzatunnel; log_test_failed "$test_out"; err_detail "Profile test failed: $(test_reason "$test_out") The service remains disabled." "$test_out"; }
       fi
       uci set dzatunnel.main.applied=1; uci set dzatunnel.main.enabled=1
       uci set dzatunnel.main.pending=0; uci set dzatunnel.main.applied_at=$(date +%s); uci commit dzatunnel
       DZ_INIT_TIMEOUT=3 run_init enable >/dev/null 2>&1
-      run_init restart >>"$SVC_LOG" 2>&1 || { svc_log "Enable failed: $profile"; err "Enable ter-apply tapi tunnel gagal start. Lihat Log Service."; }
+      run_init restart >>"$SVC_LOG" 2>&1 || { svc_log "Enable failed: $profile"; err "Enable applied but the tunnel failed to start. See the Service Log."; }
       profile_log "Enable failed: $profile"
       svc_log "Enabled: $profile"
       profile_log "Enabled: $profile"
       run_health
-      ok "Enable: profil $(profile_label "$profile") berjalan. Tunnel, blokir parental, dashboard, log, dan YACD jalan bareng; reboot tetap enable."
+      ok "Enabled: profile $(profile_label "$profile") is running. Tunnel, parental blocking, dashboard, logs and YACD run together; it stays enabled after reboot."
     else
       svc_log "Disable service"
       uci set dzatunnel.main.applied=0; uci set dzatunnel.main.enabled=0
@@ -1509,7 +1510,7 @@ AEOF
         err "Disable failed: DzaTunnel process is still running. Try Disable again, then refresh."
       fi
       svc_log "Disabled"
-      ok "Disable: tunnel, blokir parental, dashboard data, log berjalan, dan YACD berhenti. Reboot tetap disable; Enable menjalankan profil terpilih lagi."
+      ok "Disabled: tunnel, parental blocking, dashboard data, live log and YACD are stopped. It stays disabled after reboot; Enable runs the selected profile again."
     fi
     ;;
   set_panel)
@@ -1563,6 +1564,7 @@ AEOF
     ;;
   reset_defaults)
     svc_log "Reset defaults"
+    uci set dzatunnel.setting.language=en
     uci set dzatunnel.setting.dns_mode=fake-ip
     uci set dzatunnel.setting.tcp_mode=tun
     uci set dzatunnel.setting.udp_mode=tun
@@ -1701,12 +1703,12 @@ AEOF
   set_settings)
     ensure_seed
     mixin_content=$(printf %s "$input" | jsonfilter -e '@.mixin_content')
-    [ "${#mixin_content}" -le 65536 ] || err "Mixin File Content terlalu besar"
+    [ "${#mixin_content}" -le 65536 ] || err "Mixin File Content is too large"
     if printf '%s\n' "$mixin_content" | grep -q "$(printf '\t')"; then
-      err "Mixin File Content tidak boleh memakai tab (YAML). Pakai spasi."
+      err "Mixin File Content must not contain tabs (YAML). Use spaces."
     fi
     bad_mixin=$(printf '%s\n' "$mixin_content" | grep -E '^(mixed-port|port|socks-port|redir-port|tproxy-port|external-controller|external-ui|external-ui-name|external-ui-url|secret|authentication|allow-lan|mode|log-level|ipv6|profile|dns|tun|sniffer|proxies|proxy-providers|proxy-groups|rule-providers|rules):' || true)
-    [ -z "$bad_mixin" ] || err_detail "Mixin File Content berisi kunci yang diatur form Setting/profil/Proxy/rule parental. Hapus baris itu dan pakai form-nya." "$bad_mixin"
+    [ -z "$bad_mixin" ] || err_detail "Mixin File Content contains keys managed by the Settings/profile/Proxy/parental-rule forms. Remove those lines and use the forms." "$bad_mixin"
     tmp=$(mktemp); snap=$(mktemp)
     printf '%s\n' "$SETTING_SPEC" > "$tmp.spec"
     while IFS='|' read -r key type def extra; do
@@ -1715,45 +1717,45 @@ AEOF
       case "$type" in
         bool)
           raw=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
-          case "$raw" in true|1) val=1;; false|0) val=0;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus true/false";; esac;;
+          case "$raw" in true|1) val=1;; false|0) val=0;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key must be true or false";; esac;;
         int|port)
           val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
-          case "$val" in ''|*[!0-9-]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus angka";; esac
+          case "$val" in ''|*[!0-9-]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key must be a number";; esac
           lo=${extra%%-*}; hi=${extra##*-}
           if [ "$val" -lt "$lo" ] || [ "$val" -gt "$hi" ]; then
             rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key di luar rentang $lo-$hi: $val"
           fi;;
         enum)
           val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
-          case ",$extra," in *",$val,"*) ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key tidak valid: $val (pilihan: $extra)";; esac;;
+          case ",$extra," in *",$val,"*) ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Invalid setting $key: $val (choices: $extra)";; esac;;
         list)
           val=$(printf %s "$input" | jsonfilter -e "@.settings.$key[*]" | tr '\n' ' ')
           val=$(echo $val)
           for it in $val; do
             case "$extra" in
-              ports) case "$it" in ''|*[!0-9]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Port sniff tidak valid: $it";; esac
+              ports) case "$it" in ''|*[!0-9]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Invalid sniff port: $it";; esac
                      [ "$it" -ge 1 ] && [ "$it" -le 65535 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Port sniff di luar rentang: $it"; };;
-              hijack) echo "$it" | grep -Eq '^(tcp://|udp://)?[A-Za-z0-9.*-]+:[0-9]+$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "DNS hijack tidak valid: $it"; };;
-              bypass) echo "$it" | grep -Eq '^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+|([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2})$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Bypass tidak valid (domain/CIDR): $it"; };;
-              *) echo "$it" | grep -Eq '^[A-Za-z0-9+._:/@*-]+$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Isi $key tidak valid: $it"; };;
+              hijack) echo "$it" | grep -Eq '^(tcp://|udp://)?[A-Za-z0-9.*-]+:[0-9]+$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Invalid DNS hijack entry: $it"; };;
+              bypass) echo "$it" | grep -Eq '^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+|([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2})$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Invalid bypass entry (domain/CIDR): $it"; };;
+              *) echo "$it" | grep -Eq '^[A-Za-z0-9+._:/@*-]+$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Invalid value for $key: $it"; };;
             esac
           done;;
         secret)
           val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
-          [ "${#val}" -le 128 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key terlalu panjang"; }
-          case "$val" in *[\'\"\\]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key tidak boleh berisi tanda kutip/backslash";; esac;;
+          [ "${#val}" -le 128 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key is too long"; }
+          case "$val" in *[\'\"\\]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key must not contain quotes or backslashes";; esac;;
         *)
           val=$(printf %s "$input" | jsonfilter -e "@.settings.$key")
-          [ "${#val}" -le 512 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key terlalu panjang"; }
+          [ "${#val}" -le 512 ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key is too long"; }
           case "$extra" in
-            fixed7090) case "$val" in *':7090') ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "API Listen wajib port 7090 (port dzatunnel)";; esac;;
-            fixed6453) case "$val" in *':6453') ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "DNS Listen wajib port 6453 (port dzatunnel)";; esac;;
-            fixed6890) [ "$val" = "6890" ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Mixed Port wajib 6890 (port dzatunnel)"; };;
-            url) case "$val" in ''|http://*|https://*) ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus URL http/https";; esac
-                 case "$val" in *[\'\"\ ]) rm -f "$tmp" "$tmp.spec" "$snap"; err "URL $key tidak valid";; esac;;
+            fixed7090) case "$val" in *':7090') ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "API Listen must use port 7090 (the DzaTunnel port)";; esac;;
+            fixed6453) case "$val" in *':6453') ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "DNS Listen must use port 6453 (the DzaTunnel port)";; esac;;
+            fixed6890) [ "$val" = "6890" ] || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Mixed Port must be 6890 (the DzaTunnel port)"; };;
+            url) case "$val" in ''|http://*|https://*) ;; *) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key must be an http/https URL";; esac
+                 case "$val" in *[\'\"\ ]) rm -f "$tmp" "$tmp.spec" "$snap"; err "Invalid URL for $key";; esac;;
             word) echo "$val" | grep -Eq '^[A-Za-z0-9_.-]*$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key hanya huruf/angka/_.-"; };;
-            cidr) echo "$val" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key harus CIDR, mis. 198.18.0.1/16"; };;
-            *) case "$val" in *[\'\"\\]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key tidak boleh berisi tanda kutip/backslash";; esac;;
+            cidr) echo "$val" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$' || { rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key must be a CIDR, e.g. 198.18.0.1/16"; };;
+            *) case "$val" in *[\'\"\\]*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Setting $key must not contain quotes or backslashes";; esac;;
           esac;;
       esac
       printf '%s\t%s\t%s\n' "$key" "$type" "$val" >> "$tmp"
@@ -1764,7 +1766,7 @@ AEOF
       pv=$(awk -F'\t' -v k="$pk" '$1==k{print $3}' "$tmp")
       case "$pv" in 0) continue;; 6890|6453|7090|7890|7891|7892|7893|9090|1053|1080)
         rm -f "$tmp" "$tmp.spec" "$snap"; err "Port $pk=$pv conflicts. Use 6891-6894 or 0.";; esac
-      case " $seen_ports " in *" $pv "*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Port inbound dobel: $pv";; esac
+      case " $seen_ports " in *" $pv "*) rm -f "$tmp" "$tmp.spec" "$snap"; err "Duplicate inbound port: $pv";; esac
       seen_ports="$seen_ports $pv"
     done
     # Tulis UCI + Mixin File Content, uji gabungan, rollback bila gagal.
@@ -1797,14 +1799,14 @@ AEOF
       if [ -f "$BASE/mixin-content.yaml.bak" ]; then mv "$BASE/mixin-content.yaml.bak" "$BASE/mixin-content.yaml"
       else rm -f "$BASE/mixin-content.yaml"; fi
       rm -f "$tmp" "$tmp.spec" "$snap"
-      err_detail "Setting tidak lolos uji config gabungan (profil '$test_id' + Setting + rule parental). Setting lama dipertahankan." "$TEST_DETAIL"
+      err_detail "Settings failed the combined config test (profile '$test_id' + Settings + parental rules). The previous settings were kept." "$TEST_DETAIL"
     fi
     rm -f "$tmp" "$tmp.spec" "$snap" "$BASE/mixin-content.yaml.bak"
     # 1.40.0-r1: Setting baru = pending, Save & Apply wajib
     # restart + pasang ulang firewall mengikuti Setting.
     uci set dzatunnel.main.pending=1; uci commit dzatunnel
     svc_log "Settings saved"
-    ok "Setting tersimpan dan lolos uji config. Config hasil generate tersimpan; SAVE & APPLY menjalankannya tanpa generate lagi."
+    ok "Settings saved and passed the config test. The generated config is stored; SAVE & APPLY runs it without regenerating."
     ;;
 
   *) err "Unknown method";;

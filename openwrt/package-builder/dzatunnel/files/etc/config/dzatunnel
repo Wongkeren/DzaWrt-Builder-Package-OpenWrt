@@ -16,11 +16,12 @@ config main 'main'
 	list blocklist 'contoh-situs-diblokir.com'
 
 config device
-	option name 'Contoh perangkat'
+	option name 'Example device'
 	option ip '192.168.1.50'
 	option mode 'filter'
 
 config setting 'setting'
+	option language 'en'
 	option log_level 'info'
 	option modem_interface 'unmodified'
 	option mode 'rule'

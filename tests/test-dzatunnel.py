@@ -20,7 +20,7 @@ check('build: salin, pilihan dzatunnel, ikut semua, dist',
       'cp -a openwrt/package-builder/dzatunnel sdk/package/' in build
       and "dzatunnel) pkgs='mihomo-meta dzatunnel';;" in build
       and 'dzatunnel' in build.split('semua) pkgs=')[1].split(';;')[0]
-      and 'dzatunnel*.$ext' in build)
+      and 'dist/${p}*.$ext' in build)
 check('tanpa feed pihak ketiga', 'nikkinikki' not in build and 'src-git nikki' not in build)
 mmk = (PB / 'mihomo-meta/Makefile').read_text()
 check('mihomo-meta dibangun sendiri dari MetaCubeX',
@@ -30,7 +30,7 @@ check('mihomo-meta dibangun sendiri dari MetaCubeX',
 check('build: mihomo-meta disalin + golang + dist',
       'cp -a openwrt/package-builder/mihomo-meta sdk/package/' in build
       and 'feeds install golang' in build
-      and 'mihomo-meta*.$ext' in build
+      and 'dist/${p}*.$ext' in build
       and 'CONFIG_PACKAGE_mihomo-meta=m' in build)
 check('workflow: pilihan + index feed + release feed tetap',
       'dzatunnel, mihomo-meta]' in workflow
@@ -49,7 +49,7 @@ check('profil final permanen tanpa generate ulang',
       and 'dz-parental-mulai' in gen and 'cache_file' not in rpcd)
 check('sebab Tes Profil gagal tampil LuCI + log',
       'test_reason()' in rpcd and 'log_test_failed()' in rpcd
-      and 'Tes Profil gagal: $(test_reason "$test_out")' in rpcd
+      and 'Profile test failed: $(test_reason "$test_out")' in rpcd
       and 'log_test_failed()' in init
       and 'Reload rejected: profile test failed: $(test_reason' in init
       and '"$BIN" -t -d "$BASE/run" >/dev/null' not in init)
@@ -71,5 +71,9 @@ check('generator tidak timpa interface-name saat unmodified',
       and 'unmodified|auto|' in gen
       and 'cp "$af" "$RUN/providers/proxy/$(basename "$af")"' in gen
       and '[ "$MODEM_IFACE" = "unmodified" ] || sed -i -E' in gen)
+check('Bahasa English default + pilihan di Setting',
+      "language|enum|en|en,id" in rpcd and "option language 'en'" in cfg
+      and "enumSelect('language', 'en'" in js and "var DZ_LANG = 'en';" in js
+      and 'Profile test failed:' in rpcd and 'Tes Profil gagal:' not in rpcd)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)
