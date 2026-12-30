@@ -78,8 +78,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.53.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.53.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.54.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.54.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -160,7 +160,7 @@ function dzTranslate(root) {
 	walk(root);
 }
 
-/* Color themes (1.53.0-r1): DzaTunnel carries its own colors.
+/* Color themes (1.54.0-r1): DzaTunnel carries its own colors.
    The OpenWrt/LuCI theme cannot recolor this page: every surface,
    text and input color below comes from these variables. */
 var DZ_THEMES = [ 'ocean', 'emerald', 'sunset', 'violet', 'rose', 'amber', 'teal', 'midnight', 'light' ];
@@ -170,7 +170,7 @@ function dzApplyTheme(root, name) {
 	root.setAttribute('data-dz-theme', name);
 }
 
-/* Pictured banner backgrounds (1.53.0-r1): many built-in scenes
+/* Pictured banner backgrounds (1.54.0-r1): many built-in scenes
    drawn with CSS gradients (no heavy assets), plus the user's own
    uploaded image. Applied as the page + header background, always
    with DzaTunnel's own colors on top, so the OpenWrt/LuCI theme
@@ -367,7 +367,7 @@ var CSS = [
 '.dz-bannerlabel{font-size:12px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}',
 '.dz-preview{height:110px;border-radius:14px;background-size:cover!important;background-position:center!important;display:flex;flex-direction:column;justify-content:center;padding:12px;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.65);margin:8px 0;box-sizing:border-box}',
 '.dz-preview b{font-size:20px}.dz-preview span{font-size:12px;opacity:.92}',
-'/* 1.53.0-r1 UI overhaul: glass panels + side nav, look only */',
+'/* 1.49.0-r1 UI overhaul: glass panels + side nav, look only */',
 '.dz-root{max-width:1180px;border-radius:20px;padding:14px;box-shadow:0 24px 60px rgba(0,0,0,.35)}',
 '.dz-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-radius:18px;padding:18px 20px;border:1px solid rgba(255,255,255,.22);box-shadow:0 18px 44px rgba(0,0,0,.35);min-height:96px;box-sizing:border-box}',
 '.dz-logo{flex:none;width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff;background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(6px)}',
@@ -394,7 +394,19 @@ var CSS = [
 '.dz-banner{border-radius:14px;padding:6px}.dz-bannerthumb{height:64px;border-radius:10px}',
 '.dz-preview{height:140px;border-radius:16px;padding:18px}.dz-preview b{font-size:24px}',
 '@media (max-width:860px){.dz-shell{grid-template-columns:1fr}.dz-side{flex-direction:row;overflow-x:auto;position:static;padding:8px}.dz-side .dz-tab{width:auto;flex:none;text-align:center}.dz-head{min-height:0;padding:14px}.dz-logo{width:46px;height:46px;font-size:26px}.dz-headtext h2{font-size:21px}.dz-badges{justify-content:flex-start}}',
-'@media (prefers-reduced-motion:reduce){.dz-card,.dz-badge.ok,.dz-head,.dz-loading,.dz-loading::before,.dz-loading::after,.dz-tab.on{animation:none}}'
+'@media (prefers-reduced-motion:reduce){.dz-card,.dz-badge.ok,.dz-head,.dz-loading,.dz-loading::before,.dz-loading::after,.dz-tab.on{animation:none}}',
+'/* 1.54.0-r1 mobile tidy + lighter UI, look only, rules unchanged */',
+'.dz-root{width:100%;max-width:min(1180px,100%);overflow-x:hidden}',
+'.dz-root *{box-sizing:border-box}',
+'.dz-shell,.dz-main,.dz-card,.dz-head,.dz-headtext{min-width:0;max-width:100%}',
+'.dz-root canvas,.dz-root img,.dz-root svg{max-width:100%}',
+'.dz-logo{background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.5),rgba(255,255,255,.08) 55%),linear-gradient(145deg,var(--dz-a2),var(--dz-a3));box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 24px rgba(0,0,0,.35);padding:7px}',
+'.dz-logo svg{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 5px rgba(0,0,0,.45))}',
+'.dz-tab,.dz-btn,.dz-chip,.dz-banner{transition:transform .16s ease,opacity .16s ease,background-color .16s ease}',
+'.dz-side{scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scroll-behavior:smooth}',
+'.dz-side::-webkit-scrollbar{display:none}',
+'@media (max-width:700px){.dz-root{padding:6px;border-radius:14px}.dz-head{flex-wrap:wrap;gap:10px;padding:12px;border-radius:14px}.dz-logo{width:48px;height:48px;border-radius:14px;padding:6px}.dz-headtext{flex:1 1 0;min-width:0}.dz-headtext h2{font-size:20px;line-height:1.15;overflow-wrap:anywhere}.dz-headsub{font-size:11px;line-height:1.45;overflow-wrap:anywhere}.dz-badges{flex:1 1 100%;order:3;flex-wrap:wrap;justify-content:flex-start;gap:5px}.dz-badge{flex:1 1 auto;text-align:center;white-space:normal;overflow-wrap:anywhere;font-size:10px;padding:4px 7px;backdrop-filter:none}.dz-logo{backdrop-filter:none}.dz-card{padding:11px 12px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.18)}.dz-head{box-shadow:0 8px 22px rgba(0,0,0,.25)}.dz-side{gap:5px;padding:6px;border-radius:13px;scroll-snap-type:x proximity}.dz-side .dz-tab{flex:none;width:auto;padding:8px 12px;font-size:12px;scroll-snap-align:start}.dz-side .dz-tab:hover{transform:none}.dz-banner:hover{transform:none}.dz-grid{gap:7px}.dz-core{gap:7px;padding:9px}.dz-savebar{flex-wrap:wrap;gap:6px;bottom:6px;padding:7px}.dz-savebar button{margin-left:0}}',
+'@media (max-width:380px){.dz-logo{width:42px;height:42px}.dz-headtext h2{font-size:18px}.dz-badge{font-size:9.5px}}'
 ].join('\n');
 
 function el(tag, attrs, children) {
@@ -504,7 +516,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.53.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.54.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -526,12 +538,14 @@ return view.extend({
 		if (DZ_LANG === 'id' && window.MutationObserver) { var dzObs = new MutationObserver(function() { dzObs.disconnect(); dzTranslate(root); dzObs.observe(root, { childList: true, subtree: true, characterData: true }); }); dzObs.observe(root, { childList: true, subtree: true, characterData: true }); }
 		root.appendChild(el('style', { type: 'text/css' }, CSS));
 		var head = el('div', { 'class': 'dz-head' });
-		head.appendChild(el('div', { 'class': 'dz-logo' }, '◉'));
+		var dzLogo = el('div', { 'class': 'dz-logo', 'aria-hidden': 'true' });
+		dzLogo.innerHTML = '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="dzlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#bae6fd"/></linearGradient></defs><circle cx="32" cy="32" r="27" fill="none" stroke="url(#dzlg)" stroke-width="4" opacity=".45"/><circle cx="32" cy="32" r="19" fill="none" stroke="url(#dzlg)" stroke-width="4" opacity=".7"/><circle cx="32" cy="32" r="11" fill="none" stroke="#fff" stroke-width="4"/><path d="M25 39 L39 25 M31 24 h8 v8" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+		head.appendChild(dzLogo);
 		var dzHeadText = el('div', { 'class': 'dz-headtext' });
 		dzHeadText.appendChild(el('h2', {}, 'DzaTunnel'));
 		head.appendChild(dzHeadText);
 		dzHeadText.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.53.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.54.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -584,7 +598,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.53.0-r1). */
+		   Core Status + tombol sebaris (1.54.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -594,7 +608,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.53.0-r1';
+			coreApp.textContent = st.version || '1.54.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -963,7 +977,7 @@ return view.extend({
 		]), '#f59e0b'));
 		var devBox = el('div', {});
 
-		/* Realtime traffic per client (1.53.0-r1): small YACD-like
+		/* Realtime traffic per client (1.54.0-r1): small YACD-like
 		   graph, history only in /tmp on the router, polled every
 		   3 seconds only while the Control tab is open. */
 		var trafficData = {}, trafficWidgets = [], trafficTimer = null;
@@ -1411,7 +1425,7 @@ return view.extend({
 			settingInputs[key] = function() { return lines(ta.value); };
 			return ta;
 		}
-		/* Appearance (1.53.0-r1): khusus tema — warna + banner
+		/* Appearance (1.54.0-r1): khusus tema — warna + banner
 		   bergambar background, pilihan banyak, upload sendiri,
 		   preview. Hanya tampilan; aturan tidak berubah. */
 		var selectedBanner = sVal('banner', 'ocean');
@@ -1849,7 +1863,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.53.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.54.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {
