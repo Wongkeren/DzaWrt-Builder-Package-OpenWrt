@@ -76,8 +76,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.46.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.46.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.47.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.47.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -131,8 +131,8 @@ var DZ_ID = {
 	'Backend not responding. Refresh the page, or run /etc/init.d/rpcd restart in the terminal.':'Backend tidak merespons. Refresh halaman, atau jalankan /etc/init.d/rpcd restart di terminal.',
 	'Example device':'Contoh perangkat','Profile test failed:':'Tes Profil gagal:',
 	'Control saved.':'Kontrol tersimpan.','Devices saved.':'Perangkat tersimpan.',
-	'Live log cleared.':'Log Berjalan dibersihkan.','General Config':'Konfigurasi Umum',
-	'External Control Config':'Konfigurasi Kontrol Eksternal','Inbound Config':'Konfigurasi Inbound',
+	'Live log cleared.':'Log Berjalan dibersihkan.','General':'Umum',
+	'Controller':'Kontroler','Inbound':'Inbound',
 	'Details':'Detail',
 };
 var DZ_ID_KEYS = Object.keys(DZ_ID).sort(function(a,b){ return b.length - a.length; });
@@ -366,7 +366,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.46.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.47.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -382,7 +382,7 @@ return view.extend({
 		var head = el('div', { 'class': 'dz-head' });
 		head.appendChild(el('h2', {}, '🛡️ DzaTunnel'));
 		head.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.46.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.47.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -431,7 +431,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.46.0-r1). */
+		   Core Status + tombol sebaris (1.47.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -441,7 +441,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.46.0-r1';
+			coreApp.textContent = st.version || '1.47.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -810,7 +810,7 @@ return view.extend({
 		]), '#f59e0b'));
 		var devBox = el('div', {});
 
-		/* Realtime traffic per client (1.46.0-r1): small YACD-like
+		/* Realtime traffic per client (1.47.0-r1): small YACD-like
 		   graph, history only in /tmp on the router, polled every
 		   3 seconds only while the Control tab is open. */
 		var trafficData = {}, trafficWidgets = [], trafficTimer = null;
@@ -1195,7 +1195,7 @@ return view.extend({
 		loadProfileEditor(editId);
 
 
-		/* Settings: Mixin + Proxy Config.
+		/* Settings: Core Options + Proxy Settings.
 		   Nilai tersimpan UCI, diterapkan generator saat Save & Apply.
 		   Port tetap dzatunnel 6890/6453/7090, rule ikut dzatunnel. */
 		var settingPage = el('div', {});
@@ -1260,7 +1260,7 @@ return view.extend({
 		}
 		var SETTING_SECTIONS = [
 			[ 'Mixin', [
-				[ 'General Config', [
+				[ 'General', [
 					[ 'Language', function() { return enumSelect('language', 'en', [ [ 'en', 'English' ], [ 'id', 'Bahasa Indonesia' ] ]); } ],
 					[ 'Log Level', function() { return enumSelect('log_level', 'info', [ [ 'silent', 'silent' ], [ 'error', 'error' ], [ 'warning', 'warning' ], [ 'info', 'info' ], [ 'debug', 'debug' ] ]); } ],
 					[ 'Mode', function() { return enumSelect('mode', 'rule', [ [ 'rule', 'Rule Mode' ], [ 'global', 'Global Mode' ], [ 'direct', 'Direct Mode' ] ]); } ],
@@ -1273,7 +1273,7 @@ return view.extend({
 					[ 'TCP Keep Alive Idle', function() { return numberField('tcp_keep_alive_idle', 600); } ],
 					[ 'TCP Keep Alive Interval', function() { return numberField('tcp_keep_alive_interval', 15); } ]
 				] ],
-				[ 'External Control Config', [
+				[ 'Controller', [
 					[ 'UI Path', function() { return textField('ui_path', 'ui'); } ],
 					[ 'UI Name', function() { return textField('ui_name', 'yacd'); } ],
 					[ 'UI Url', function() { return textField('ui_url', 'YACD'); } ],
@@ -1281,7 +1281,7 @@ return view.extend({
 					[ 'API Secret', function() { return passwordField('api_secret', 'dzatunnel'); } ],
 					[ 'Save Proxy Selection', function() { return boolSelect('save_proxy_selection', true); } ]
 				], 'API port must be 7090. Do not expose it to the internet.' ],
-				[ 'Inbound Config', [
+				[ 'Inbound', [
 					[ 'Allow Lan', function() { return boolSelect('allow_lan', true); } ],
 					[ 'HTTP Port', function() { return numberField('http_port', 6893); } ],
 					[ 'SOCKS Port', function() { return numberField('socks_port', 6894); } ],
@@ -1295,7 +1295,7 @@ return view.extend({
 					[ 'Bind Address', function() { return textField('bind_address', ''); } ],
 					[ 'Skip Auth Prefixes', function() { return listField('skip_auth_prefixes', [], 2); } ]
 				], 'Proxy username/password. Ports 6890–6894; 0 disables a port.' ],
-				[ 'TUN Config', [
+				[ 'TUN', [
 					[ 'Enable', function() { return boolSelect('tun_enable', true); } ],
 					[ 'Device Name', function() { return textField('tun_device', 'dzatunnel'); } ],
 					[ 'Stack', function() { return enumSelect('tun_stack', 'system', [ [ 'system', 'System' ], [ 'gvisor', 'gVisor' ], [ 'mixed', 'Mixed' ] ]); } ],
@@ -1308,7 +1308,7 @@ return view.extend({
 					[ 'Overwrite DNS Hijack', function() { return checkField('overwrite_dns_hijack', true); } ],
 					[ 'Edit DNS Hijacks', function() { return listField('dns_hijack', [ 'tcp://any:53', 'udp://any:53' ], 2); } ]
 				] ],
-				[ 'DNS Config', [
+				[ 'DNS', [
 					[ 'Enable', function() { return boolSelect('dns_enable', true); } ],
 					[ 'DNS Cache Algorithm', function() { return enumSelect('dns_cache_algorithm', 'arc', [ [ 'arc', 'Adaptive Replacement Cache (ARC)' ], [ 'lru', 'Least Recently Used (LRU)' ] ]); } ],
 					[ 'DNS Listen', function() { return textField('dns_listen', '[::]:6453'); } ],
@@ -1333,7 +1333,7 @@ return view.extend({
 					[ 'Direct Nameserver', function() { return listField('direct_nameserver', [ 'https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query' ], 2); } ],
 					[ 'Overwrite Nameserver Policy', function() { return checkField('overwrite_nameserver_policy', false); } ]
 				], 'DNS port must be 6453.' ],
-				[ 'Sniffer Config', [
+				[ 'Sniffer', [
 					[ 'Enable', function() { return boolSelect('sniffer_enable', true); } ],
 					[ 'Sniff Redir-Host', function() { return boolSelect('sniff_redir_host', true); } ],
 					[ 'Sniff Pure IP', function() { return boolSelect('sniff_pure_ip', true); } ],
@@ -1345,11 +1345,11 @@ return view.extend({
 					[ 'QUIC Ports', function() { return listField('sniff_quic_ports', [ '443', '8443' ], 2); } ],
 					[ 'Overwrite Destination', function() { return boolSelect('sniffer_override_destination', true); } ]
 				] ],
-				[ 'Rule Config', [
+				[ 'Rules', [
 					[ 'Parental Rules', function() { return boolSelect('parental_rules', true); } ],
 					[ 'Final MATCH', function() { return enumSelect('final_match', 'Parental-Umum', [ [ 'Parental-Umum', 'Parental-Umum' ], [ 'DIRECT', 'DIRECT' ], [ 'GLOBAL', 'GLOBAL' ] ]); } ]
 				], 'Whitelist, blocklist, categories, game performance, ad/adult block, then MATCH.' ],
-				[ 'GeoX Config', [
+				[ 'Geo Data', [
 					[ 'Geodata Mode', function() { return boolSelect('geodata_mode', true); } ],
 					[ 'Geo Auto Update', function() { return boolSelect('geo_auto_update', true); } ],
 					[ 'Geo Update Interval (hours)', function() { return numberField('geo_update_interval', 24); } ],
@@ -1358,10 +1358,10 @@ return view.extend({
 					[ 'MMDB URL', function() { return textField('geox_mmdb', 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb'); } ],
 					[ 'ASN URL', function() { return textField('geox_asn', 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb'); } ]
 				] ],
-				[ 'Mixin File Content', [], 'Extra YAML. Keys managed elsewhere are rejected.' ]
+				[ 'Custom Config', [], 'Extra YAML. Keys managed elsewhere are rejected.' ]
 			] ],
-			[ 'Proxy Config', [
-				[ 'Proxy Config', [
+			[ 'Proxy Settings', [
+				[ 'Proxy Settings', [
 					[ 'Enable', function() { return boolSelect('proxy_enable', true); } ],
 					[ 'TCP Mode', function() { return enumSelect('tcp_mode', 'redir', [ [ 'tun', 'TUN Mode' ], [ 'redir', 'Redir Mode' ], [ 'tproxy', 'TProxy Mode' ] ]); } ],
 					[ 'UDP Mode', function() { return enumSelect('udp_mode', 'tun', [ [ 'tun', 'TUN Mode' ], [ 'redir', 'Redir Mode' ], [ 'tproxy', 'TProxy Mode' ] ]); } ],
@@ -1371,17 +1371,17 @@ return view.extend({
 					[ 'IPv6 Proxy', function() { return boolSelect('ipv6_proxy', true); } ],
 					[ 'Fake-IP Ping Hijack', function() { return boolSelect('fakeip_ping_hijack', true); } ]
 				], 'TUN uses the TUN settings in Mixin.' ],
-				[ 'Router Proxy', [
+				[ 'Router', [
 					[ 'Enable', function() { return boolSelect('router_proxy_enable', true); } ]
 				], 'Route router traffic through the tunnel.' ],
-				[ 'LAN Proxy', [
+				[ 'LAN Clients', [
 					[ 'Enable', function() { return boolSelect('lan_proxy_enable', true); } ],
 					[ 'LAN Interfaces', function() { return textField('lan_interfaces', 'br-lan'); } ]
 				] ],
 				[ 'Bypass', [
 					[ 'Bypass Domain/CIDR', function() { return listField('bypass', [], 6); } ]
 				], 'One domain or CIDR per line, direct. Parental blocks still win.' ],
-				[ 'Misc', [
+				[ 'Advanced', [
 					[ 'Routing Mark', function() { return textField('routing_mark', ''); } ]
 				] ]
 			] ]
@@ -1390,7 +1390,7 @@ return view.extend({
 		var settingGroupBar = el('div', { 'class': 'dz-tabs' });
 		var settingGroupPages = [];
 		SETTING_SECTIONS.forEach(function(group, gi) {
-			var gBtn = el('button', { 'class': 'dz-tab' + (gi === 0 ? ' on' : '') }, gi === 0 ? '🧩 Mixin Option' : '🌐 Proxy Config');
+			var gBtn = el('button', { 'class': 'dz-tab' + (gi === 0 ? ' on' : '') }, gi === 0 ? '🧩 Core Options' : '🌐 Proxy Settings');
 			gBtn.style.setProperty('--c', gi === 0 ? '#0ea5e9' : '#0891b2');
 			var gPage = el('div', {});
 			var subBar = el('div', { 'class': 'dz-tabs' });
@@ -1401,7 +1401,7 @@ return view.extend({
 				var body = el('div', {});
 				if (sub[2]) body.appendChild(note(sub[2]));
 				sub[1].forEach(function(field) { body.appendChild(settingRow(field[0], field[1]())); });
-				if (sub[0] === 'Mixin File Content') body.appendChild(mixinArea);
+				if (sub[0] === 'Custom Config') body.appendChild(mixinArea);
 				var sPage = card(sub[0], body, '#0ea5e9');
 				sBtn.addEventListener('click', function(ev) {
 					ev.preventDefault();
@@ -1606,7 +1606,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.46.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.47.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {

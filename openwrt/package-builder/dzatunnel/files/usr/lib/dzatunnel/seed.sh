@@ -1,12 +1,12 @@
 #!/bin/sh
-# Seed profil/proxy/akun bawaan HANYA SEKALI di awal (1.46.0-r1).
+# Seed profil/proxy/akun bawaan HANYA SEKALI di awal (1.47.0-r1).
 # Sesudah itu milik user sepenuhnya seperti Nikki: bebas edit/hapus,
 # TIDAK dibuat ulang sendiri. Marker .seeded-awal menandainya.
 ROOT=${IPKG_INSTROOT:-}
 BASE=${DZ_BASE:-$ROOT/etc/dzatunnel}
 TPL=${DZ_TEMPLATES:-$ROOT/usr/share/dzatunnel/templates}
 mkdir -p "$BASE/profiles" "$BASE/providers/proxy" "$BASE/run/ui" 2>/dev/null
-# Rule bawaan dari template (1.46.0-r1): paket tidak lagi memasang
+# Rule bawaan dari template (1.47.0-r1): paket tidak lagi memasang
 # berkas rule langsung ke /etc, jadi upgrade tidak membuat duplikat
 # *.apk-new. Di sini hanya disalin bila belum ada; rule yang sudah
 # terupdate/diedit user tidak ditimpa.
