@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.40.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.41.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.40.0-r1', 'PKG_VERSION:=1.40.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.41.0-r1', 'PKG_VERSION:=1.41.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -75,5 +75,20 @@ check('Bahasa English default + pilihan di Setting',
       "language|enum|en|en,id" in rpcd and "option language 'en'" in cfg
       and "enumSelect('language', 'en'" in js and "var DZ_LANG = 'en';" in js
       and 'Profile test failed:' in rpcd and 'Tes Profil gagal:' not in rpcd)
+# Regresi 1.41: skrip paket wajib lolos sh -n (1.40 blok migrasi
+# ditutup } bukan fi -> post-upgrade syntax error di perangkat).
+import re, subprocess, tempfile, os
+def _script(name):
+    m = re.search(rf'define Package/dzatunnel/{name}\n(.*?)\nendef', mk, re.S)
+    return m.group(1).replace('$$', '$') if m else ''
+_ok = True
+for _n in ('preinst', 'postinst', 'prerm'):
+    with tempfile.NamedTemporaryFile('w', suffix='.sh', delete=False) as _f:
+        _f.write(_script(_n)); _path = _f.name
+    _r = subprocess.run(['sh', '-n', _path], capture_output=True, text=True)
+    os.unlink(_path)
+    if _r.returncode != 0:
+        print(_n, _r.stderr.strip()); _ok = False
+check('skrip preinst/postinst/prerm lolos sh -n', _ok)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)
