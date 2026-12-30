@@ -1,4 +1,4 @@
 # Pembaruan terakhir dzatunnel. Perbarui file ini setiap patch dzatunnel
 # baru, bersamaan dengan menaikkan versi paket. Format: en: ... / id: ...
-en: DzaTunnel 1.35.0-r1 makes Respect Rules default to on, exactly like Nikki, so the tunnel path matches Nikki when used: DNS resolution follows the profile rules. Existing installs are migrated once to on; after that the user's own Setting choice is kept. Example profile and example accounts only.
-id: DzaTunnel 1.35.0-r1 membuat Respect Rules default hidup, persis seperti Nikki, agar jalur tunnel sama dengan Nikki saat dipakai: resolusi DNS mengikuti rule profil. Install lama dimigrasi sekali menjadi hidup; sesudah itu pilihan pengguna di Setting dipertahankan. Hanya profil contoh dan akun contoh.
+en: DzaTunnel 1.38.0-r1 adds a dedicated Profile Log: Save, Apply, Enable, Restart, Reload and Test Profile history with failure reasons, separate from the Service Log. Permanent final profile and Test Profile failure reason are kept. Example profile and example accounts only.
+id: DzaTunnel 1.38.0-r1 menambah Log Profil khusus: riwayat Save, Apply, Enable, Restart, Reload dan Tes Profil beserta sebab gagal, terpisah dari Log Service. Profil final permanen dan sebab gagal Tes Profil dipertahankan. Hanya profil contoh dan akun contoh.

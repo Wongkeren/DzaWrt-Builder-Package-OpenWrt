@@ -79,8 +79,8 @@ var DZ_LANG = (function() {
 })();
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.35.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.35.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.38.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.38.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -122,7 +122,7 @@ var DZ_ID = {
 	'All':'Semua','Blocked':'Terblokir','Allowed':'Diizinkan','No matching lines.':'Tidak ada baris yang cocok.',
 	'Log is empty.':'Log masih kosong.','Service log is empty.':'Log Service masih kosong.',
 	'Live log is empty.':'Log Berjalan masih kosong.','Load older':'Muat lebih lama','Clear log':'Bersihkan log',
-	'Service Log':'Log Service','Live Log':'Log Berjalan','Actions and results.':'Perintah dan hasilnya.',
+	'Service Log':'Log Service','Live Log':'Log Berjalan','Profile Log':'Log Profil','Profile log is empty.':'Log Profil masih kosong.','Save, Apply and Test Profile history.':'Riwayat Save, Apply dan Tes Profil.','Actions and results.':'Perintah dan hasilnya.',
 	'Queries and blocked requests.':'Query dan request terblokir.','Saved':'Tersimpan','Done.':'Berhasil.',
 	'Tunnel is running.':'Tunnel berjalan.','Tunnel not running. See Service Log.':'Tunnel tidak jalan. Lihat Log Service.',
 	'Direct only':'DIRECT saja','VPN account (Proxy tab)':'Akun VPN (tab Proxy)',
@@ -356,7 +356,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.35.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.38.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -372,7 +372,7 @@ return view.extend({
 		var head = el('div', { 'class': 'dz-head' });
 		head.appendChild(el('h2', {}, '🛡️ DzaTunnel'));
 		head.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.35.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.38.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -421,7 +421,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.35.0-r1). */
+		   Core Status + tombol sebaris (1.38.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -431,7 +431,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.35.0-r1';
+			coreApp.textContent = st.version || '1.38.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -1464,13 +1464,17 @@ return view.extend({
 		var runSection = makeLogSection('running', '📋 Live Log',
 			'Queries and blocked requests.',
 			'#ec4899', true);
-		[ [ '🧾 Service Log', svcSection, '#2563eb' ], [ '📋 Live Log', runSection, '#ec4899' ] ].forEach(function(t, i) {
+		var profileSection = makeLogSection('profile', '🧪 Profile Log',
+			'Save, Apply and Test Profile history.',
+			'#059669', false);
+		[ [ '🧾 Service Log', svcSection, '#2563eb' ], [ '📋 Live Log', runSection, '#ec4899' ], [ '🧪 Profile Log', profileSection, '#059669' ] ].forEach(function(t, i) {
 			var b = el('button', { 'class': 'dz-tab' + (i === 0 ? ' on' : '') }, t[0]);
 			b.style.setProperty('--c', t[2]);
 			b.addEventListener('click', function(ev) {
 				ev.preventDefault();
 				svcSection.style.display = i === 0 ? '' : 'none';
 				runSection.style.display = i === 1 ? '' : 'none';
+				profileSection.style.display = i === 2 ? '' : 'none';
 				Array.prototype.forEach.call(logTabs.children, function(x, j) {
 					x.className = 'dz-tab' + (i === j ? ' on' : '');
 				});
@@ -1478,9 +1482,11 @@ return view.extend({
 			logTabs.appendChild(b);
 		});
 		runSection.style.display = 'none';
+		profileSection.style.display = 'none';
 		logPage.appendChild(logTabs);
 		logPage.appendChild(svcSection);
 		logPage.appendChild(runSection);
+		logPage.appendChild(profileSection);
 		pages.push(logPage); root.appendChild(logPage);
 
 		pages.forEach(function(p, i) { p.style.display = i === 0 ? '' : 'none'; });
@@ -1494,7 +1500,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.35.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.38.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {

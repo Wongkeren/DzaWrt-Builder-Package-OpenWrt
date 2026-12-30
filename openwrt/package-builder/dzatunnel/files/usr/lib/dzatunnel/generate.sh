@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generator profil mihomo dzatunnel (paket uji sandbox) 1.35.0-r1.
+# Generator profil mihomo dzatunnel (paket uji sandbox) 1.38.0-r1.
 # : Proxy sendiri (akun VPN + grup), Profil sendiri
 # (yaml per profil), Setting Mixin + Proxy Config dari UCI
 # dzatunnel.setting diterapkan generator di atas profil.
@@ -95,6 +95,10 @@ profile_extra_sub() { # $1=section $2=managed keys regex
 # 1) Sisa pengaturan profil yang tidak dikelola Setting.
 overwrite_hosts=$(sget overwrite_hosts 0)
 awk -v ow_hosts="$overwrite_hosts" '
+  /^# --- Mixin File Content/{mix=1;next}
+  /^# === SETTING DZATUNNEL SELESAI/{mix=0;next}
+  mix{next}
+  /^# (Nama:|dz-mode:|dz-final:|=== SETTING DZATUNNEL|=== RULE PARENTAL|GeoSite\.dat\/GeoIP\.dat)/{next}
   /^(mixed-port|port|socks-port|redir-port|tproxy-port|external-controller|external-ui|external-ui-name|external-ui-url|secret|authentication|skip-auth-prefixes|allow-lan|bind-address|mode|log-level|ipv6|unified-delay|tcp-concurrent|find-process-mode|interface-name|keep-alive-idle|keep-alive-interval|disable-keep-alive|profile|dns|tun|sniffer|geodata-mode|geo-auto-update|geo-update-interval|geox-url|routing-mark|proxies|proxy-providers|proxy-groups|rule-providers|rules):/{skip=1;next}
   /^hosts:/{skip=(ow_hosts=="1"); if(!skip)print; next}
   /^[^[:space:]#]/{skip=0}
@@ -299,7 +303,7 @@ extract_section() {
   # $1=file $2=section
   awk -v sec="$2" '
     $0 ~ "^" sec ":" {on=1;print;next}
-    on && /^[^[:space:]#]/ {on=0}
+    on && (/^[^[:space:]#]/ || /^# ===/) {on=0}
     on{print}
   ' "$1"
 }
@@ -395,9 +399,17 @@ done
 # rule profil yang menunjuk provider-nya sendiri gagal/dibuang dan
 # semua trafik jatuh ke MATCH Parental-Umum.
 if has_section "$PFILE" rule-providers; then
-  extract_section "$PFILE" rule-providers | tail -n +2 >> "$OUT"
+  # Provider kategori hasil generator tidak diduplikat saat profil
+  # final permanen disimpan ulang (idempoten, 1.38.0-r1).
+  gen_providers=$(for p in "$BASE"/providers/*.yaml; do basename "$p" .yaml; done | tr '\n' ' ')
+  extract_section "$PFILE" rule-providers | tail -n +2 | awk -v gen="$gen_providers" '
+    BEGIN{n=split(gen,a," "); for(i=1;i<=n;i++) seen[a[i]]=1}
+    /^  [A-Za-z0-9_.-]+:/{key=$0; sub(/^  /,"",key); sub(/:.*/,"",key); skip=(key in seen)}
+    !skip{print}
+  ' >> "$OUT"
 fi
 echo "rules:" >> "$OUT"
+echo "  # dz-parental-mulai (rule Control/Game, diperbarui saat Save)" >> "$OUT"
 parental_rules=$(sget parental_rules 1)
 if [ "$parental_rules" = "1" ]; then
 for d in $(uci -q get dzatunnel.main.whitelist); do
@@ -429,7 +441,7 @@ while uci -q get dzatunnel.@device[$idx] >/dev/null; do
       done
     done
     # QUIC ditahan HANYA untuk kategori yang sedang diblokir
-    # (1.35.0-r1): rule lama menolak semua QUIC perangkat
+    # (1.38.0-r1): rule lama menolak semua QUIC perangkat
     # terfilter, jadi YouTube yang blokirnya dilepas tetap
     # offline karena QUIC-nya masih REJECT. Sekarang QUIC
     # kategori terblokir jatuh ke TCP dan kena rule parental,
@@ -457,7 +469,7 @@ if [ "$anti" = "1" ]; then
   done
   echo "  - 'RULE-SET,antiiklan,REJECT'" >> "$OUT"
 fi
-# Adult Block global (1.35.0-r1, diagnosis hardware Farid):
+# Adult Block global (1.38.0-r1, diagnosis hardware Farid):
 # web_porn=1 berlaku untuk semua client, bukan hanya perangkat
 # terfilter. Perangkat bebas dikecualikan lewat Parental-Umum,
 # sama seperti Anti Iklan global. Whitelist di atas tetap menang.
@@ -474,6 +486,7 @@ for b in $(sget bypass ''); do
     *) echo "  - 'DOMAIN-SUFFIX,$b,DIRECT'" >> "$OUT" ;;
   esac
 done
+echo "  # dz-parental-selesai" >> "$OUT"
 # Rule profil asli dipertahankan sesudah rule parental, sebelum MATCH
 # (seperti Nikki). Dulu rule profil dibuang generator sehingga semua
 # trafik, termasuk speedtest, jatuh ke MATCH Parental-Umum -> GLOBAL
@@ -481,13 +494,17 @@ done
 # di Nikki rule profil mengarahkan trafik ke grup jalurnya (46 Mbps).
 # MATCH profil sendiri dibuang, MATCH terakhir tetap Parental-Umum.
 if has_section "$PFILE" rules; then
-  extract_section "$PFILE" rules | tail -n +2 | grep -vE "^[[:space:]]*-[[:space:]]*['\"]?MATCH," >> "$OUT" || true
+  extract_section "$PFILE" rules | tail -n +2 | awk '
+    /# dz-parental-mulai/{skip=1;next}
+    /# dz-parental-selesai/{skip=0;next}
+    !skip{print}
+  ' | grep -vE "^[[:space:]]*-[[:space:]]*['\"]?MATCH," >> "$OUT" || true
 fi
 echo "  - $(sq "MATCH,$(sget final_match Parental-Umum)")" >> "$OUT"
 echo "# === RULE PARENTAL HASIL GENERATOR SELESAI ===" >> "$OUT"
 # Direct-Modem/dialer/akun di config hasil generator mengikuti
 # interface modem terpilih; Direct-WiFi (wlan0) tidak diubah.
-# REJECT di Proxies dihapus (1.35.0-r1): blokir lewat Control.
+# REJECT di Proxies dihapus (1.38.0-r1): blokir lewat Control.
 awk '
   /^  - name: .*Anti Iklan[[:space:]]*$/ {skip=1; next}
   /^  - name: .*18\+[[:space:]]*$/ {skip=1; next}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.35.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.38.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.35.0-r1', 'PKG_VERSION:=1.35.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.38.0-r1', 'PKG_VERSION:=1.38.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -42,5 +42,22 @@ check('installer + LuCI memakai feed/kunci DzaWrt',
       'dzawrt-feed-25.12' in inst and 'dzawrt-signing.pub' in inst
       and 'nikkinikki' not in inst
       and 'ensure_dzawrt_feed' in rpcd and 'dzawrt-feed-25.12' in rpcd)
+init = (PB / 'dzatunnel/files/etc/init.d/dzatunnel').read_text()
+gen = (PB / 'dzatunnel/files/usr/lib/dzatunnel/generate.sh').read_text()
+check('profil final permanen tanpa generate ulang',
+      '# dz-final: 1' in rpcd and 'load_profile_final' in init
+      and 'dz-parental-mulai' in gen and 'cache_file' not in rpcd)
+check('sebab Tes Profil gagal tampil LuCI + log',
+      'test_reason()' in rpcd and 'log_test_failed()' in rpcd
+      and 'Tes Profil gagal: $(test_reason "$test_out")' in rpcd
+      and 'log_test_failed()' in init
+      and 'Reload rejected: profile test failed: $(test_reason' in init
+      and '"$BIN" -t -d "$BASE/run" >/dev/null' not in init)
+js = (PB / 'dzatunnel/files/www/luci-static/resources/view/dzatunnel/overview.js').read_text()
+check('Log Profil khusus terpisah',
+      'PROFILE_LOG' in rpcd and 'profile_log()' in rpcd
+      and 'profile) LOGFILE=$PROFILE_LOG' in rpcd
+      and 'Test Profile failed:' in rpcd
+      and "makeLogSection('profile'" in js and 'Profile Log' in js)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)

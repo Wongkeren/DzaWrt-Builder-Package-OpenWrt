@@ -2,7 +2,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzatunnel
-PKG_VERSION:=1.35.0
+PKG_VERSION:=1.38.0
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=Farid
@@ -48,7 +48,7 @@ endef
 
 define Package/dzatunnel/preinst
 #!/bin/sh
-# DzaTunnel 1.35.0-r1: back up old dzaparental-mihomo data before
+# DzaTunnel 1.38.0-r1: back up old dzaparental-mihomo data before
 # apk replaces files, so settings/profiles/accounts survive the
 # rename to dzatunnel. Restored by post-install/post-upgrade.
 ROOT=$${IPKG_INSTROOT:-}
@@ -65,7 +65,7 @@ endef
 
 define Package/dzatunnel/postinst
 #!/bin/sh
-# 1.35.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# 1.38.0-r1: hanya mihomo milik DzaTunnel (cmdline path
 # dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
 dz_mihomo_pids() {
   for _dzd in $${DZ_PROC:-/proc}/[0-9]*; do
@@ -78,7 +78,7 @@ dz_mihomo_pids() {
   done
 }
 dz_mihomo_running() { [ -n "$$(dz_mihomo_pids)" ]; }
-# Post-install/upgrade dzatunnel 1.35.0-r1.
+# Post-install/upgrade dzatunnel 1.38.0-r1.
 # PENTING: apk menjalankan post-install saat pasang baru dan
 # post-upgrade saat upgrade; keduanya wajib ada supaya seed
 # profil/proxy dan restart rpcd jalan di dua jalur.
@@ -88,7 +88,7 @@ SVC_LOG=$${DZ_SVC_LOG:-$$ROOT/var/log/dzatunnel-service.log}
 mkdir -p "$$(dirname "$$SVC_LOG")" 2>/dev/null
 SEED=$${DZ_SEED:-$$ROOT/usr/lib/dzatunnel/seed.sh}
 # Install/update/upgrade menghentikan proses lama dulu
-# (1.35.0-r1): mihomo/health/rc.common lama dibersihkan,
+# (1.38.0-r1): mihomo/health/rc.common lama dibersihkan,
 # lock basi dihapus, firewall/TUN diturunkan. Tunnel tidak
 # dijalankan lagi otomatis; Save & Apply untuk menjalankan.
 if [ -z "$$ROOT" ]; then
@@ -105,12 +105,12 @@ if [ -z "$$ROOT" ]; then
     kill $$(dz_mihomo_pids) 2>/dev/null
     i=0; while dz_mihomo_running && [ "$$i" -lt 2 ]; do sleep 1; i=$$((i+1)); done
     dz_mihomo_running && kill -9 $$(dz_mihomo_pids) 2>/dev/null
-    printf '%s post-install/upgrade 1.35.0-r1: proses mihomo lama dihentikan dulu\n' "$$(date '+%Y-%m-%d %H:%M:%S')" >> "$$SVC_LOG" 2>/dev/null
+    printf '%s post-install/upgrade 1.38.0-r1: proses mihomo lama dihentikan dulu\n' "$$(date '+%Y-%m-%d %H:%M:%S')" >> "$$SVC_LOG" 2>/dev/null
   fi
   [ -x "$$ROOT/usr/lib/dzatunnel/dnsmasq.sh" ] && "$$ROOT/usr/lib/dzatunnel/dnsmasq.sh" down >/dev/null 2>&1
   [ -x "$$ROOT/usr/lib/dzatunnel/firewall.sh" ] && "$$ROOT/usr/lib/dzatunnel/firewall.sh" down >/dev/null 2>&1
   rm -rf /tmp/dzatunnel-action.lock /tmp/dzatunnel-init.lock /tmp/dzatunnel-stop.lock /tmp/dzatunnel-health.lock /tmp/dzatunnel-delay.lock 2>/dev/null
-  # Instance procd lama + lock rc.common dibersihkan (1.35.0-r1):
+  # Instance procd lama + lock rc.common dibersihkan (1.38.0-r1):
   # tertinggalnya membuat init start menggantung tanpa log.
   timeout -k 1 2 ubus call service delete '{"name":"dzatunnel"}' >/dev/null 2>&1
   timeout -k 1 2 ubus call service delete '{"name":"dzaparental-mihomo"}' >/dev/null 2>&1
@@ -118,7 +118,7 @@ if [ -z "$$ROOT" ]; then
 fi
 
 
-# Migration 1.35.0-r1: restore old dzaparental-mihomo data
+# Migration 1.38.0-r1: restore old dzaparental-mihomo data
 # (backed up by pre-install/pre-upgrade, or still present) into
 # the new dzatunnel paths, then remove the old folders.
 OLD_BASE=$${DZ_OLD_BASE:-$$ROOT/etc/dzaparental-mihomo}
@@ -252,13 +252,13 @@ if [ -z "$$ROOT" ]; then
     while [ "$$i" -lt 5 ]; do pidof rpcd >/dev/null 2>&1 && break; sleep 1; i=$$((i+1)); done
     pidof rpcd >/dev/null 2>&1 || { "$$RPCD_INIT" start >/dev/null 2>&1; sleep 1; }
     if pidof rpcd >/dev/null 2>&1; then
-      printf '%s post-install/upgrade 1.35.0-r1: seed profil/proxy + rpcd di-restart\n' "$$(date '+%Y-%m-%d %H:%M:%S')" >> "$$SVC_LOG" 2>/dev/null
+      printf '%s post-install/upgrade 1.38.0-r1: seed profil/proxy + rpcd di-restart\n' "$$(date '+%Y-%m-%d %H:%M:%S')" >> "$$SVC_LOG" 2>/dev/null
     else
       echo 'WARNING: rpcd is not running. Run /etc/init.d/rpcd restart, then refresh LuCI.'
     fi
   fi
   rm -rf /tmp/dzatunnel-action.lock /tmp/dzatunnel-init.lock /tmp/dzatunnel-stop.lock /tmp/dzatunnel-health.lock /tmp/dzatunnel-delay.lock 2>/dev/null
-  echo 'DzaTunnel 1.35.0-r1 installed. Open LuCI Services > DzaTunnel, select a profile, then Save & Apply.'
+  echo 'DzaTunnel 1.38.0-r1 installed. Open LuCI Services > DzaTunnel, select a profile, then Save & Apply.'
 fi
 exit 0
 endef
