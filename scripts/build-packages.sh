@@ -26,6 +26,17 @@ if [ "${DZAWRT_DRY_RUN:-}" = 1 ]; then
 fi
 umask 022
 
+# Update mihomo otomatis (pola update-apps.py builder STB): sebelum
+# build pilihan yang menyertakan mihomo-meta, cek rilis stable
+# terbaru MetaCubeX; bila lebih baru, versi + hash Makefile naik
+# untuk run ini. Gagal cek = versi tersimpan, run tidak berhenti.
+case "$SELECT" in
+  semua|dzatunnel|mihomo-meta)
+    echo "=== cek update mihomo stable terbaru ==="
+    python3 scripts/update-mihomo.py || true
+    ;;
+esac
+
 # Ulangi tahap jaringan yang gagal sesaat.
 retry() {
   local n=1

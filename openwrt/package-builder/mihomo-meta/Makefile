@@ -6,14 +6,14 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mihomo-meta
 PKG_VERSION:=1.19.35
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
+# Tarball resmi per tag dari codeload.github.com: hash-nya bisa
+# dihitung ulang dari unduhan asli, jadi scripts/update-mihomo.py
+# dapat menaikkan versi + hash otomatis saat rilis stable baru.
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_SUBDIR:=$(PKG_NAME)-$(PKG_VERSION)
-PKG_SOURCE_PROTO:=git
-PKG_SOURCE_URL:=https://github.com/MetaCubeX/mihomo.git
-PKG_SOURCE_VERSION:=v$(PKG_VERSION)
-PKG_MIRROR_HASH:=09bcb460cd46d3bd21aba7b5bad6e420655d196696e36ff3c4b261ece2053df9
+PKG_SOURCE_URL:=https://codeload.github.com/MetaCubeX/mihomo/tar.gz/v$(PKG_VERSION)?
+PKG_HASH:=e12ba99db5c0d551c32d1701e86e06827942c2e87e675570cdcffacc08fa5647
 
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=Farid
@@ -21,7 +21,7 @@ PKG_MAINTAINER:=Farid
 PKG_BUILD_DEPENDS:=golang/host
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+PKG_BUILD_DIR:=$(BUILD_DIR)/mihomo-$(PKG_VERSION)
 PKG_BUILD_TIME:=$(shell date -u -Iseconds)
 
 GO_PKG:=github.com/metacubex/mihomo

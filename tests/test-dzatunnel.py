@@ -24,9 +24,9 @@ check('build: salin, pilihan dzatunnel, ikut semua, dist',
 check('tanpa feed pihak ketiga', 'nikkinikki' not in build and 'src-git nikki' not in build)
 mmk = (PB / 'mihomo-meta/Makefile').read_text()
 check('mihomo-meta dibangun sendiri dari MetaCubeX',
-      'PKG_SOURCE_URL:=https://github.com/MetaCubeX/mihomo.git' in mmk
+      'codeload.github.com/MetaCubeX/mihomo' in mmk
       and 'PROVIDES:=mihomo' in mmk and 'golang/host' in mmk
-      and 'PKG_VERSION:=1.19.35' in mmk and 'PKG_RELEASE:=2' in mmk)
+      and 'PKG_VERSION:=1.19.35' in mmk and 'PKG_RELEASE:=3' in mmk)
 check('build: mihomo-meta disalin + golang + dist',
       'cp -a openwrt/package-builder/mihomo-meta sdk/package/' in build
       and 'feeds install golang' in build

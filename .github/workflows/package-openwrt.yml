@@ -43,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build package OpenWrt ${{ matrix.version }} (patch terbaru terdeteksi otomatis saat Run)
+        env: {GH_TOKEN: '${{ github.token }}'}
         run: bash scripts/build-packages.sh '${{ matrix.version }}' '${{ inputs.package }}'
       # Tanda tangan .apk (25.x) dengan kunci DzaWrt: perangkat yang
       # ditanami keys/dzawrt-signing.pub di /etc/apk/keys/ menerima
