@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.47.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.48.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.47.0-r1', 'PKG_VERSION:=1.47.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.48.0-r1', 'PKG_VERSION:=1.48.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -106,5 +106,23 @@ check('tombol Delete client terdeteksi di Control',
 check('nama Setting Inggris profesional',
       all(n in js for n in ['Core Options','Proxy Settings','General','Controller','Inbound','Geo Data','Custom Config','LAN Clients','Advanced'])
       and 'Mixin Option' not in js and 'Proxy Config' not in js and 'General Config' not in js)
+check('tema warna LuCI mandiri, tema OpenWrt tidak mempengaruhinya',
+      'theme|enum|ocean|ocean,emerald,sunset,violet,rose,amber,teal,midnight,light' in rpcd
+      and "option theme 'ocean'" in cfg
+      and "enumSelect('theme', 'ocean'" in js and 'dzApplyTheme(root' in js
+      and all(f'data-dz-theme="{n}"' in js for n in
+              ['emerald','sunset','violet','rose','amber','teal','midnight','light'])
+      and '.dz-root{background:linear-gradient(160deg,var(--dz-bg1),var(--dz-bg2))!important;color:var(--dz-text)!important' in js
+      and '.dz-root input,.dz-root select,.dz-root textarea{background:var(--dz-input)!important;color:var(--dz-text)!important' in js
+      and 'theme' not in gen and 'banner' not in gen)
+check('Appearance tema bergambar background pilihan banyak + upload + preview',
+      'banner|enum|ocean|none,ocean,night-sky,forest,sunset,christmas,new-year,aurora,galaxy,sakura,desert,volcano,rainbow,beach,mountain,city,neon,coffee,custom' in rpcd
+      and "option banner 'ocean'" in cfg
+      and '🎨 Appearance' in js and 'Banner Background' in js and 'Your own image' in js
+      and 'dzApplyBanner(root' in js and 'bannerPreview' in js
+      and all(n in js for n in ['night-sky','christmas','new-year','aurora','galaxy','sakura','volcano','rainbow','beach','mountain','neon','coffee'])
+      and 'get_banner_image' in rpcd and 'set_banner_image' in rpcd
+      and 'banner-image' in rpcd and 'max 500 KB' in rpcd and '500 * 1024' in js
+      and "uci set dzatunnel.setting.banner=ocean" in rpcd)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)

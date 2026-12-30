@@ -1,5 +1,5 @@
 #!/bin/sh
-# 1.47.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# 1.48.0-r1: hanya mihomo milik DzaTunnel (cmdline path
 # dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
 dz_mihomo_pids() {
   for _dzd in ${DZ_PROC:-/proc}/[0-9]*; do
@@ -42,7 +42,7 @@ DRY=0
 
 say() { printf '%s\n' "$*"; }
 # Install/update/upgrade WAJIB menghentikan proses lama dulu
-# (1.47.0-r1, permintaan Farid): proses mihomo/health dan
+# (1.48.0-r1, permintaan Farid): proses mihomo/health dan
 # rc.common lama yang menggantung dibersihkan sebelum file
 # diganti, supaya tidak menumpuk dengan versi baru.
 stop_old_process() {
@@ -76,10 +76,10 @@ SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 EMBEDDED=""
 for cand in \
   "${EMBEDDED_APK:-}" \
-  "$SELF_DIR/dzatunnel-1.47.0-r1.apk" \
-  "$SELF_DIR/../share/dzatunnel-installer/dzatunnel-1.47.0-r1.apk" \
-  "/usr/share/dzatunnel-installer/dzatunnel-1.47.0-r1.apk" \
-  "/tmp/dzatunnel-1.47.0-r1.apk"; do
+  "$SELF_DIR/dzatunnel-1.48.0-r1.apk" \
+  "$SELF_DIR/../share/dzatunnel-installer/dzatunnel-1.48.0-r1.apk" \
+  "/usr/share/dzatunnel-installer/dzatunnel-1.48.0-r1.apk" \
+  "/tmp/dzatunnel-1.48.0-r1.apk"; do
   [ -n "$cand" ] && [ -f "$cand" ] && { EMBEDDED="$cand"; break; }
 done
 
@@ -100,7 +100,7 @@ case "$arch" in
   aarch64_generic) ;;
   *) say "WARNING: DzaWrt feed currently provides aarch64_generic only (this device: $arch). Mihomo may not be found." ;;
 esac
-say "DzaTunnel 1.47.0-r1 installer - OpenWrt $DISTRIB_RELEASE ($arch)"
+say "DzaTunnel 1.48.0-r1 installer - OpenWrt $DISTRIB_RELEASE ($arch)"
 
 installed() {
   "$APK" info -e "$1" >/dev/null 2>&1
@@ -140,16 +140,16 @@ fi
 
 DZA_INSTALLED=0
 if "$APK" info -e dzatunnel >/dev/null 2>&1; then
-  if [ "$(pkg_version dzatunnel)" = "1.47.0-r1" ]; then
+  if [ "$(pkg_version dzatunnel)" = "1.48.0-r1" ]; then
     DZA_INSTALLED=1
-    say "DzaTunnel 1.47.0-r1 is already installed."
+    say "DzaTunnel 1.48.0-r1 is already installed."
   else
-    say "Updating DzaTunnel $(pkg_version dzatunnel) -> 1.47.0-r1"
-    [ -n "$EMBEDDED" ] || die "dzatunnel-1.47.0-r1.apk not found next to the installer"
+    say "Updating DzaTunnel $(pkg_version dzatunnel) -> 1.48.0-r1"
+    [ -n "$EMBEDDED" ] || die "dzatunnel-1.48.0-r1.apk not found next to the installer"
   fi
 else
-  say "Installing DzaTunnel 1.47.0-r1"
-  [ -n "$EMBEDDED" ] || die "dzatunnel-1.47.0-r1.apk not found next to the installer"
+  say "Installing DzaTunnel 1.48.0-r1"
+  [ -n "$EMBEDDED" ] || die "dzatunnel-1.48.0-r1.apk not found next to the installer"
 fi
 
 # --- feed mihomo: hanya bila ada yang kurang dan belum terdaftar ---
@@ -159,7 +159,7 @@ NEED_FEED=0
 if [ "$META_INSTALLED" = 1 ] || [ "$ALPHA_INSTALLED" = 0 ]; then NEED_FEED=1; fi
 FEED_PRESENT=0
 [ -f "$CUSTOMFEEDS" ] && grep -q "dzawrt-feed-25.12" "$CUSTOMFEEDS" 2>/dev/null && FEED_PRESENT=1
-# 1.47.0-r1: kunci kosong/rusak (download putus) tidak dianggap ada.
+# 1.48.0-r1: kunci kosong/rusak (download putus) tidak dianggap ada.
 key_valid() {
   [ -s "$1" ] || return 1
   grep -q '^-----BEGIN PUBLIC KEY-----' "$1" 2>/dev/null || return 1
@@ -287,6 +287,6 @@ fi
 say "Done. Already installed:$SKIPPED"
 [ -n "$MISSING" ] && say "Installed:$MISSING"
 [ -n "$META_ACTION" ] && say "Installed/updated: $META_ACTION"
-[ "$DZA_INSTALLED" = 0 ] && say "Installed: DzaTunnel 1.47.0-r1"
+[ "$DZA_INSTALLED" = 0 ] && say "Installed: DzaTunnel 1.48.0-r1"
 [ -n "$YACD_ACTION" ] && say "Installed: $YACD_ACTION"
 say "The tunnel was not started. Open LuCI Services > DzaTunnel, select a profile, then Save & Apply."

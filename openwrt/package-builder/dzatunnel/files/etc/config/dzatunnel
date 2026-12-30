@@ -22,6 +22,8 @@ config device
 
 config setting 'setting'
 	option language 'en'
+	option theme 'ocean'
+	option banner 'ocean'
 	option log_level 'info'
 	option modem_interface 'unmodified'
 	option mode 'rule'

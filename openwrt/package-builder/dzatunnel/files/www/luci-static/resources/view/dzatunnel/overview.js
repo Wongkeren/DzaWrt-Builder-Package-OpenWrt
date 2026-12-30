@@ -60,6 +60,8 @@ var callRenameProfile = rpc.declare({ object: 'dzatunnel', method: 'rename_profi
 var callSetProxy = rpc.declare({ object: 'dzatunnel', method: 'set_proxy', params: [ 'content' ] });
 var callSettings = rpc.declare({ object: 'dzatunnel', method: 'get_settings' });
 var callSetSettings = rpc.declare({ object: 'dzatunnel', method: 'set_settings', params: [ 'settings', 'mixin_content' ] });
+var callGetBannerImage = rpc.declare({ object: 'dzatunnel', method: 'get_banner_image' });
+var callSetBannerImage = rpc.declare({ object: 'dzatunnel', method: 'set_banner_image', params: [ 'data' ] });
 
 var CATEGORIES = [ 'youtube', 'tiktok', 'games', 'sosmed', 'streaming', 'whatsapp', 'meta', 'ewallet' ];
 var CAT_LABEL = { youtube: '▶️ YouTube', tiktok: '🎵 TikTok', games: '🎮 Games', sosmed: '📱 Social Media', streaming: '🍿 Streaming', whatsapp: '💬 WhatsApp', meta: '♾️ Meta AI', ewallet: '💳 E-Wallet' };
@@ -76,8 +78,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.47.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.47.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.48.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.48.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -125,7 +127,7 @@ var DZ_ID = {
 	'Tunnel is running.':'Tunnel berjalan.','Tunnel not running. See Service Log.':'Tunnel tidak jalan. Lihat Log Service.',
 	'Direct only':'DIRECT saja','VPN account (Proxy tab)':'Akun VPN (tab Proxy)',
 	'Proxy via modem, Wi-Fi direct':'Proxy lewat modem, Wi-Fi direct','Example':'Contoh',
-	'Language':'Bahasa','Setting':'Pengaturan',
+	'Language':'Bahasa','Setting':'Pengaturan','Theme':'Tema','Color Theme':'Tema Warna','Appearance':'Tampilan','Banner Background':'Background Banner','Your own image':'Gambar sendiri','No banner':'Tanpa banner','Preview':'Pratinjau','Only changes the look of this page.':'Hanya mengubah tampilan halaman ini.','Remove own image':'Hapus gambar sendiri',
 	'Choose Profile':'Pilih Profil','Enable starts the selected profile. Disable stops it.':'Enable menjalankan profil terpilih. Disable menghentikannya.',
 	'Enabling profile…':'Mengaktifkan profil…','Disabling profile…':'Menonaktifkan profil…',
 	'Backend not responding. Refresh the page, or run /etc/init.d/rpcd restart in the terminal.':'Backend tidak merespons. Refresh halaman, atau jalankan /etc/init.d/rpcd restart di terminal.',
@@ -156,6 +158,70 @@ function dzTranslate(root) {
 		for (var c = node.firstChild; c; c = c.nextSibling) walk(c);
 	};
 	walk(root);
+}
+
+/* Color themes (1.48.0-r1): DzaTunnel carries its own colors.
+   The OpenWrt/LuCI theme cannot recolor this page: every surface,
+   text and input color below comes from these variables. */
+var DZ_THEMES = [ 'ocean', 'emerald', 'sunset', 'violet', 'rose', 'amber', 'teal', 'midnight', 'light' ];
+function dzApplyTheme(root, name) {
+	if (!root) return;
+	if (DZ_THEMES.indexOf(name) < 0) name = 'ocean';
+	root.setAttribute('data-dz-theme', name);
+}
+
+/* Pictured banner backgrounds (1.48.0-r1): many built-in scenes
+   drawn with CSS gradients (no heavy assets), plus the user's own
+   uploaded image. Applied as the page + header background, always
+   with DzaTunnel's own colors on top, so the OpenWrt/LuCI theme
+   cannot change it. Appearance only; no rule reads these values. */
+var DZ_BANNERS = [
+	[ 'none', 'No banner', '🚫', '' ],
+	[ 'ocean', 'Ocean', '🌊', 'linear-gradient(180deg,#38bdf8 0%,#0284c7 45%,#0c4a6e 100%)' ],
+	[ 'night-sky', 'Night Sky', '🌙', 'radial-gradient(circle at 82% 22%,#fef9c3 0 6%,transparent 7%),linear-gradient(180deg,#0f172a,#1e3a8a 60%,#312e81)' ],
+	[ 'forest', 'Forest', '🌲', 'linear-gradient(180deg,#bbf7d0 0%,#22c55e 35%,#14532d 100%)' ],
+	[ 'sunset', 'Sunset', '🌇', 'radial-gradient(circle at 50% 72%,#fde68a 0 12%,transparent 13%),linear-gradient(180deg,#7c2d12,#ea580c 55%,#f59e0b)' ],
+	[ 'christmas', 'Christmas', '🎄', 'radial-gradient(circle at 15% 30%,#fff 0 2%,transparent 3%),radial-gradient(circle at 70% 20%,#fff 0 2%,transparent 3%),linear-gradient(180deg,#052e16,#166534 60%,#052e16)' ],
+	[ 'new-year', 'Happy New Year', '🎆', 'radial-gradient(circle at 25% 35%,#f0abfc 0 3%,transparent 8%),radial-gradient(circle at 75% 25%,#67e8f9 0 3%,transparent 8%),linear-gradient(180deg,#020617,#4c1d95)' ],
+	[ 'aurora', 'Aurora', '🌌', 'linear-gradient(115deg,#022c22,#0f766e 35%,#22c55e 55%,#0ea5e9 80%,#1e1b4b)' ],
+	[ 'galaxy', 'Galaxy', '🪐', 'radial-gradient(circle at 68% 40%,#c084fc 0 8%,transparent 20%),linear-gradient(160deg,#020617,#312e81 55%,#701a75)' ],
+	[ 'sakura', 'Sakura', '🌸', 'radial-gradient(circle at 20% 30%,#fbcfe8 0 5%,transparent 10%),radial-gradient(circle at 80% 55%,#f9a8d4 0 5%,transparent 10%),linear-gradient(180deg,#fdf2f8,#f9a8d4 60%,#db2777)' ],
+	[ 'desert', 'Desert', '🏜️', 'radial-gradient(circle at 80% 25%,#fef3c7 0 9%,transparent 10%),linear-gradient(180deg,#fde68a,#f59e0b 55%,#92400e)' ],
+	[ 'volcano', 'Volcano', '🌋', 'linear-gradient(180deg,#1c1917 55%,#7f1d1d 80%,#ea580c)' ],
+	[ 'rainbow', 'Rainbow', '🌈', 'linear-gradient(90deg,#ef4444,#f97316,#eab308,#22c55e,#0ea5e9,#7c3aed,#db2777)' ],
+	[ 'beach', 'Beach', '🏖️', 'linear-gradient(180deg,#7dd3fc 0 55%,#fef3c7 56% 78%,#38bdf8 79%)' ],
+	[ 'mountain', 'Mountain', '⛰️', 'linear-gradient(160deg,#e0f2fe 0%,#64748b 55%,#1e293b 100%)' ],
+	[ 'city', 'City Night', '🌃', 'linear-gradient(180deg,#0f172a 55%,#334155 56%,#f59e0b 130%)' ],
+	[ 'neon', 'Neon', '💜', 'linear-gradient(120deg,#111827,#7c3aed 45%,#db2777 75%,#06b6d4)' ],
+	[ 'coffee', 'Coffee', '☕', 'linear-gradient(160deg,#fef3c7,#d97706 45%,#451a03)' ]
+];
+function dzBannerCss(name, customData) {
+	if (name === 'custom')
+		return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(customData || '')
+			? 'url("' + customData + '")' : '';
+	for (var i = 0; i < DZ_BANNERS.length; i++)
+		if (DZ_BANNERS[i][0] === name) return DZ_BANNERS[i][3];
+	return DZ_BANNERS[1][3];
+}
+function dzApplyBanner(root, name, customData) {
+	if (!root) return;
+	var css = dzBannerCss(name, customData);
+	var head = root.querySelector ? root.querySelector('.dz-head') : null;
+	if (!css) {
+		root.style.removeProperty('background-image');
+		if (head) head.style.removeProperty('background-image');
+		return;
+	}
+	root.style.setProperty('background-image',
+		'linear-gradient(160deg,var(--dz-bg1),var(--dz-bg2)),' + css, 'important');
+	root.style.setProperty('background-size', 'cover', 'important');
+	root.style.setProperty('background-position', 'center', 'important');
+	if (head) {
+		head.style.setProperty('background-image',
+			'linear-gradient(120deg,rgba(2,6,23,.25),rgba(2,6,23,.55)),' + css, 'important');
+		head.style.setProperty('background-size', 'cover', 'important');
+		head.style.setProperty('background-position', 'center', 'important');
+	}
 }
 
 var CSS = [
@@ -256,6 +322,48 @@ var CSS = [
 '@media (max-width:900px){.dz-core{grid-template-columns:repeat(3,minmax(0,1fr))}.dz-corebtns{grid-column:1/-1}.dz-corebtns .dz-btn{flex:1 1 40%}}',
 '@media (max-width:700px){.dz-root{font-size:13px;padding:0}.dz-head{border-radius:14px;padding:12px}.dz-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.dz-big{font-size:12px}.dz-biglabel{white-space:normal}.dz-fields{grid-template-columns:1fr}.dz-row{grid-template-columns:1fr;row-gap:3px;padding:6px 2px}.dz-row>label{text-align:left}.dz-row input[type=checkbox]{justify-self:start;width:22px;height:22px}.dz-profiles{max-height:200px}.dz-editor{min-height:42vh;font-size:12px}.dz-savebar{position:sticky;bottom:0;z-index:20;background:rgba(15,23,42,.08);backdrop-filter:blur(6px);padding:6px;border-radius:14px;justify-content:stretch}.dz-savebar button{flex:1;margin-left:6px;padding:9px 6px}.dz-savebar .dz-apply{flex:2;margin-left:0}.dz-savebar .dz-applydrop{flex:0 0 40px;margin-left:0}.dz-btn{margin:4px 4px 4px 0}.dz-clientinfo{min-width:0}}',
 '@media (max-width:380px){.dz-grid{grid-template-columns:1fr 1fr}.dz-tab{padding:6px 10px;font-size:11px}}',
+'.dz-root{--dz-bg1:#0b1e3a;--dz-bg2:#10294d;--dz-surface:#12294d;--dz-surface2:#0e2140;--dz-input:#0a1a33;--dz-text:#e8f1ff;--dz-muted:#a9bede;--dz-border:#2b4a7a;--dz-a1:#1e3a8a;--dz-a2:#2563eb;--dz-a3:#db2777;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="emerald"]{--dz-bg1:#06231a;--dz-bg2:#0a3524;--dz-surface:#0d3b29;--dz-surface2:#092e20;--dz-input:#06231a;--dz-text:#e6fff3;--dz-muted:#9fd8bb;--dz-border:#1d6a4a;--dz-a1:#065f46;--dz-a2:#059669;--dz-a3:#84cc16;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="sunset"]{--dz-bg1:#2b1005;--dz-bg2:#451a03;--dz-surface:#4a2408;--dz-surface2:#3a1c06;--dz-input:#2b1005;--dz-text:#fff3e6;--dz-muted:#f2c49b;--dz-border:#8a4b16;--dz-a1:#9a3412;--dz-a2:#ea580c;--dz-a3:#db2777;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="violet"]{--dz-bg1:#1e1033;--dz-bg2:#2e1065;--dz-surface:#2a1a4d;--dz-surface2:#21123f;--dz-input:#180b30;--dz-text:#f1eaff;--dz-muted:#c4b5fd;--dz-border:#5b3a9e;--dz-a1:#4c1d95;--dz-a2:#7c3aed;--dz-a3:#db2777;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="rose"]{--dz-bg1:#2b0a18;--dz-bg2:#4c0519;--dz-surface:#451228;--dz-surface2:#380d20;--dz-input:#2b0a18;--dz-text:#ffeef5;--dz-muted:#f9a8c9;--dz-border:#8a2b52;--dz-a1:#881337;--dz-a2:#e11d48;--dz-a3:#f97316;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="amber"]{--dz-bg1:#241a02;--dz-bg2:#3a2a05;--dz-surface:#3d2f0a;--dz-surface2:#2f2407;--dz-input:#241a02;--dz-text:#fff8e1;--dz-muted:#ecd28a;--dz-border:#8a6d1d;--dz-a1:#92400e;--dz-a2:#d97706;--dz-a3:#eab308;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="teal"]{--dz-bg1:#04202b;--dz-bg2:#083344;--dz-surface:#0a3648;--dz-surface2:#072b3a;--dz-input:#04202b;--dz-text:#e6fbff;--dz-muted:#9fd8e8;--dz-border:#166a85;--dz-a1:#155e75;--dz-a2:#0891b2;--dz-a3:#22c55e;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="midnight"]{--dz-bg1:#05070d;--dz-bg2:#0b0f1a;--dz-surface:#111827;--dz-surface2:#0b1220;--dz-input:#05070d;--dz-text:#e5e7eb;--dz-muted:#9ca3af;--dz-border:#374151;--dz-a1:#111827;--dz-a2:#334155;--dz-a3:#0ea5e9;--dz-ok:#4ade80;--dz-bad:#fda4af;color-scheme:dark}',
+'.dz-root[data-dz-theme="light"]{--dz-bg1:#eef4ff;--dz-bg2:#e0ecff;--dz-surface:#ffffff;--dz-surface2:#f1f6ff;--dz-input:#ffffff;--dz-text:#17233b;--dz-muted:#52627d;--dz-border:#b9cbe8;--dz-a1:#2563eb;--dz-a2:#2563eb;--dz-a3:#db2777;--dz-ok:#15803d;--dz-bad:#be123c;color-scheme:light}',
+'.dz-root{background:linear-gradient(160deg,var(--dz-bg1),var(--dz-bg2))!important;color:var(--dz-text)!important;border-radius:16px;padding:10px;box-sizing:border-box}',
+'.dz-root h2,.dz-root h3,.dz-root h4,.dz-root label{color:var(--dz-text)!important}',
+'.dz-head{background:linear-gradient(120deg,var(--dz-a1),var(--dz-a2),var(--dz-a3))!important;color:#fff!important}',
+'.dz-head h2{color:#fff!important}',
+'.dz-card{background:var(--dz-surface)!important;color:var(--dz-text)!important;border-color:var(--dz-border)!important}',
+'.dz-muted{color:var(--dz-muted)!important;opacity:1!important}',
+'.dz-root input,.dz-root select,.dz-root textarea{background:var(--dz-input)!important;color:var(--dz-text)!important;border:1px solid var(--dz-border)!important}',
+'.dz-root input::placeholder,.dz-root textarea::placeholder{color:var(--dz-muted)!important;opacity:1}',
+'.dz-tab{background:var(--dz-surface2)!important;color:var(--dz-text)!important}',
+'.dz-tab.on{background:linear-gradient(120deg,var(--dz-a2),var(--dz-a3))!important;color:#fff!important;border-color:transparent!important}',
+'.dz-toggle,.dz-chip,.dz-profile{color:var(--dz-text)!important;background:var(--dz-surface2)!important}',
+'.dz-toggle.on{background:var(--dz-surface)!important}',
+'.dz-chip.on,.dz-profile.on{color:#fff!important}',
+'.dz-btn.ghost{color:var(--dz-text)!important;background:var(--dz-surface2)!important}',
+'.dz-core{background:var(--dz-surface2)!important;border-color:var(--dz-border)!important;color:var(--dz-text)!important}',
+'.dz-coreval{background:var(--dz-input)!important;border-color:var(--dz-border)!important;color:var(--dz-text)!important}',
+'.dz-coreval.running{color:var(--dz-ok)!important}.dz-coreval.stopped{color:var(--dz-bad)!important}',
+'.dz-profiles{background:var(--dz-surface2)!important;border-color:var(--dz-border)!important}',
+'.dz-savebar button{background:var(--dz-a2)!important;color:#fff!important;border-color:var(--dz-a2)!important}',
+'.dz-savebar .dz-savebtn,.dz-savebar .dz-resetbtn{background:var(--dz-surface2)!important;color:var(--dz-text)!important;border-color:var(--dz-border)!important}',
+'.dz-error{color:var(--dz-text)!important}',
+'.dz-client,.dz-logrow,.dz-row{border-color:var(--dz-border)!important}',
+'.dz-traffic canvas{background:var(--dz-input)!important;border-color:var(--dz-border)!important}',
+'.dz-root a{color:var(--dz-a2)!important}',
+'@media (max-width:700px){.dz-root{padding:6px}}',
+'.dz-banners{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin:6px 0}',
+'.dz-banner{border:2px solid var(--dz-border)!important;background:var(--dz-surface2)!important;color:var(--dz-text)!important;border-radius:12px;padding:5px;cursor:pointer;text-align:left;box-sizing:border-box;transition:all .2s}',
+'.dz-banner:hover{transform:translateY(-2px)}',
+'.dz-banner.on{border-color:var(--dz-a2)!important;box-shadow:0 0 0 3px var(--dz-a2)}',
+'.dz-bannerthumb{height:54px;border-radius:8px;background-size:cover!important;background-position:center!important;display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}',
+'.dz-bannerlabel{font-size:12px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}',
+'.dz-preview{height:110px;border-radius:14px;background-size:cover!important;background-position:center!important;display:flex;flex-direction:column;justify-content:center;padding:12px;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.65);margin:8px 0;box-sizing:border-box}',
+'.dz-preview b{font-size:20px}.dz-preview span{font-size:12px;opacity:.92}',
 '@media (prefers-reduced-motion:reduce){.dz-card,.dz-badge.ok,.dz-head,.dz-loading,.dz-loading::before,.dz-loading::after,.dz-tab.on{animation:none}}'
 ].join('\n');
 
@@ -366,7 +474,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.47.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.48.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -377,12 +485,20 @@ return view.extend({
 		var activeTab = 0;
 		var renderGame = function() {};
 		var root = el('div', { 'class': 'dz-root' });
+		dzApplyTheme(root, (settingsData.settings || {}).theme);
+	var dzSavedBanner = (settingsData.settings || {}).banner || 'ocean';
+	if (dzSavedBanner === 'custom') {
+		callGetBannerImage().then(function(r) {
+			window.__dzBannerCustom = (r && r.data) || '';
+			dzApplyBanner(root, 'custom', window.__dzBannerCustom);
+		}).catch(function() {});
+	} else dzApplyBanner(root, dzSavedBanner, '');
 		if (DZ_LANG === 'id' && window.MutationObserver) { var dzObs = new MutationObserver(function() { dzObs.disconnect(); dzTranslate(root); dzObs.observe(root, { childList: true, subtree: true, characterData: true }); }); dzObs.observe(root, { childList: true, subtree: true, characterData: true }); }
 		root.appendChild(el('style', { type: 'text/css' }, CSS));
 		var head = el('div', { 'class': 'dz-head' });
 		head.appendChild(el('h2', {}, '🛡️ DzaTunnel'));
 		head.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.47.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.48.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -431,7 +547,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.47.0-r1). */
+		   Core Status + tombol sebaris (1.48.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -441,7 +557,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.47.0-r1';
+			coreApp.textContent = st.version || '1.48.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -810,7 +926,7 @@ return view.extend({
 		]), '#f59e0b'));
 		var devBox = el('div', {});
 
-		/* Realtime traffic per client (1.47.0-r1): small YACD-like
+		/* Realtime traffic per client (1.48.0-r1): small YACD-like
 		   graph, history only in /tmp on the router, polled every
 		   3 seconds only while the Control tab is open. */
 		var trafficData = {}, trafficWidgets = [], trafficTimer = null;
@@ -1258,6 +1374,92 @@ return view.extend({
 			settingInputs[key] = function() { return lines(ta.value); };
 			return ta;
 		}
+		/* Appearance (1.48.0-r1): khusus tema — warna + banner
+		   bergambar background, pilihan banyak, upload sendiri,
+		   preview. Hanya tampilan; aturan tidak berubah. */
+		var selectedBanner = sVal('banner', 'ocean');
+		settingInputs.banner = function() { return selectedBanner; };
+		var bannerTiles = {};
+		var bannerPreview = el('div', { 'class': 'dz-preview' }, [
+			el('b', {}, 'DzaTunnel'), el('span', {}, 'Preview')
+		]);
+		function paintBannerPreview() {
+			var css = dzBannerCss(selectedBanner, window.__dzBannerCustom || '');
+			bannerPreview.style.setProperty('background-image',
+				css ? 'linear-gradient(120deg,rgba(2,6,23,.25),rgba(2,6,23,.55)),' + css
+				    : 'linear-gradient(120deg,var(--dz-a1),var(--dz-a2),var(--dz-a3))', 'important');
+			Object.keys(bannerTiles).forEach(function(k) {
+				bannerTiles[k].className = 'dz-banner' + (k === selectedBanner ? ' on' : '');
+			});
+		}
+		function selectBanner(id) {
+			selectedBanner = id;
+			paintBannerPreview();
+			dzApplyBanner(root, id, window.__dzBannerCustom || '');
+		}
+		function bannerTile(id, label, emoji, css, onclick) {
+			var thumb = el('div', { 'class': 'dz-bannerthumb' }, emoji);
+			if (css) thumb.style.setProperty('background-image', css, 'important');
+			var tile = el('button', { 'class': 'dz-banner', type: 'button' }, [
+				thumb, el('div', { 'class': 'dz-bannerlabel' }, label)
+			]);
+			tile.addEventListener('click', function(ev) { ev.preventDefault(); if (onclick) onclick(); else selectBanner(id); });
+			bannerTiles[id] = tile;
+			return tile;
+		}
+		var appearanceBody = el('div', {});
+		appearanceBody.appendChild(note('Only changes the look of this page.'));
+		appearanceBody.appendChild(el('h4', {}, 'Color Theme'));
+		var themeSel = enumSelect('theme', 'ocean', [ [ 'ocean', '🌊 Ocean' ], [ 'emerald', '🌿 Emerald' ], [ 'sunset', '🌇 Sunset' ], [ 'violet', '🔮 Violet' ], [ 'rose', '🌹 Rose' ], [ 'amber', '🌕 Amber' ], [ 'teal', '🦚 Teal' ], [ 'midnight', '🌌 Midnight' ], [ 'light', '☀️ Light' ] ]);
+		themeSel.addEventListener('change', function() { dzApplyTheme(root, themeSel.value); });
+		appearanceBody.appendChild(themeSel);
+		appearanceBody.appendChild(el('h4', {}, 'Banner Background'));
+		var bannerGrid = el('div', { 'class': 'dz-banners' });
+		DZ_BANNERS.forEach(function(b) { bannerGrid.appendChild(bannerTile(b[0], b[1], b[2], b[3])); });
+		var customTile = bannerTile('custom', 'Your own image', '🖼️', '', function() {
+			if (window.__dzBannerCustom) { selectBanner('custom'); return; }
+			callGetBannerImage().then(function(r) {
+				window.__dzBannerCustom = (r && r.data) || '';
+				if (window.__dzBannerCustom) selectBanner('custom');
+				else dzTerm('No own image yet. Upload one below.', 'err');
+			}).catch(function() { dzTerm('No own image yet. Upload one below.', 'err'); });
+		});
+		bannerGrid.appendChild(customTile);
+		appearanceBody.appendChild(bannerGrid);
+		appearanceBody.appendChild(note('Dashboard banner. Own image: JPG/PNG/WebP, ~1200x200, max 500 KB.'));
+		var bannerFile = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' });
+		bannerFile.addEventListener('change', function() {
+			var f = bannerFile.files && bannerFile.files[0];
+			if (!f) return;
+			if ([ 'image/jpeg', 'image/png', 'image/webp' ].indexOf(f.type) < 0) {
+				dzTerm('Own image must be JPG, PNG or WebP.', 'err'); return;
+			}
+			if (f.size > 500 * 1024) {
+				dzTerm('Own image is too large (max 500 KB).', 'err'); return;
+			}
+			var reader = new FileReader();
+			reader.onload = function() {
+				var data = String(reader.result || '');
+				callSetBannerImage(data).then(function(r) {
+					if (r && r.error) { notify(r); return; }
+					window.__dzBannerCustom = data;
+					selectBanner('custom');
+					dzTerm('Own image uploaded. Press SAVE to keep it.', 'ok');
+				}).catch(function() { dzTerm('Upload failed. Nothing changed.', 'err'); });
+			};
+			reader.readAsDataURL(f);
+		});
+		appearanceBody.appendChild(bannerFile);
+		appearanceBody.appendChild(button('🗑️ Remove own image', function() {
+			return callSetBannerImage('').then(function(r) {
+				window.__dzBannerCustom = '';
+				if (selectedBanner === 'custom') selectBanner('ocean');
+				notify(r);
+			});
+		}, '#e11d48', true));
+		appearanceBody.appendChild(el('h4', {}, 'Preview'));
+		appearanceBody.appendChild(bannerPreview);
+		paintBannerPreview();
 		var SETTING_SECTIONS = [
 			[ 'Mixin', [
 				[ 'General', [
@@ -1384,14 +1586,17 @@ return view.extend({
 				[ 'Advanced', [
 					[ 'Routing Mark', function() { return textField('routing_mark', ''); } ]
 				] ]
+			] ],
+			[ 'Appearance', [
+				[ 'Appearance', [], 'Only changes the look of this page.' ]
 			] ]
 		];
 		var mixinArea = area(settingsData.mixin_content || '', 16, 'dz-editor');
 		var settingGroupBar = el('div', { 'class': 'dz-tabs' });
 		var settingGroupPages = [];
 		SETTING_SECTIONS.forEach(function(group, gi) {
-			var gBtn = el('button', { 'class': 'dz-tab' + (gi === 0 ? ' on' : '') }, gi === 0 ? '🧩 Core Options' : '🌐 Proxy Settings');
-			gBtn.style.setProperty('--c', gi === 0 ? '#0ea5e9' : '#0891b2');
+			var gBtn = el('button', { 'class': 'dz-tab' + (gi === 0 ? ' on' : '') }, gi === 0 ? '🧩 Core Options' : (gi === 1 ? '🌐 Proxy Settings' : '🎨 Appearance'));
+			gBtn.style.setProperty('--c', gi === 0 ? '#0ea5e9' : (gi === 1 ? '#0891b2' : '#db2777'));
 			var gPage = el('div', {});
 			var subBar = el('div', { 'class': 'dz-tabs' });
 			var subPages = [];
@@ -1402,6 +1607,7 @@ return view.extend({
 				if (sub[2]) body.appendChild(note(sub[2]));
 				sub[1].forEach(function(field) { body.appendChild(settingRow(field[0], field[1]())); });
 				if (sub[0] === 'Custom Config') body.appendChild(mixinArea);
+				if (sub[0] === 'Appearance') body.appendChild(appearanceBody);
 				var sPage = card(sub[0], body, '#0ea5e9');
 				sBtn.addEventListener('click', function(ev) {
 					ev.preventDefault();
@@ -1606,7 +1812,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.47.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.48.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {
@@ -1644,7 +1850,7 @@ return view.extend({
 		(window.__dzTermQueue || []).forEach(window.__dzTermAdd);
 		window.__dzTermQueue = [];
 		dzTerm(status.running ? '✅ Service running.' : '○ Service stopped.', status.running ? 'ok' : '');
-		root.appendChild(el('div', { 'style': 'text-align:center;padding:14px 0 4px;color:#64748b;font-size:12px' }, 'DzaTunnel by DzaWrt'));
+		root.appendChild(el('div', { 'style': 'text-align:center;padding:14px 0 4px;color:var(--dz-muted);font-size:12px' }, 'DzaTunnel by DzaWrt'));
 		return root;
 	},
 	handleSaveApply: null,
