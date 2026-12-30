@@ -78,8 +78,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.51.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.51.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.52.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.52.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -160,7 +160,7 @@ function dzTranslate(root) {
 	walk(root);
 }
 
-/* Color themes (1.51.0-r1): DzaTunnel carries its own colors.
+/* Color themes (1.52.0-r1): DzaTunnel carries its own colors.
    The OpenWrt/LuCI theme cannot recolor this page: every surface,
    text and input color below comes from these variables. */
 var DZ_THEMES = [ 'ocean', 'emerald', 'sunset', 'violet', 'rose', 'amber', 'teal', 'midnight', 'light' ];
@@ -170,7 +170,7 @@ function dzApplyTheme(root, name) {
 	root.setAttribute('data-dz-theme', name);
 }
 
-/* Pictured banner backgrounds (1.51.0-r1): many built-in scenes
+/* Pictured banner backgrounds (1.52.0-r1): many built-in scenes
    drawn with CSS gradients (no heavy assets), plus the user's own
    uploaded image. Applied as the page + header background, always
    with DzaTunnel's own colors on top, so the OpenWrt/LuCI theme
@@ -343,7 +343,10 @@ var CSS = [
 '.dz-tab.on{background:linear-gradient(120deg,var(--dz-a2),var(--dz-a3))!important;color:#fff!important;border-color:transparent!important}',
 '.dz-toggle,.dz-chip,.dz-profile{color:var(--dz-text)!important;background:var(--dz-surface2)!important}',
 '.dz-toggle.on{background:var(--dz-surface)!important}',
-'.dz-chip.on,.dz-profile.on{color:#fff!important}',
+'.dz-chip{opacity:.68}',
+'.dz-chip.on{opacity:1;background:linear-gradient(120deg,transparent,rgba(0,0,0,.5)),var(--c,#2563eb)!important;color:#fff!important;border:2px solid #fff!important;box-shadow:0 0 0 2px var(--c,#2563eb),0 8px 20px rgba(0,0,0,.45)!important;font-weight:900;text-shadow:0 1px 3px rgba(0,0,0,.55)}',
+'.dz-chip.on::before{content:"✓ "}',
+'.dz-profile.on{background:linear-gradient(90deg,var(--c),rgba(0,0,0,.45))!important;color:#fff!important;font-weight:900}',
 '.dz-btn.ghost{color:var(--dz-text)!important;background:var(--dz-surface2)!important}',
 '.dz-core{background:var(--dz-surface2)!important;border-color:var(--dz-border)!important;color:var(--dz-text)!important}',
 '.dz-coreval{background:var(--dz-input)!important;border-color:var(--dz-border)!important;color:var(--dz-text)!important}',
@@ -364,7 +367,7 @@ var CSS = [
 '.dz-bannerlabel{font-size:12px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}',
 '.dz-preview{height:110px;border-radius:14px;background-size:cover!important;background-position:center!important;display:flex;flex-direction:column;justify-content:center;padding:12px;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.65);margin:8px 0;box-sizing:border-box}',
 '.dz-preview b{font-size:20px}.dz-preview span{font-size:12px;opacity:.92}',
-'/* 1.51.0-r1 UI overhaul: glass panels + side nav, look only */',
+'/* 1.52.0-r1 UI overhaul: glass panels + side nav, look only */',
 '.dz-root{max-width:1180px;border-radius:20px;padding:14px;box-shadow:0 24px 60px rgba(0,0,0,.35)}',
 '.dz-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-radius:18px;padding:18px 20px;border:1px solid rgba(255,255,255,.22);box-shadow:0 18px 44px rgba(0,0,0,.35);min-height:96px;box-sizing:border-box}',
 '.dz-logo{flex:none;width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff;background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(6px)}',
@@ -462,11 +465,11 @@ function toggle(label, checked, color, onchange) {
 }
 function chip(label, checked, color, onchange) {
 	var state = !!checked;
-	var b = el('button', { 'class': 'dz-chip' + (state ? ' on' : '') }, label);
+	var b = el('button', { 'class': 'dz-chip' + (state ? ' on' : ''), 'aria-pressed': state ? 'true' : 'false' }, label);
 	b.style.setProperty('--c', color || '#2563eb');
 	b.addEventListener('click', function(ev) {
 		ev.preventDefault(); state = !state;
-		b.className = 'dz-chip' + (state ? ' on' : '');
+		b.className = 'dz-chip' + (state ? ' on' : ''); b.setAttribute('aria-pressed', state ? 'true' : 'false');
 		if (onchange) onchange(state);
 	});
 	return b;
@@ -501,7 +504,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.51.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.52.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -528,7 +531,7 @@ return view.extend({
 		dzHeadText.appendChild(el('h2', {}, 'DzaTunnel'));
 		head.appendChild(dzHeadText);
 		dzHeadText.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.51.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.52.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -581,7 +584,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.51.0-r1). */
+		   Core Status + tombol sebaris (1.52.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -591,7 +594,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.51.0-r1';
+			coreApp.textContent = st.version || '1.52.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -960,7 +963,7 @@ return view.extend({
 		]), '#f59e0b'));
 		var devBox = el('div', {});
 
-		/* Realtime traffic per client (1.51.0-r1): small YACD-like
+		/* Realtime traffic per client (1.52.0-r1): small YACD-like
 		   graph, history only in /tmp on the router, polled every
 		   3 seconds only while the Control tab is open. */
 		var trafficData = {}, trafficWidgets = [], trafficTimer = null;
@@ -1408,7 +1411,7 @@ return view.extend({
 			settingInputs[key] = function() { return lines(ta.value); };
 			return ta;
 		}
-		/* Appearance (1.51.0-r1): khusus tema — warna + banner
+		/* Appearance (1.52.0-r1): khusus tema — warna + banner
 		   bergambar background, pilihan banyak, upload sendiri,
 		   preview. Hanya tampilan; aturan tidak berubah. */
 		var selectedBanner = sVal('banner', 'ocean');
@@ -1846,7 +1849,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.51.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.52.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {
