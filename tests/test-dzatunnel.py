@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.45.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.46.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.45.0-r1', 'PKG_VERSION:=1.45.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.46.0-r1', 'PKG_VERSION:=1.46.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -100,5 +100,8 @@ check('grafik trafik realtime per client, riwayat /tmp',
       and 'down_history' in rpcd and 'up_history' in rpcd
       and 'trafficWidget(c.ip, false)' in js and 'trafficWidget(d.ip, true)' in js
       and 'callClientTraffic' in js and 'setInterval(pollTraffic, 3000)' in js)
+check('tombol Delete client terdeteksi di Control',
+      'delete_client' in rpcd and 'deleted-clients' in rpcd
+      and 'callDeleteClient' in js and '🗑️ Delete' in js)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)

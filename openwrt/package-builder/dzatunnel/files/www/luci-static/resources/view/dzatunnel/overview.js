@@ -52,6 +52,7 @@ var callSetEnabled = rpc.declare({ object: 'dzatunnel', method: 'set_enabled', p
 var callSetDevices = rpc.declare({ object: 'dzatunnel', method: 'set_devices', params: [ 'devices' ] });
 var callDetectClients = rpc.declare({ object: 'dzatunnel', method: 'detect_clients' });
 var callClientTraffic = rpc.declare({ object: 'dzatunnel', method: 'client_traffic' });
+var callDeleteClient = rpc.declare({ object: 'dzatunnel', method: 'delete_client', params: [ 'ip', 'mac' ] });
 var callSetProfile = rpc.declare({ object: 'dzatunnel', method: 'set_profile', params: [ 'id', 'content' ] });
 var callCreateProfile = rpc.declare({ object: 'dzatunnel', method: 'create_profile', params: [ 'name' ] });
 var callDeleteProfile = rpc.declare({ object: 'dzatunnel', method: 'delete_profile', params: [ 'id' ] });
@@ -75,8 +76,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.45.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.45.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.46.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.46.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -105,7 +106,8 @@ var DZ_ID = {
 	'Device name':'Nama perangkat','Filtered':'Terfilter','Free':'Bebas','Device':'Perangkat','Name':'Nama',
 	'Fixed IP (static DHCP lease)':'IP tetap (lease DHCP statis)','Blocked categories':'Kategori diblokir',
 	'Remove device':'Hapus perangkat','Added':'Sudah ditambahkan','Add':'Tambah','no name':'tanpa nama',
-	'Detected LAN clients':'Client LAN terdeteksi','Detect again':'Deteksi ulang','Add manually':'Tambah manual',
+	'Detected LAN clients':'Client LAN terdeteksi','Detect again':'Deteksi ulang','Add manually':'Tambah manual','Delete':'Hapus',
+	'Client deleted. It will reappear if it becomes active again.':'Client dihapus. Muncul lagi kalau aktif kembali.',
 	'Save control & devices':'Simpan kontrol & perangkat','Save game performance':'Simpan performa game',
 	'New account':'Akun baru','Create account':'Buat akun','VPN Account Editor':'Editor Akun VPN',
 	'Save Account':'Simpan Akun','Delete account':'Hapus akun','Proxy Groups':'Grup Proxy',
@@ -364,7 +366,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.45.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.46.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -380,7 +382,7 @@ return view.extend({
 		var head = el('div', { 'class': 'dz-head' });
 		head.appendChild(el('h2', {}, '🛡️ DzaTunnel'));
 		head.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.45.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.46.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -429,7 +431,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.45.0-r1). */
+		   Core Status + tombol sebaris (1.46.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -439,7 +441,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.45.0-r1';
+			coreApp.textContent = st.version || '1.46.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -808,7 +810,7 @@ return view.extend({
 		]), '#f59e0b'));
 		var devBox = el('div', {});
 
-		/* Realtime traffic per client (1.45.0-r1): small YACD-like
+		/* Realtime traffic per client (1.46.0-r1): small YACD-like
 		   graph, history only in /tmp on the router, polled every
 		   3 seconds only while the Control tab is open. */
 		var trafficData = {}, trafficWidgets = [], trafficTimer = null;
@@ -937,11 +939,20 @@ return view.extend({
 					dzTerm('✅ Client added. Select categories, then save.', 'ok'); pollTraffic();
 				}, '#16a34a', added);
 				if (added) b.disabled = true;
+				var del = button('🗑️ Delete', function() {
+					del.disabled = true;
+					return callDeleteClient(c.ip || '', c.mac || '').then(function(r) {
+						if (r && r.error) { del.disabled = false; showError(r.error); return; }
+						detected = detected.filter(function(x) { return x.ip !== c.ip; });
+						renderDetected();
+						dzTerm('🗑️ Client deleted. It will reappear if it becomes active again.', 'ok');
+					}).catch(function(e) { del.disabled = false; showError('Delete failed: ' + (e && e.message ? e.message : e)); });
+				}, '#e11d48', true);
 				detectedBox.appendChild(el('div', { 'class': 'dz-client' }, [
 					el('div', { 'class': 'dz-clientinfo' }, [
 						el('b', {}, c.name || '(no name)'),
 						el('span', {}, c.ip + (c.mac ? ' · ' + c.mac : '') + (c.source ? ' · ' + c.source : ''))
-					]), trafficWidget(c.ip, false), b
+					]), trafficWidget(c.ip, false), b, del
 				]));
 			});
 		}
@@ -1595,7 +1606,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.45.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.46.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {
