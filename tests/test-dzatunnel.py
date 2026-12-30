@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.48.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.49.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.48.0-r1', 'PKG_VERSION:=1.48.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.49.0-r1', 'PKG_VERSION:=1.49.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -124,5 +124,10 @@ check('Appearance tema bergambar background pilihan banyak + upload + preview',
       and 'get_banner_image' in rpcd and 'set_banner_image' in rpcd
       and 'banner-image' in rpcd and 'max 500 KB' in rpcd and '500 * 1024' in js
       and "uci set dzatunnel.setting.banner=ocean" in rpcd)
+check('rombak UI glass + navigasi samping, aturan tidak berubah',
+      'dz-shell' in js and 'dz-side' in js and 'dz-logo' in js
+      and '.dz-shell{display:grid;grid-template-columns:196px' in js
+      and '@media (max-width:860px){.dz-shell{grid-template-columns:1fr}' in js
+      and 'dzMain.appendChild(settingPage)' in js)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)
