@@ -1,5 +1,5 @@
 #!/bin/sh
-# Firewall / transparent proxy dzatunnel (1.34.0-r1),
+# Firewall / transparent proxy dzatunnel (1.35.0-r1),
 # - : TCP Redirect, UDP TUN. Bukan TUN auto-route
 #   penuh: auto-route mihomo menangkap trafik router sendiri dan
 #   cek curl --interface dari router gagal walau TUN sehat
@@ -54,7 +54,7 @@ policy_up() {
     # TUN dibuat mihomo sesudah start; tunggu sampai muncul
     # ( tun_timeout 30) lalu pasang route tabelnya.
     (
-      # Tutup fd ekstra (1.34.0-r1): waiter ini di-spawn dari
+      # Tutup fd ekstra (1.35.0-r1): waiter ini di-spawn dari
       # init start_service; tanpa ini ia mewarisi fd lock procd
       # rc.common dan start berikutnya menggantung menunggu lock.
       exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
@@ -92,7 +92,7 @@ policy_down() {
   "$IP" -6 route flush table $TPROXY_TABLE 2>/dev/null
   return 0
 }
-# 1.34.0-r1: accept TUN WAJIB di dalam chain inet fw4.
+# 1.35.0-r1: accept TUN WAJIB di dalam chain inet fw4.
 # Accept di tabel sendiri tidak final antar base chain; fw4
 # tetap men-drop forward LAN->TUN (terbukti di hardware Farid:
 # insert manual ke fw4 langsung membuat internet klien jalan).
@@ -131,7 +131,7 @@ fw_up() {
   # Aturan per mode, dibangun seperti .
   nat_rules=""
   mark_rules=""
-  # 1.34.0-r1: semua Setting diterapkan di firewall.
+  # 1.35.0-r1: semua Setting diterapkan di firewall.
   sget() { v=$(uci -q get "dzatunnel.setting.$1"); echo "${v:-$2}"; }
   [ "$(sget lan_proxy_enable 1)" = 1 ] && lan=$(sget lan_interfaces "$lan")
   if [ "$(sget proxy_enable 1)" != 1 ] || [ "$(sget lan_proxy_enable 1)" != 1 ]; then
