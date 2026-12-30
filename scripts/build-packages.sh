@@ -3,7 +3,14 @@
 # Cara pakai: build-packages.sh <versi> <semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental|dzatunnel|mihomo-meta>
 # Dependensi feed wajib feeds-install + dipilih di .config sebelum compile.
 set -euo pipefail
-VERSION="${1:?versi wajib}"; SELECT="${2:-semua}"
+VERSION="${1:?versi wajib}"; SELECT="${2:?pilihan paket wajib, tidak boleh kosong}"
+# Pilihan divalidasi di awal, sebelum unduh SDK: pilihan kosong/salah
+# tidak boleh diam-diam berubah jadi "semua" (run #36 terasa begitu).
+case "$SELECT" in
+  semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental|dzatunnel|mihomo-meta) ;;
+  *) echo "Pilihan paket tidak dikenal: $SELECT"; exit 1;;
+esac
+echo "Pilihan paket yang dibangun: $SELECT (OpenWrt $VERSION)"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 # Matrix workflow statis menyebut patch persis terbaru saat ini
@@ -152,11 +159,12 @@ cd "$ROOT"
 
 mkdir -p dist
 case "$VERSION" in 25.*) ext=apk;; *) ext=ipk;; esac
-find sdk/bin/packages -type f \( \
-  -name "jarviswrt*.$ext" -o -name "dzawrt*.$ext" -o \
-  -name "optimasi-starlink*.$ext" -o -name "luci-app-optimasi-starlink*.$ext" -o \
-  -name "dzaparental*.$ext" -o -name "luci-app-dzaparental*.$ext" -o \
-  -name "dzatunnel*.$ext" -o -name "mihomo-meta*.$ext" \) -exec cp -v {} dist/ \;
+# Hanya paket terpilih yang masuk dist/release: paket lain yang
+# kebetulan ada di sdk/bin/packages (dependensi/sisa) tidak ikut.
+for p in $pkgs; do
+  find sdk/bin/packages -type f \( -name "${p}-*.$ext" -o -name "${p}_*.$ext" \) \
+    -exec cp -v {} dist/ \;
+done
 ls -lh dist
 test "$(find dist -type f | wc -l)" -gt 0
 for p in $pkgs; do ls dist/${p}*.$ext >/dev/null; done

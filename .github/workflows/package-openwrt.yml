@@ -27,6 +27,7 @@ jobs:
     steps:
       - id: pilih
         run: |
+          echo "Pilihan Run: package=${{ inputs.package }} openwrt=${{ inputs.openwrt }}"
           case '${{ inputs.openwrt }}' in
             25) echo 'versions=["25.12.7"]' >> "$GITHUB_OUTPUT" ;;
             24) echo 'versions=["24.10.8"]' >> "$GITHUB_OUTPUT" ;;
@@ -42,7 +43,7 @@ jobs:
         version: ${{ fromJSON(needs.setup.outputs.versions) }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build package OpenWrt ${{ matrix.version }} (patch terbaru terdeteksi otomatis saat Run)
+      - name: Build ${{ inputs.package }} OpenWrt ${{ matrix.version }} (patch terbaru terdeteksi otomatis saat Run)
         env: {GH_TOKEN: '${{ github.token }}'}
         run: bash scripts/build-packages.sh '${{ matrix.version }}' '${{ inputs.package }}'
       # Tanda tangan .apk (25.x) dengan kunci DzaWrt: perangkat yang
