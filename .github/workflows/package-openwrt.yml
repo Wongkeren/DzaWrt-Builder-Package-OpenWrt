@@ -142,6 +142,15 @@ jobs:
         run: |
           V="$(cat dist/version.txt)"
           TITLE="$(bash scripts/release-title.sh '${{ inputs.package }}' "$V")"
+          # Release terbaru ditandai Latest. Saat run keduanya, badge
+          # Latest untuk release 25.x; job 24.x tidak merebutnya walau
+          # selesai belakangan. Run 24 saja: release 24.x yang Latest.
+          RELEASE_LATEST=true
+          case "$V" in
+            25.*) ;;
+            *) [ '${{ inputs.openwrt }}' = "24" ] || RELEASE_LATEST=false ;;
+          esac
+          export RELEASE_LATEST
           bash scripts/publish-latest.sh "package-$V" "$TITLE" dist/notes.md "package-openwrt-$V-" dist/*.$(case "$V" in 25.*) echo apk;; *) echo ipk;; esac) dist/SHA256SUMS.txt
       # Feed DzaWrt: release bertag tetap dzawrt-feed-25.12 yang
       # isinya ditimpa tiap run dzatunnel/semua/mihomo-meta 25.x,

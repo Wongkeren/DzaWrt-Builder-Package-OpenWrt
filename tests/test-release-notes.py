@@ -99,6 +99,17 @@ def main():
         assert title("dzaparental", version) == "dzaparental 1.0-r3"
     publish = (ROOT / "scripts/publish-latest.sh").read_text()
     assert '--title "$TITLE"' in publish and "($stamp WIB)" not in publish
+    # Release terbaru wajib ditandai Latest secara eksplisit, bukan
+    # --latest=false seperti sebelumnya (badge Latest tidak pernah
+    # menempel ke release baru). RELEASE_LATEST=false hanya untuk
+    # job 24.x saat run keduanya, diatur workflow.
+    assert '--latest="$LATEST"' in publish
+    assert '--latest=false' not in publish
+    assert 'LATEST="${RELEASE_LATEST:-true}"' in publish
+    workflow = (ROOT / ".github/workflows/package-openwrt.yml").read_text()
+    assert "export RELEASE_LATEST" in workflow
+    # Feed bertag tetap tidak boleh merebut badge Latest.
+    assert "gh release create dzawrt-feed-25.12 --latest=false" in workflow
 
     print("test-release-notes: OK")
     print("----- contoh catatan (semua, apk) -----")
