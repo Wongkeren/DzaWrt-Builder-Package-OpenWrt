@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# 1.44.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# 1.45.0-r1: hanya mihomo milik DzaTunnel (cmdline path
 # dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
 dz_mihomo_pids() {
   for _dzd in ${DZ_PROC:-/proc}/[0-9]*; do
@@ -32,7 +32,7 @@ SVC_LOG=${DZ_SVC_LOG:-/var/log/dzatunnel-service.log}
 svc_log() {
   printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$SVC_LOG" 2>/dev/null
 }
-# Sebab gagal Tes Profil (1.44.0-r1): baris error mihomo -t
+# Sebab gagal Tes Profil (1.45.0-r1): baris error mihomo -t
 # ditampilkan jelas di LuCI dan Log Service, output penuh
 # tetap disimpan sesudahnya untuk diagnosis.
 test_reason() {
@@ -45,13 +45,13 @@ log_test_failed() {
   svc_log "Profile test output: $1"
 }
 
-# TANPA init-lock/trap sendiri (1.44.0-r1): serialisasi aksi
+# TANPA init-lock/trap sendiri (1.45.0-r1): serialisasi aksi
 # sudah di lock rpcd; lock+ trap EXIT di dalam rc.common
 # membuat aksi init menumpuk/menggantung di hardware (log
 # Farid: start menggantung, tidak ada log start_service).
 # Init : shebang rc.common, USE_PROCD, fungsi
 # start/stop/reload_service saja, procd yang menjalankan.
-# Profil final permanen (1.44.0-r1): file profil itu sendiri
+# Profil final permanen (1.45.0-r1): file profil itu sendiri
 # adalah config final (marker # dz-final: 1). Start/boot/reload
 # menyalinnya ke run/config.yaml tanpa generate lagi. Generate
 # hanya bila profil belum final (sekali, lalu ditulis final).
@@ -78,7 +78,7 @@ load_profile_final() { # $1=profil
 }
 start_service() {
   svc_log "Starting"
-  # Delay start sesudah reboot (1.44.0-r1, permintaan Farid):
+  # Delay start sesudah reboot (1.45.0-r1, permintaan Farid):
   # aktif + restart OpenWrt langsung jalan sendiri, dengan delay
   # yang diatur di LuCI (main.start_delay detik, 0 = langsung).
   # Delay hanya untuk start boot (tanpa flag prepared dari rpcd);
@@ -105,7 +105,7 @@ start_service() {
   BIN=$(find_binary)
   [ -n "$BIN" ] || {
     svc_log "Start failed: Mihomo not found"; ${DZ_DNSMASQ:-/usr/lib/dzatunnel/dnsmasq.sh} down; return 1; }
-  # Cepat (1.44.0-r1): rpcd baru saja generate + uji config
+  # Cepat (1.45.0-r1): rpcd baru saja generate + uji config
   # profil yang sama (flag segar <120 detik), jangan diulang
   # di sini. Boot/reboot tanpa flag tetap generate + uji penuh.
   load_profile_final "$profile" || return 1
@@ -126,7 +126,7 @@ start_service() {
   fw_t0=$(date +%s)
   ${DZ_FIREWALL:-/usr/lib/dzatunnel/firewall.sh} up
   svc_log "Firewall ready"
-  # Procd normal  (1.44.0-r1): instance procd
+  # Procd normal  (1.45.0-r1): instance procd
   # langsung menjalankan binary, health/delay di latar dan
   # tidak memblokir UI. Tanpa respawn supaya Stop terverifikasi
   # tidak menghidupkan lagi proses.
@@ -141,7 +141,7 @@ start_service() {
   procd_set_param stdout 1
   procd_set_param stderr 1
   procd_close_instance
-  # Health sebagai instance procd sendiri (1.44.0-r1), BUKAN
+  # Health sebagai instance procd sendiri (1.45.0-r1), BUKAN
   # spawn latar dari init: proses latar yang di-spawn di dalam
   # start_service mewarisi fd lock procd rc.common, dan anak
   # sleep delay-nya yang yatim memegang lock itu berjam-jam
@@ -156,7 +156,7 @@ start_service() {
   procd_set_param stderr 1
   procd_close_instance
   svc_log "Health check scheduled"
-  # 1.44.0-r1: dnsmasq router dibelokkan ke DNS mihomo
+  # 1.45.0-r1: dnsmasq router dibelokkan ke DNS mihomo
   # sesudah TUN siap (latar, fd ekstra ditutup seperti waiter
   # lain supaya tidak memegang lock procd rc.common).
   ( exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
@@ -174,7 +174,7 @@ reload_service() {
   fi
   BIN=$(find_binary)
   [ -n "$BIN" ] || return 1
-  # Cepat  (1.44.0-r1): rpcd baru saja generate +
+  # Cepat  (1.45.0-r1): rpcd baru saja generate +
   # uji config (flag segar), atau config tidak berubah.
   # Reload cukup PUT ke controller, proses tidak di-restart
   # dan generate/uji tidak diulang.
@@ -209,7 +209,7 @@ stop_service() {
   svc_log "Stopping"
   ${DZ_DNSMASQ:-/usr/lib/dzatunnel/dnsmasq.sh} down
   ${DZ_FIREWALL:-/usr/lib/dzatunnel/firewall.sh} down
-  # 1.44.0-r1: tunggu mihomo benar-benar mati, JANGAN hapus
+  # 1.45.0-r1: tunggu mihomo benar-benar mati, JANGAN hapus
   # link TUN manual. Hapus link saat proses masih hidup membuat
   # instance berikutnya spam "read tun: not pollable".
   if dz_mihomo_running; then
@@ -222,7 +222,7 @@ stop_service() {
   fi
   svc_log "Stopped"
 }
-# TANPA reload trigger (1.44.0-r1): trigger lama membuat procd
+# TANPA reload trigger (1.45.0-r1): trigger lama membuat procd
 # menjalankan init reload pada SETIAP uci commit config ini,
 # menumpuk proses rc.common reload/restart bersamaan dengan
 # aksi LuCI (diagnosis log hardware). Reload sekarang hanya

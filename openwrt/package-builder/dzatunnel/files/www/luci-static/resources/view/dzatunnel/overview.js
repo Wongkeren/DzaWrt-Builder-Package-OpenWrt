@@ -51,6 +51,7 @@ var callResetDefaults = rpc.declare({ object: 'dzatunnel', method: 'reset_defaul
 var callSetEnabled = rpc.declare({ object: 'dzatunnel', method: 'set_enabled', params: [ 'enabled', 'profile' ] });
 var callSetDevices = rpc.declare({ object: 'dzatunnel', method: 'set_devices', params: [ 'devices' ] });
 var callDetectClients = rpc.declare({ object: 'dzatunnel', method: 'detect_clients' });
+var callClientTraffic = rpc.declare({ object: 'dzatunnel', method: 'client_traffic' });
 var callSetProfile = rpc.declare({ object: 'dzatunnel', method: 'set_profile', params: [ 'id', 'content' ] });
 var callCreateProfile = rpc.declare({ object: 'dzatunnel', method: 'create_profile', params: [ 'name' ] });
 var callDeleteProfile = rpc.declare({ object: 'dzatunnel', method: 'delete_profile', params: [ 'id' ] });
@@ -74,8 +75,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.44.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.44.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.45.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.45.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -194,6 +195,7 @@ var CSS = [
 '.dz-profile:hover{background:rgba(128,128,128,.12)}',
 '.dz-profile.on{background:linear-gradient(90deg,var(--c),rgba(128,128,128,.08));color:#fff;font-weight:800}.dz-profile.on .dz-muted{color:#fff;opacity:.92}.dz-profile .dz-check{flex:none;font-weight:900}',
 '.dz-card input,.dz-card select,.dz-card textarea{width:100%;margin:2px 0 5px;box-sizing:border-box;border-radius:7px;padding:5px 7px;min-width:0;font-size:13px}.dz-card label{font-size:11px;font-weight:700;opacity:.8}.dz-client{display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid rgba(128,128,128,.18);flex-wrap:wrap}.dz-clientinfo{flex:1;min-width:170px;overflow-wrap:anywhere}.dz-clientinfo b{font-size:13px}.dz-clientinfo span{display:block;font-size:11px;opacity:.75;font-family:monospace}',
+'.dz-traffic{display:flex;align-items:center;gap:7px;flex:none}.dz-traffic canvas{width:96px;height:28px;border:1px solid rgba(128,128,128,.3);border-radius:6px;background:rgba(128,128,128,.06)}.dz-traffic.big canvas{width:220px;max-width:70vw;height:48px}.dz-rates{font-size:11px;font-weight:800;white-space:nowrap}.dz-rates .dn{color:#2563eb}.dz-rates .up{color:#db2777}.dz-tdetail{font-size:11px;opacity:.85;margin-top:3px;overflow-wrap:anywhere}',
 '.dz-row{display:grid;grid-template-columns:minmax(150px,38%) minmax(0,1fr);align-items:center;column-gap:14px;margin:0;padding:5px 2px;border-bottom:1px solid rgba(128,128,128,.14);box-sizing:border-box}',
 '.dz-row:last-child{border-bottom:0}.dz-row>label{text-align:right;font-size:13px;font-weight:600;opacity:.92;overflow-wrap:anywhere;line-height:1.3}',
 '.dz-row input,.dz-row select,.dz-row textarea{width:100%;min-width:0;margin:0;min-height:32px;box-sizing:border-box}',
@@ -362,7 +364,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.44.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.45.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -378,7 +380,7 @@ return view.extend({
 		var head = el('div', { 'class': 'dz-head' });
 		head.appendChild(el('h2', {}, '🛡️ DzaTunnel'));
 		head.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.44.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.45.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -417,7 +419,7 @@ return view.extend({
 			b.style.setProperty('--c', tab[1]);
 			b.addEventListener('click', function(ev) {
 				ev.preventDefault();
-				activeTab = i; pages.forEach(function(p, j) { p.style.display = i === j ? '' : 'none'; }); if (i === 2) renderGame(); if (i === 1 && !window.__dzDetectedLoaded) { window.__dzDetectedLoaded = true; callDetectClients().then(function(r) { detected = (r && r.clients) || []; renderDetected(); }).catch(function() {}); }
+				activeTab = i; pages.forEach(function(p, j) { p.style.display = i === j ? '' : 'none'; }); if (i === 2) renderGame(); if (i === 1 && window.__dzStartTraffic) window.__dzStartTraffic(); if (i === 1 && !window.__dzDetectedLoaded) { window.__dzDetectedLoaded = true; callDetectClients().then(function(r) { detected = (r && r.clients) || []; renderDetected(); }).catch(function() {}); }
 				tabBtns.forEach(function(x, j) { x.className = 'dz-tab' + (i === j ? ' on' : ''); });
 			});
 			tabBtns.push(b); tabBar.appendChild(b);
@@ -427,7 +429,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.44.0-r1). */
+		   Core Status + tombol sebaris (1.45.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -437,7 +439,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.44.0-r1';
+			coreApp.textContent = st.version || '1.45.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -805,6 +807,75 @@ return view.extend({
 			el('h4', {}, '⛔ Blocklist (one domain per line)'), bl
 		]), '#f59e0b'));
 		var devBox = el('div', {});
+
+		/* Realtime traffic per client (1.45.0-r1): small YACD-like
+		   graph, history only in /tmp on the router, polled every
+		   3 seconds only while the Control tab is open. */
+		var trafficData = {}, trafficWidgets = [], trafficTimer = null;
+		function fmtRate(v) {
+			v = Number(v) || 0;
+			if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB/s';
+			if (v >= 1024) return (v / 1024).toFixed(1) + ' KB/s';
+			return v + ' B/s';
+		}
+		function fmtBytes(v) {
+			v = Number(v) || 0;
+			if (v >= 1073741824) return (v / 1073741824).toFixed(2) + ' GB';
+			if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB';
+			if (v >= 1024) return (v / 1024).toFixed(1) + ' KB';
+			return v + ' B';
+		}
+		function drawSpark(cv, down, up) {
+			var ctx = cv.getContext && cv.getContext('2d'); if (!ctx) return;
+			var W = cv.width, H = cv.height, max = 1, i;
+			(down || []).concat(up || []).forEach(function(v) { if (v > max) max = v; });
+			ctx.clearRect(0, 0, W, H);
+			[ [ down, '#3b82f6' ], [ up, '#ec4899' ] ].forEach(function(s) {
+				var data = s[0] || []; if (data.length < 2) data = [ 0, data[0] || 0 ];
+				ctx.beginPath(); ctx.strokeStyle = s[1]; ctx.lineWidth = 1.6;
+				data.forEach(function(v, j) {
+					var x = j * (W - 2) / (data.length - 1) + 1;
+					var y = H - 2 - (v / max) * (H - 5);
+					if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+				});
+				ctx.stroke();
+			});
+		}
+		function trafficWidget(ip, big) {
+			var cv = el('canvas', { width: big ? 220 : 96, height: big ? 48 : 28 });
+			var rates = el('span', { 'class': 'dz-rates' }, '↓ 0 B/s  ↑ 0 B/s');
+			var detail = big ? el('div', { 'class': 'dz-tdetail' }, 'Download total 0 B · Upload total 0 B · 0 connections') : null;
+			var box = el('div', {}, [ el('div', { 'class': 'dz-traffic' + (big ? ' big' : '') }, [ cv, rates ]) ]);
+			if (detail) box.appendChild(detail);
+			trafficWidgets.push({ ip: ip, cv: cv, rates: rates, detail: detail });
+			return box;
+		}
+		function updateTrafficWidgets() {
+			trafficWidgets = trafficWidgets.filter(function(w) { return document.contains(w.cv); });
+			trafficWidgets.forEach(function(w) {
+				var d = trafficData[w.ip] || {};
+				drawSpark(w.cv, d.down_history || [], d.up_history || []);
+				w.rates.innerHTML = '';
+				w.rates.appendChild(el('span', { 'class': 'dn' }, '↓ ' + fmtRate(d.down_rate)));
+				w.rates.appendChild(document.createTextNode('  '));
+				w.rates.appendChild(el('span', { 'class': 'up' }, '↑ ' + fmtRate(d.up_rate)));
+				if (w.detail) w.detail.textContent = 'Download total ' + fmtBytes(d.down_total)
+					+ ' · Upload total ' + fmtBytes(d.up_total)
+					+ ' · ' + (d.connections || 0) + ' connections';
+			});
+		}
+		function pollTraffic() {
+			if (activeTab !== 1) return;
+			callClientTraffic().then(function(r) {
+				trafficData = {};
+				((r && r.clients) || []).forEach(function(c) { trafficData[c.ip] = c; });
+				updateTrafficWidgets();
+			}).catch(function() {});
+		}
+		function startTrafficPoll() {
+			pollTraffic();
+			if (!trafficTimer) trafficTimer = window.setInterval(pollTraffic, 3000);
+		}
 		function renderDevices() {
 			devBox.innerHTML = '';
 			devices.forEach(function(d, idx) {
@@ -836,6 +907,7 @@ return view.extend({
 						el('div', {}, [ el('label', {}, 'Fixed IP (static DHCP lease)'), ip ]),
 						el('div', {}, [ el('label', {}, 'Mode'), mode ])
 					]),
+					trafficWidget(d.ip, true),
 					el('h4', {}, 'Blocked categories'), cats,
 					button('🗑️ Remove device', function() { devices.splice(idx, 1); devicesDirty = true; renderDevices(); renderGame(); renderDetected(); }, '#e11d48', true)
 				]), '#3b82f6'));
@@ -862,18 +934,20 @@ return view.extend({
 						mode: 'filter', kategori_diblokir: [], performa_game: [] });
 					devicesDirty = true;
 					renderDevices(); renderGame(); renderDetected();
-					dzTerm('✅ Client added. Select categories, then save.', 'ok');
+					dzTerm('✅ Client added. Select categories, then save.', 'ok'); pollTraffic();
 				}, '#16a34a', added);
 				if (added) b.disabled = true;
 				detectedBox.appendChild(el('div', { 'class': 'dz-client' }, [
 					el('div', { 'class': 'dz-clientinfo' }, [
 						el('b', {}, c.name || '(no name)'),
 						el('span', {}, c.ip + (c.mac ? ' · ' + c.mac : '') + (c.source ? ' · ' + c.source : ''))
-					]), b
+					]), trafficWidget(c.ip, false), b
 				]));
 			});
 		}
 		renderDetected();
+		window.__dzStartTraffic = startTrafficPoll;
+		startTrafficPoll();
 		control.appendChild(card('🔎 Detected LAN clients', el('div', {}, [
 			note('LAN clients only. Device rules use a fixed IP; set a static DHCP lease.'),
 			detectedBox,
@@ -1521,7 +1595,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.44.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.45.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {
