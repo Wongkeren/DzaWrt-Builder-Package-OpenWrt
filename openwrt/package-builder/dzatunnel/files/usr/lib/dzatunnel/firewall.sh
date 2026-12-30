@@ -1,5 +1,5 @@
 #!/bin/sh
-# Firewall / transparent proxy dzatunnel (1.33.0-r1),
+# Firewall / transparent proxy dzatunnel (1.34.0-r1),
 # - : TCP Redirect, UDP TUN. Bukan TUN auto-route
 #   penuh: auto-route mihomo menangkap trafik router sendiri dan
 #   cek curl --interface dari router gagal walau TUN sehat
@@ -54,7 +54,7 @@ policy_up() {
     # TUN dibuat mihomo sesudah start; tunggu sampai muncul
     # ( tun_timeout 30) lalu pasang route tabelnya.
     (
-      # Tutup fd ekstra (1.33.0-r1): waiter ini di-spawn dari
+      # Tutup fd ekstra (1.34.0-r1): waiter ini di-spawn dari
       # init start_service; tanpa ini ia mewarisi fd lock procd
       # rc.common dan start berikutnya menggantung menunggu lock.
       exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
@@ -92,7 +92,7 @@ policy_down() {
   "$IP" -6 route flush table $TPROXY_TABLE 2>/dev/null
   return 0
 }
-# 1.33.0-r1: accept TUN WAJIB di dalam chain inet fw4.
+# 1.34.0-r1: accept TUN WAJIB di dalam chain inet fw4.
 # Accept di tabel sendiri tidak final antar base chain; fw4
 # tetap men-drop forward LAN->TUN (terbukti di hardware Farid:
 # insert manual ke fw4 langsung membuat internet klien jalan).
@@ -131,7 +131,7 @@ fw_up() {
   # Aturan per mode, dibangun seperti .
   nat_rules=""
   mark_rules=""
-  # 1.33.0-r1: semua Setting diterapkan di firewall.
+  # 1.34.0-r1: semua Setting diterapkan di firewall.
   sget() { v=$(uci -q get "dzatunnel.setting.$1"); echo "${v:-$2}"; }
   [ "$(sget lan_proxy_enable 1)" = 1 ] && lan=$(sget lan_interfaces "$lan")
   if [ "$(sget proxy_enable 1)" != 1 ] || [ "$(sget lan_proxy_enable 1)" != 1 ]; then
@@ -152,27 +152,35 @@ fw_up() {
   # Bypass alamat privat/reserved/LAN: direct, tidak masuk proxy.
   bypass="ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 224.0.0.0/4, 240.0.0.0/4, 127.0.0.0/8 } return
     ip6 daddr { ::1/128, fe80::/10, fc00::/7, ff00::/8 } return"
+  # Toggle IPv4/IPv6 Proxy Setting diterapkan (dulu dibaca tapi
+  # tidak dipakai): keluarga yang mati tidak masuk tunnel.
+  nfproto=""
+  [ "$v4" = 1 ] && nfproto="ipv4"
+  [ "$v6" = 1 ] && nfproto="${nfproto:+$nfproto, }ipv6"
+  [ -n "$nfproto" ] || nfproto="ipv4"
   if [ "$tcp_mode" = redirect ]; then
     nat_rules="$nat_rules
     $bypass
-    iifname \"$lan\" meta l4proto tcp redirect to :6891"
+    iifname \"$lan\" meta nfproto { $nfproto } meta l4proto tcp redirect to :6891"
   fi
   if [ "$tcp_mode" = tun ]; then
     mark_rules="$mark_rules
-    iifname \"$lan\" meta l4proto tcp meta mark set meta mark and 0xffffe000 or $TUN_MARK counter accept"
+    iifname \"$lan\" meta nfproto { $nfproto } meta l4proto tcp meta mark set meta mark and 0xffffe000 or $TUN_MARK counter accept"
   fi
   if [ "$udp_mode" = tun ]; then
     mark_rules="$mark_rules
-    iifname \"$lan\" meta l4proto udp meta mark set meta mark and 0xffffe000 or $TUN_MARK counter accept"
+    iifname \"$lan\" meta nfproto { $nfproto } meta l4proto udp meta mark set meta mark and 0xffffe000 or $TUN_MARK counter accept"
   fi
   if [ "$tcp_mode" = tproxy ]; then
-    mark_rules="$mark_rules
-    iifname \"$lan\" meta nfproto ipv4 meta l4proto tcp tproxy ip to :6892 meta mark set $TPROXY_MARK
+    [ "$v4" = 1 ] && mark_rules="$mark_rules
+    iifname \"$lan\" meta nfproto ipv4 meta l4proto tcp tproxy ip to :6892 meta mark set $TPROXY_MARK"
+    [ "$v6" = 1 ] && mark_rules="$mark_rules
     iifname \"$lan\" meta nfproto ipv6 meta l4proto tcp tproxy ip6 to :6892 meta mark set $TPROXY_MARK"
   fi
   if [ "$udp_mode" = tproxy ]; then
-    mark_rules="$mark_rules
-    iifname \"$lan\" meta nfproto ipv4 meta l4proto udp tproxy ip to :6892 meta mark set $TPROXY_MARK
+    [ "$v4" = 1 ] && mark_rules="$mark_rules
+    iifname \"$lan\" meta nfproto ipv4 meta l4proto udp tproxy ip to :6892 meta mark set $TPROXY_MARK"
+    [ "$v6" = 1 ] && mark_rules="$mark_rules
     iifname \"$lan\" meta nfproto ipv6 meta l4proto udp tproxy ip6 to :6892 meta mark set $TPROXY_MARK"
   fi
   "$NFT" delete table inet dzatunnel 2>/dev/null

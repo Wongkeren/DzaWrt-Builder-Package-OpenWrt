@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generator profil mihomo dzatunnel (paket uji sandbox) 1.33.0-r1.
+# Generator profil mihomo dzatunnel (paket uji sandbox) 1.34.0-r1.
 # : Proxy sendiri (akun VPN + grup), Profil sendiri
 # (yaml per profil), Setting Mixin + Proxy Config dari UCI
 # dzatunnel.setting diterapkan generator di atas profil.
@@ -80,6 +80,17 @@ profile_dns_sub() { # $1=key
   ' "$PFILE"
 }
 profile_has_dns_sub() { profile_dns_sub "$1" | grep -q .; }
+# Sub-blok profil yang tidak dikelola Setting dipertahankan seperti
+# deep-merge Nikki (yq .*): tun/dns/sniffer profil tidak dibuang
+# seluruhnya, hanya subkey yang dikelola Setting yang diganti.
+profile_extra_sub() { # $1=section $2=managed keys regex
+  awk -v sec="$1" -v managed="$2" '
+    $0 ~ "^" sec ":" {insec=1;next}
+    insec && /^[^[:space:]#]/{insec=0}
+    insec && /^  [a-z0-9-]+:/ {key=$0; sub(/^  /,"",key); sub(/:.*/,"",key); on=(key !~ managed)}
+    on && insec{print}
+  ' "$PFILE"
+}
 
 # 1) Sisa pengaturan profil yang tidak dikelola Setting.
 overwrite_hosts=$(sget overwrite_hosts 0)
@@ -179,6 +190,7 @@ awk -v ow_hosts="$overwrite_hosts" '
   echo "  use-hosts: $(sbool use_hosts 1)"
   echo "  direct-nameserver-follow-policy: $(sbool direct_nameserver_follow_policy 0)"
 } >> "$OUT"
+profile_extra_sub dns '^(enable|cache-algorithm|listen|ipv6|enhanced-mode|fake-ip-range|fake-ip-range6|fake-ip-ttl|fake-ip-filter|fake-ip-filter-mode|respect-rules|prefer-h3|use-system-hosts|use-hosts|direct-nameserver-follow-policy|default-nameserver|nameserver|proxy-server-nameserver|direct-nameserver|nameserver-policy)$' >> "$OUT"
 # Nameserver: dari profil bila overwrite mati dan profil punya,
 # selain itu dari Setting.
 emit_ns() { # $1=yaml key $2=uci key $3=overwrite_key $4=default list
@@ -236,7 +248,19 @@ fi
   # berputar balik masuk TUN (loop). Pilihan modem selalu masuk
   # daftar, termasuk eth0 yang dulu tidak ada.
 } >> "$OUT"
-yaml_list "  " "dns-hijack"
+profile_extra_sub tun '^(enable|device|stack|mtu|gso|gso-max-size|inet4-address|inet6-address|auto-route|auto-detect-interface|strict-route|dns-hijack)$' >> "$OUT"
+# DNS hijack TUN seperti Nikki: overwrite dari Setting (default
+# tcp/udp any:53), selain itu dns-hijack profil dipertahankan.
+# Dulu selalu [] sehingga trafik yang masuk TUN tidak di-hijack.
+if [ "$(sget overwrite_dns_hijack 1)" = "1" ]; then
+  # shellcheck disable=SC2046
+  set -- $(sget dns_hijack 'tcp://any:53 udp://any:53')
+  yaml_list "  " "dns-hijack" "$@"
+elif profile_extra_sub tun '^x$' | grep -q '^  dns-hijack:'; then
+  awk '/^tun:/{t=1;next} t&&/^[^[:space:]#]/{t=0} t&&/^  dns-hijack:/{on=1;print;next} on&&/^  [a-z-]+:/{on=0} on&&t{print}' "$PFILE" >> "$OUT"
+else
+  yaml_list "  " "dns-hijack"
+fi
 {
   # Sniffer
   echo "sniffer:"
@@ -259,6 +283,7 @@ if [ "$(sget overwrite_sniff_by_protocol 1)" = "1" ]; then
   emit_sniff TLS sniff_tls_ports "443 8443"
   emit_sniff QUIC sniff_quic_ports "443 8443"
 fi
+profile_extra_sub sniffer '^(enable|force-dns-mapping|parse-pure-ip|override-destination|sniff)$' >> "$OUT"
 # Mixin File Content pengguna (sudah divalidasi backend).
 if [ -s "$BASE/mixin-content.yaml" ]; then
   echo "# --- Mixin File Content pengguna ---" >> "$OUT"
@@ -305,10 +330,32 @@ else
   fi
   has_section "$PROXY" proxies || { echo "proxy.yaml: bagian proxies: tidak ada" >&2; rm -f "$OUT"; exit 1; }
   extract_section "$PROXY" proxies >> "$OUT"
-  if has_section "$PFILE" proxy-providers; then
-    extract_section "$PFILE" proxy-providers >> "$OUT"
-  elif has_section "$PROXY" proxy-providers; then
-    extract_section "$PROXY" proxy-providers >> "$OUT"
+  # Proxies profil asli ikut dipakai (seperti Nikki), bukan dibuang:
+  # grup profil bisa menunjuk proxy yang hanya ada di profil.
+  # Nama yang sudah ada di proxy.yaml tidak diduplikat.
+  if has_section "$PFILE" proxies; then
+    existing=$(grep -oE '^  - name: .*' "$OUT" | sed 's/^  - name: //' | tr -d "'\"" )
+    extract_section "$PFILE" proxies | tail -n +2 | awk -v existing="$existing" '
+      BEGIN{n=split(existing,a,"\n"); for(i=1;i<=n;i++) seen[a[i]]=1}
+      /^  - name: /{name=$0; sub(/^  - name: /,"",name); gsub(/['"'"'"]/,"",name); skip=(name in seen)}
+      !skip{print}
+    ' >> "$OUT"
+  fi
+  # Proxy-providers profil + proxy.yaml digabung, profil menang
+  # bila nama sama (seperti deep-merge Nikki).
+  if has_section "$PFILE" proxy-providers || has_section "$PROXY" proxy-providers; then
+    echo "proxy-providers:" >> "$OUT"
+    pp_seen=""
+    for ppf in "$PFILE" "$PROXY"; do
+      has_section "$ppf" proxy-providers || continue
+      extract_section "$ppf" proxy-providers | tail -n +2 | awk -v seen="$pp_seen" '
+        BEGIN{n=split(seen,a," "); for(i=1;i<=n;i++) s[a[i]]=1}
+        /^  [A-Za-z0-9_.-]+:/{key=$0; sub(/^  /,"",key); sub(/:.*/,"",key); skip=(key in s); if(!skip) print key > "/dev/stderr"}
+        !skip{print}
+      ' >> "$OUT" 2>/tmp/dz-pp-keys.$$
+      pp_seen="$pp_seen $(cat /tmp/dz-pp-keys.$$ 2>/dev/null | tr '\n' ' ')"
+      rm -f /tmp/dz-pp-keys.$$
+    done
   fi
   if has_section "$PFILE" proxy-groups; then
     extract_section "$PFILE" proxy-groups >> "$OUT"
@@ -382,7 +429,7 @@ while uci -q get dzatunnel.@device[$idx] >/dev/null; do
       done
     done
     # QUIC ditahan HANYA untuk kategori yang sedang diblokir
-    # (1.33.0-r1): rule lama menolak semua QUIC perangkat
+    # (1.34.0-r1): rule lama menolak semua QUIC perangkat
     # terfilter, jadi YouTube yang blokirnya dilepas tetap
     # offline karena QUIC-nya masih REJECT. Sekarang QUIC
     # kategori terblokir jatuh ke TCP dan kena rule parental,
@@ -410,7 +457,7 @@ if [ "$anti" = "1" ]; then
   done
   echo "  - 'RULE-SET,antiiklan,REJECT'" >> "$OUT"
 fi
-# Adult Block global (1.33.0-r1, diagnosis hardware Farid):
+# Adult Block global (1.34.0-r1, diagnosis hardware Farid):
 # web_porn=1 berlaku untuk semua client, bukan hanya perangkat
 # terfilter. Perangkat bebas dikecualikan lewat Parental-Umum,
 # sama seperti Anti Iklan global. Whitelist di atas tetap menang.
@@ -440,7 +487,7 @@ echo "  - $(sq "MATCH,$(sget final_match Parental-Umum)")" >> "$OUT"
 echo "# === RULE PARENTAL HASIL GENERATOR SELESAI ===" >> "$OUT"
 # Direct-Modem/dialer/akun di config hasil generator mengikuti
 # interface modem terpilih; Direct-WiFi (wlan0) tidak diubah.
-# REJECT di Proxies dihapus (1.33.0-r1): blokir lewat Control.
+# REJECT di Proxies dihapus (1.34.0-r1): blokir lewat Control.
 awk '
   /^  - name: .*Anti Iklan[[:space:]]*$/ {skip=1; next}
   /^  - name: .*18\+[[:space:]]*$/ {skip=1; next}
