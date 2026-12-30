@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generator profil mihomo dzatunnel (paket uji sandbox) 1.31.0-r1.
+# Generator profil mihomo dzatunnel (paket uji sandbox) 1.32.0-r1.
 # : Proxy sendiri (akun VPN + grup), Profil sendiri
 # (yaml per profil), Setting Mixin + Proxy Config dari UCI
 # dzatunnel.setting diterapkan generator di atas profil.
@@ -376,7 +376,7 @@ while uci -q get dzatunnel.@device[$idx] >/dev/null; do
       done
     done
     # QUIC ditahan HANYA untuk kategori yang sedang diblokir
-    # (1.31.0-r1): rule lama menolak semua QUIC perangkat
+    # (1.32.0-r1): rule lama menolak semua QUIC perangkat
     # terfilter, jadi YouTube yang blokirnya dilepas tetap
     # offline karena QUIC-nya masih REJECT. Sekarang QUIC
     # kategori terblokir jatuh ke TCP dan kena rule parental,
@@ -404,7 +404,7 @@ if [ "$anti" = "1" ]; then
   done
   echo "  - 'RULE-SET,antiiklan,REJECT'" >> "$OUT"
 fi
-# Adult Block global (1.31.0-r1, diagnosis hardware Farid):
+# Adult Block global (1.32.0-r1, diagnosis hardware Farid):
 # web_porn=1 berlaku untuk semua client, bukan hanya perangkat
 # terfilter. Perangkat bebas dikecualikan lewat Parental-Umum,
 # sama seperti Anti Iklan global. Whitelist di atas tetap menang.
@@ -425,7 +425,7 @@ echo "  - $(sq "MATCH,$(sget final_match Parental-Umum)")" >> "$OUT"
 echo "# === RULE PARENTAL HASIL GENERATOR SELESAI ===" >> "$OUT"
 # Direct-Modem/dialer/akun di config hasil generator mengikuti
 # interface modem terpilih; Direct-WiFi (wlan0) tidak diubah.
-# REJECT di Proxies dihapus (1.31.0-r1): blokir lewat Control.
+# REJECT di Proxies dihapus (1.32.0-r1): blokir lewat Control.
 awk '
   /^  - name: .*Anti Iklan[[:space:]]*$/ {skip=1; next}
   /^  - name: .*18\+[[:space:]]*$/ {skip=1; next}

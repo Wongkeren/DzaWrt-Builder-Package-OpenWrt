@@ -1,5 +1,5 @@
 #!/bin/sh
-# 1.31.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# 1.32.0-r1: hanya mihomo milik DzaTunnel (cmdline path
 # dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
 dz_mihomo_pids() {
   for _dzd in ${DZ_PROC:-/proc}/[0-9]*; do
@@ -63,7 +63,7 @@ svc_log() {
   fi
 }
 
-# Satu lock aksi service (1.31.0-r1). Diagnosis log hardware:
+# Satu lock aksi service (1.32.0-r1). Diagnosis log hardware:
 # proses init running/reload/reload/restart/stop/disable/enable
 # menggantung bersamaan karena tidak ada lock: klik berurutan,
 # health auto-stop, dan trigger reload procd tiap uci commit
@@ -96,14 +96,14 @@ acquire_action_lock() {
   trap 'release_action_lock' EXIT
   return 0
 }
-# Semua panggilan init berbatas waktu (1.31.0-r1): rc.common yang
+# Semua panggilan init berbatas waktu (1.32.0-r1): rc.common yang
 # menggantung tidak boleh menahan rpcd/aksi berikutnya tanpa
 # batas. timeout -k membunuh ash yang menunggu anaknya.
 run_init() {
   timeout -k 2 "${DZ_INIT_TIMEOUT:-8}" "$INIT" "$@"
 }
 # Bersihkan instance procd lama yang tidak jalan sebelum start
-# (1.31.0-r1, diagnosis terminal Farid): instance lama
+# (1.32.0-r1, diagnosis terminal Farid): instance lama
 # running=false exit_code=0 tertinggal, init start menggantung
 # 15 detik tanpa log start_service, ps bersih. Penyebab lock
 # procd rc.common dipegang anak sleep yatim dari health/delay
@@ -127,7 +127,7 @@ clean_stale_instance() {
   rm -f "${DZ_PROCD_LOCK:-/var/lock/procd_dzatunnel.lock}" 2>/dev/null
   svc_log "Starting"
 }
-# Opsi App Config (1.31.0-r1): delay start sesudah reboot +
+# Opsi App Config (1.32.0-r1): delay start sesudah reboot +
 # centang Tes Profil, dikirim UI bersama apply/save.
 save_start_options() {
   sd=$(printf %s "$input" | jsonfilter -e '@.start_delay' 2>/dev/null)
@@ -143,7 +143,7 @@ mark_pending() {
     uci commit dzatunnel
   fi
 }
-#  (1.31.0-r1): generate HANYA sekali saat Save
+#  (1.32.0-r1): generate HANYA sekali saat Save
 # profil/akun/kontrol/setting, hasil config tersimpan di
 # generated/<profil>.yaml. Apply/Restart/Reload/Stop memakai
 # config tersimpan itu tanpa generate/uji ulang, kecuali
@@ -190,7 +190,7 @@ run_health() {
 # instance lama), jadi sesudah init stop+disable periksa proses;
 # bila masih hidup, matikan paksa dan tunggu sampai benar mati.
 hard_stop() {
-  # Sinkron terverifikasi (1.31.0-r1): worker async 1.9/1.10
+  # Sinkron terverifikasi (1.32.0-r1): worker async 1.9/1.10
   # menggantung di init stop di hardware dan rpcd sudah
   # menjawab selesai padahal mihomo masih hidup. stop.sh baru
   # membunuh health/delay + mihomo langsung, terbatas waktu
@@ -371,7 +371,7 @@ apply_rules_now() {
   if command -v curl >/dev/null 2>&1; then
     auth=""
     [ -n "$api_secret" ] && auth="Authorization: Bearer $api_secret"
-    # Tutup koneksi lama + flush cache DNS/fake-ip (1.31.0-r1):
+    # Tutup koneksi lama + flush cache DNS/fake-ip (1.32.0-r1):
     # transisi blokir->lepas tidak boleh menyisakan REJECT,
     # jawaban DNS negatif, atau sesi QUIC lama di cache.
     for ep in "DELETE /connections" "POST /cache/dns/flush" "POST /cache/fakeip/flush"; do
@@ -615,7 +615,7 @@ call)
       fi
       public_ip="$cache_ip"
       if [ $((now_s - cache_at)) -ge 60 ] && command -v curl >/dev/null 2>&1; then
-        # Refresh IP publik di latar (1.31.0-r1): status tidak
+        # Refresh IP publik di latar (1.32.0-r1): status tidak
         # menunggu jaringan, polling UI selesai saat status
         # benar. Cache lama tetap ditampilkan sementara.
         ip_lock=${DZ_PUBLIC_IP_LOCK:-/tmp/dzatunnel-public-ip.lock}
@@ -668,7 +668,7 @@ call)
           case " $cats_active " in *" $k "*) ;; *) cats_active="$cats_active $k";; esac
         done
       fi
-      # 1.31.0-r1: performa game tampil di dashboard untuk semua
+      # 1.32.0-r1: performa game tampil di dashboard untuk semua
       # mode perangkat, sinkron dengan pilihan di tab Game.
       for g in $(uci -q get dzatunnel.@device[$idx].performa_game); do
         case " $perf_active " in *" $g "*) ;; *) perf_active="$perf_active $g";; esac
@@ -687,7 +687,7 @@ call)
     elif [ -n "$profile" ]; then state=stopped
     else state=not_applied; fi
     json_init
-    json_add_string version "1.31.0-r1"
+    json_add_string version "1.32.0-r1"
     json_add_string panel "$(uci -q get dzatunnel.main.panel || echo yacd)"
     json_add_int start_delay "$(uci -q get dzatunnel.main.start_delay | grep -E '^[0-9]+$' || echo 0)"
     json_add_boolean test_profile "$([ "$(uci -q get dzatunnel.main.test_profile)" = "0" ] && echo 0 || echo 1)"
@@ -859,7 +859,7 @@ call)
     fi
     ;;
   set_devices)
-    # 1.31.0-r1: input tanpa daftar devices / gagal parse TIDAK
+    # 1.32.0-r1: input tanpa daftar devices / gagal parse TIDAK
     # boleh menghapus perangkat tersimpan. Validasi penuh dulu,
     # hapus+tulis ulang hanya sesudah semua baris terbukti valid.
     case "$input" in *'"devices"'*) ;; *) err "Invalid devices data. Nothing was saved.";; esac
@@ -1219,7 +1219,7 @@ AEOF
     save_start_options
     svc_log "Applying $profile"
     apply_t0=$(date +%s)
-    # Cepat  (1.31.0-r1): profil sama, sudah
+    # Cepat  (1.32.0-r1): profil sama, sudah
     # ter-apply, tidak ada perubahan pending, tunnel jalan ->
     # tidak perlu generate/uji/restart ulang belasan detik.
     if [ "$(uci -q get dzatunnel.main.profile)" = "$profile" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ] && [ "$(uci -q get dzatunnel.main.pending)" != "1" ] && dz_mihomo_running; then
@@ -1245,7 +1245,7 @@ AEOF
       store_generated "$profile" "$BASE/run/config.yaml"
       gen_secs=$(( $(date +%s) - gen_t0 ))
     fi
-    # Cache uji config  (1.31.0-r1): config hasil
+    # Cache uji config  (1.32.0-r1): config hasil
     # generate yang hash-nya sama dengan yang sudah pernah lolos
     # mihomo -t tidak diuji ulang. Apply lagi dari berhenti
     # kemarin mengulang uji penuh memuat semua rule-provider
@@ -1253,7 +1253,7 @@ AEOF
     cfg_hash=$(md5sum "$BASE/run/config.yaml" 2>/dev/null | awk '{print $1}')
     tested_file="$BASE/run/.tested-hash"
     test_t0=$(date +%s)
-    # Centang Tes Profil (1.31.0-r1, permintaan Farid):
+    # Centang Tes Profil (1.32.0-r1, permintaan Farid):
     # dicentang = profil dicek dulu sebelum service jalan,
     # selalu uji walau config sama; salah = service tidak
     # dijalankan, error tampil. Tidak dicentang = cache uji
@@ -1289,7 +1289,7 @@ AEOF
     uci set dzatunnel.main.applied_at=$(date +%s)
     uci commit dzatunnel
     DZ_INIT_TIMEOUT=3 run_init enable >/dev/null 2>&1
-    # Dari berhenti cukup start, bukan restart (1.31.0-r1):
+    # Dari berhenti cukup start, bukan restart (1.32.0-r1):
     # restart procd menjalankan stop dulu dan menunggu instance
     # lama, itu yang membuat apply lagi tembus 20 detik.
     # Health cukup dijadwalkan init, tidak dobel dari rpcd.
@@ -1344,7 +1344,7 @@ AEOF
     fi
     bin=$(find_binary)
     [ -n "$bin" ] || err "Mihomo binary not found."
-    # Cepat  (1.31.0-r1): Restart hanya me-restart
+    # Cepat  (1.32.0-r1): Restart hanya me-restart
     # proses dengan config yang sudah jalan. Generate + uji
     # config (yang memakan belasan detik memuat semua
     # rule-provider) hanya bila ada perubahan pending atau
@@ -1376,7 +1376,7 @@ AEOF
       err "Choose a profile and Save & Apply first. Nothing is running to reload."
     fi
     dz_mihomo_running || err "Service is not running. Use Save & Apply or Restart Service."
-    # Cepat  (1.31.0-r1): Reload hanya memuat ulang
+    # Cepat  (1.32.0-r1): Reload hanya memuat ulang
     # config lewat controller, proses tidak di-restart.
     # Generate + uji config hanya bila ada perubahan pending;
     # flag prepared membuat init reload tidak mengulanginya.
@@ -1393,7 +1393,7 @@ AEOF
     fi
     printf '%s %s\n' "$profile" "$(date +%s)" > "${DZ_PREPARED:-/tmp/dzatunnel-prepared}" 2>/dev/null
     if run_init reload >>"$SVC_LOG" 2>&1; then
-      # 1.31.0-r1: Reload memasang ulang firewall dari Setting.
+      # 1.32.0-r1: Reload memasang ulang firewall dari Setting.
       [ -x /usr/lib/dzatunnel/firewall.sh ] && /usr/lib/dzatunnel/firewall.sh up >>"$SVC_LOG" 2>&1
       svc_log "Reloaded: $profile"
       uci set dzatunnel.main.pending=0
@@ -1451,7 +1451,7 @@ AEOF
     ok "Dashboard panel: $panel. Open Dashboard to view it."
     ;;
   update_rules)
-    # Async (1.31.0-r1, diagnosis hardware Farid): update rule
+    # Async (1.32.0-r1, diagnosis hardware Farid): update rule
     # lama berjalan sinkron di rpcd, UI timeout padahal file
     # provider terupdate. Sekarang proses jalan di latar dengan
     # lock + file status, rpcd langsung membalas, UI polling
@@ -1730,7 +1730,7 @@ AEOF
       err_detail "Setting tidak lolos uji config gabungan (profil '$test_id' + Setting + rule parental). Setting lama dipertahankan." "$TEST_DETAIL"
     fi
     rm -f "$tmp" "$tmp.spec" "$snap" "$BASE/mixin-content.yaml.bak"
-    # 1.31.0-r1: Setting baru = pending, Save & Apply wajib
+    # 1.32.0-r1: Setting baru = pending, Save & Apply wajib
     # restart + pasang ulang firewall mengikuti Setting.
     uci set dzatunnel.main.pending=1; uci commit dzatunnel
     svc_log "Settings saved"
