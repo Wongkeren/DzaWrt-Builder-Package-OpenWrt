@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generator profil mihomo dzatunnel (paket uji sandbox) 1.32.0-r1.
+# Generator profil mihomo dzatunnel (paket uji sandbox) 1.33.0-r1.
 # : Proxy sendiri (akun VPN + grup), Profil sendiri
 # (yaml per profil), Setting Mixin + Proxy Config dari UCI
 # dzatunnel.setting diterapkan generator di atas profil.
@@ -209,7 +209,7 @@ fi
   echo "  device: $(sq "$(sget tun_device dzatunnel)")"
   echo "  stack: $(sq "$(sget tun_stack system)")"
   echo "  inet4-address: [198.18.0.1/30]"
-  tun_mtu=$(sget tun_mtu 9000); echo "  mtu: $tun_mtu"
+  tun_mtu=$(sget tun_mtu 1500); echo "  mtu: $tun_mtu"
   echo "  gso: $(sbool tun_gso 0)"
   gso_max=$(sget tun_gso_max_size ''); [ -n "$gso_max" ] && echo "  gso-max-size: $gso_max"
   # IPv6 wajib masuk TUN juga: tanpa inet6-address trafik dan
@@ -344,6 +344,12 @@ for p in "$BASE"/providers/*.yaml; do
   n=$(basename "$p" .yaml)
   printf '  %s:\n    type: file\n    behavior: classical\n    path: ./providers/%s.yaml\n' "$n" "$n" >> "$OUT"
 done
+# Rule-providers profil asli dipertahankan (seperti Nikki): tanpa ini
+# rule profil yang menunjuk provider-nya sendiri gagal/dibuang dan
+# semua trafik jatuh ke MATCH Parental-Umum.
+if has_section "$PFILE" rule-providers; then
+  extract_section "$PFILE" rule-providers | tail -n +2 >> "$OUT"
+fi
 echo "rules:" >> "$OUT"
 parental_rules=$(sget parental_rules 1)
 if [ "$parental_rules" = "1" ]; then
@@ -376,7 +382,7 @@ while uci -q get dzatunnel.@device[$idx] >/dev/null; do
       done
     done
     # QUIC ditahan HANYA untuk kategori yang sedang diblokir
-    # (1.32.0-r1): rule lama menolak semua QUIC perangkat
+    # (1.33.0-r1): rule lama menolak semua QUIC perangkat
     # terfilter, jadi YouTube yang blokirnya dilepas tetap
     # offline karena QUIC-nya masih REJECT. Sekarang QUIC
     # kategori terblokir jatuh ke TCP dan kena rule parental,
@@ -404,7 +410,7 @@ if [ "$anti" = "1" ]; then
   done
   echo "  - 'RULE-SET,antiiklan,REJECT'" >> "$OUT"
 fi
-# Adult Block global (1.32.0-r1, diagnosis hardware Farid):
+# Adult Block global (1.33.0-r1, diagnosis hardware Farid):
 # web_porn=1 berlaku untuk semua client, bukan hanya perangkat
 # terfilter. Perangkat bebas dikecualikan lewat Parental-Umum,
 # sama seperti Anti Iklan global. Whitelist di atas tetap menang.
@@ -421,11 +427,20 @@ for b in $(sget bypass ''); do
     *) echo "  - 'DOMAIN-SUFFIX,$b,DIRECT'" >> "$OUT" ;;
   esac
 done
+# Rule profil asli dipertahankan sesudah rule parental, sebelum MATCH
+# (seperti Nikki). Dulu rule profil dibuang generator sehingga semua
+# trafik, termasuk speedtest, jatuh ke MATCH Parental-Umum -> GLOBAL
+# Gabungan round-robin dan sering kena proxy jauh (5-9 Mbps), padahal
+# di Nikki rule profil mengarahkan trafik ke grup jalurnya (46 Mbps).
+# MATCH profil sendiri dibuang, MATCH terakhir tetap Parental-Umum.
+if has_section "$PFILE" rules; then
+  extract_section "$PFILE" rules | tail -n +2 | grep -vE "^[[:space:]]*-[[:space:]]*['\"]?MATCH," >> "$OUT" || true
+fi
 echo "  - $(sq "MATCH,$(sget final_match Parental-Umum)")" >> "$OUT"
 echo "# === RULE PARENTAL HASIL GENERATOR SELESAI ===" >> "$OUT"
 # Direct-Modem/dialer/akun di config hasil generator mengikuti
 # interface modem terpilih; Direct-WiFi (wlan0) tidak diubah.
-# REJECT di Proxies dihapus (1.32.0-r1): blokir lewat Control.
+# REJECT di Proxies dihapus (1.33.0-r1): blokir lewat Control.
 awk '
   /^  - name: .*Anti Iklan[[:space:]]*$/ {skip=1; next}
   /^  - name: .*18\+[[:space:]]*$/ {skip=1; next}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.32.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.33.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.32.0-r1', 'PKG_VERSION:=1.32.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.33.0-r1', 'PKG_VERSION:=1.33.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
