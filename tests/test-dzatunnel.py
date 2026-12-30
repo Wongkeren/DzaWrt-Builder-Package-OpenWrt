@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.50.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.51.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.50.0-r1', 'PKG_VERSION:=1.50.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.51.0-r1', 'PKG_VERSION:=1.51.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -134,5 +134,8 @@ check('ACL rpcd mengizinkan client_traffic/delete_client/banner (trafik tidak 0)
       '"client_traffic"' in acl and '"delete_client"' in acl
       and '"get_banner_image"' in acl and '"set_banner_image"' in acl
       and 'Authorization: Bearer $api_secret' in rpcd)
+check('trafik Dashboard satuan terkecil MB (tanpa KB/B)',
+      'Dashboard smallest unit is MB' in js
+      and "(n / 1048576).toFixed(2) + ' MB'" in js)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)
