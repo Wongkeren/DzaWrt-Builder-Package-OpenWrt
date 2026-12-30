@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generator profil mihomo dzatunnel (paket uji sandbox) 1.38.0-r1.
+# Generator profil mihomo dzatunnel (paket uji sandbox) 1.39.0-r1.
 # : Proxy sendiri (akun VPN + grup), Profil sendiri
 # (yaml per profil), Setting Mixin + Proxy Config dari UCI
 # dzatunnel.setting diterapkan generator di atas profil.
@@ -400,7 +400,7 @@ done
 # semua trafik jatuh ke MATCH Parental-Umum.
 if has_section "$PFILE" rule-providers; then
   # Provider kategori hasil generator tidak diduplikat saat profil
-  # final permanen disimpan ulang (idempoten, 1.38.0-r1).
+  # final permanen disimpan ulang (idempoten, 1.39.0-r1).
   gen_providers=$(for p in "$BASE"/providers/*.yaml; do basename "$p" .yaml; done | tr '\n' ' ')
   extract_section "$PFILE" rule-providers | tail -n +2 | awk -v gen="$gen_providers" '
     BEGIN{n=split(gen,a," "); for(i=1;i<=n;i++) seen[a[i]]=1}
@@ -441,7 +441,7 @@ while uci -q get dzatunnel.@device[$idx] >/dev/null; do
       done
     done
     # QUIC ditahan HANYA untuk kategori yang sedang diblokir
-    # (1.38.0-r1): rule lama menolak semua QUIC perangkat
+    # (1.39.0-r1): rule lama menolak semua QUIC perangkat
     # terfilter, jadi YouTube yang blokirnya dilepas tetap
     # offline karena QUIC-nya masih REJECT. Sekarang QUIC
     # kategori terblokir jatuh ke TCP dan kena rule parental,
@@ -469,7 +469,7 @@ if [ "$anti" = "1" ]; then
   done
   echo "  - 'RULE-SET,antiiklan,REJECT'" >> "$OUT"
 fi
-# Adult Block global (1.38.0-r1, diagnosis hardware Farid):
+# Adult Block global (1.39.0-r1, diagnosis hardware Farid):
 # web_porn=1 berlaku untuk semua client, bukan hanya perangkat
 # terfilter. Perangkat bebas dikecualikan lewat Parental-Umum,
 # sama seperti Anti Iklan global. Whitelist di atas tetap menang.
@@ -504,7 +504,7 @@ echo "  - $(sq "MATCH,$(sget final_match Parental-Umum)")" >> "$OUT"
 echo "# === RULE PARENTAL HASIL GENERATOR SELESAI ===" >> "$OUT"
 # Direct-Modem/dialer/akun di config hasil generator mengikuti
 # interface modem terpilih; Direct-WiFi (wlan0) tidak diubah.
-# REJECT di Proxies dihapus (1.38.0-r1): blokir lewat Control.
+# REJECT di Proxies dihapus (1.39.0-r1): blokir lewat Control.
 awk '
   /^  - name: .*Anti Iklan[[:space:]]*$/ {skip=1; next}
   /^  - name: .*18\+[[:space:]]*$/ {skip=1; next}

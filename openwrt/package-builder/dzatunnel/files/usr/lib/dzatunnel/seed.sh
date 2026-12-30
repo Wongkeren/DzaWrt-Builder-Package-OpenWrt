@@ -1,11 +1,12 @@
 #!/bin/sh
-# Seed profil/proxy/akun bawaan HANYA bila belum ada. Dipanggil
-# post-install, post-upgrade, installer, dan backend LuCI supaya
-# editor tidak pernah kosong sesudah upgrade.
+# Seed profil/proxy/akun bawaan HANYA SEKALI di awal (1.39.0-r1).
+# Sesudah itu milik user sepenuhnya seperti Nikki: bebas edit/hapus,
+# TIDAK dibuat ulang sendiri. Marker .seeded-awal menandainya.
 ROOT=${IPKG_INSTROOT:-}
 BASE=${DZ_BASE:-$ROOT/etc/dzatunnel}
 TPL=${DZ_TEMPLATES:-$ROOT/usr/share/dzatunnel/templates}
 mkdir -p "$BASE/profiles" "$BASE/providers/proxy" "$BASE/run/ui" 2>/dev/null
+if [ ! -f "$BASE/.seeded-awal" ]; then
 for p in contoh; do
   if [ ! -f "$BASE/profiles/$p.yaml" ] && [ -f "$TPL/profiles/$p.yaml" ]; then
     cp "$TPL/profiles/$p.yaml" "$BASE/profiles/$p.yaml"
@@ -41,6 +42,8 @@ for a in account-1 account-2; do
     cp "$TPL/accounts/$a.yaml" "$BASE/providers/proxy/$a.yaml"
   fi
 done
+touch "$BASE/.seeded-awal" 2>/dev/null
+fi
 # Panel pilihan: YACD (default) atau MetaCubeXD. Panel TIDAK dibundel
 # (file kecil); diunduh dari release resmi saat install / cron harian /
 # Update Dashboard. Bila belum ada atau beda pilihan, unduh di latar
