@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.41.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.42.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,11 +11,16 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.41.0-r1', 'PKG_VERSION:=1.41.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.42.0-r1', 'PKG_VERSION:=1.42.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
 check('akun contoh placeholder', all('contoh.invalid' in (tpl/f'accounts/account-{i}.yaml').read_text() for i in (1,2)))
+seed = (PB / 'dzatunnel/files/usr/lib/dzatunnel/seed.sh').read_text()
+check('rule template, tanpa duplikat apk-new',
+      len(list((tpl/'providers').glob('*.yaml'))) == 10
+      and not (PB / 'dzatunnel/files/etc/dzatunnel/providers').exists()
+      and 'providers/*.yaml' in seed and '.apk-new' in mk)
 check('build: salin, pilihan dzatunnel, ikut semua, dist',
       'cp -a openwrt/package-builder/dzatunnel sdk/package/' in build
       and "dzatunnel) pkgs='mihomo-meta dzatunnel';;" in build

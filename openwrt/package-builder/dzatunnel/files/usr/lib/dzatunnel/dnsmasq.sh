@@ -1,5 +1,5 @@
 #!/bin/sh
-# 1.41.0-r1: saat DzaTunnel aktif, dnsmasq router juga
+# 1.42.0-r1: saat DzaTunnel aktif, dnsmasq router juga
 # dibelokkan ke DNS mihomo (127.0.0.1#6453), seperti Nikki,
 # supaya terminal router (apk update, wget) ikut tunnel dan
 # tidak tergantung DNS upstream modem/WiFi yang bisa mati.
