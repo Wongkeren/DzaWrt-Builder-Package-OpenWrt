@@ -1,5 +1,5 @@
 #!/bin/sh
-# 1.42.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# 1.43.0-r1: hanya mihomo milik DzaTunnel (cmdline path
 # dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
 dz_mihomo_pids() {
   for _dzd in ${DZ_PROC:-/proc}/[0-9]*; do
@@ -12,7 +12,7 @@ dz_mihomo_pids() {
   done
 }
 dz_mihomo_running() { [ -n "$(dz_mihomo_pids)" ]; }
-# Update rule provider sehari sekali + manual (1.42.0-r1).
+# Update rule provider sehari sekali + manual (1.43.0-r1).
 # Tanpa regenerate config: file provider yaml diperbarui di tempat,
 # mihomo memuat ulang provider. List lama tidak dirusak: hasil =
 # gabungan list lama + list sumber, tanpa duplikat, urutan lama

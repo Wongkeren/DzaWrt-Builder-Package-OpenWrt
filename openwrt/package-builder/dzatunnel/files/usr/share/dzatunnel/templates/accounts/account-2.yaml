@@ -1,9 +1,18 @@
-# Example account only. Replace server and credentials in LuCI > Services > DzaTunnel > Proxy.
 proxies:
-  - name: Contoh-Trojan-GANTI
-    type: trojan
-    server: contoh.invalid
-    port: 443
-    password: "GANTI"
-    udp: true
-    sni: contoh.invalid
+- name: Mode-SG-tiktok
+  type: vmess
+  server: xxxxxxx
+  port: 443
+  uuid: xxxxxxx
+  alterId: 0
+  cipher: auto
+  skip-cert-verify: true
+  udp: true
+  tls: true
+  servername: xxxxxxx
+  network: ws
+  ws-opts:
+    path: "/vmess-ws"
+    headers:
+      Host: xxxxxxx
+  interface-name: wwan0

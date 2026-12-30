@@ -1,5 +1,5 @@
 #!/bin/sh
-# 1.42.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# 1.43.0-r1: hanya mihomo milik DzaTunnel (cmdline path
 # dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
 dz_mihomo_pids() {
   for _dzd in ${DZ_PROC:-/proc}/[0-9]*; do
@@ -12,7 +12,7 @@ dz_mihomo_pids() {
   done
 }
 dz_mihomo_running() { [ -n "$(dz_mihomo_pids)" ]; }
-# Pemeriksaan kesehatan sesudah tunnel start (1.42.0-r1).
+# Pemeriksaan kesehatan sesudah tunnel start (1.43.0-r1).
 # Cek dipisah: proses, controller 7090, DNS 6453, internet lewat
 # mixed proxy 6890 (socks5h, DNS di-resolve mihomo), dan internet
 # direct dari router. Tunnel hanya dihentikan otomatis bila gagal
@@ -198,7 +198,7 @@ if [ "$passed" != "1" ]; then
   uci set dzatunnel.main.enabled=0
   uci set dzatunnel.main.pending=1
   uci commit dzatunnel
-  # Stop terverifikasi berbatas waktu (1.42.0-r1), bukan
+  # Stop terverifikasi berbatas waktu (1.43.0-r1), bukan
   # init stop/disable tanpa batas yang menggantung menumpuk.
   timeout -k 2 10 "${DZ_STOP_WORKER:-/usr/lib/dzatunnel/stop.sh}" >/dev/null 2>&1
   i=0
