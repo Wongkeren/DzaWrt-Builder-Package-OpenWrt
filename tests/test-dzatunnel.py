@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.52.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.53.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,12 +11,17 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.52.0-r1', 'PKG_VERSION:=1.52.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.53.0-r1', 'PKG_VERSION:=1.53.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
-check('akun contoh placeholder xxxxxxx', all('server: xxxxxxx' in (tpl/f'accounts/account-{i}.yaml').read_text() and 'uuid: xxxxxxx' in (tpl/f'accounts/account-{i}.yaml').read_text() and 'contoh.invalid' not in (tpl/f'accounts/account-{i}.yaml').read_text() for i in (1,2)))
+import re as _re
+check('akun bawaan contoh xxxxx saja, bukan akun asli', all(
+    all(_re.search(rf'{k}: x+$', (tpl/f'accounts/account-{i}.yaml').read_text(), _re.M) for k in ('- name','server','uuid','servername','Host'))
+    and not _re.search(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', (tpl/f'accounts/account-{i}.yaml').read_text())
+    for i in (1,2)))
 seed = (PB / 'dzatunnel/files/usr/lib/dzatunnel/seed.sh').read_text()
+check('seed akun sekali, upgrade tidak menimpa', '.seeded-awal' in seed and '[ ! -f "$BASE/providers/proxy/$a.yaml" ]' in seed)
 check('rule template, tanpa duplikat apk-new',
       len(list((tpl/'providers').glob('*.yaml'))) == 10
       and not (PB / 'dzatunnel/files/etc/dzatunnel/providers').exists()

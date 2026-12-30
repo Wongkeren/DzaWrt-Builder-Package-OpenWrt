@@ -1,18 +1,18 @@
 proxies:
-- name: Mode-SG-tiktok
+- name: xxxxxxxxxxxx
   type: vmess
-  server: xxxxxxx
+  server: xxxxxxxxx
   port: 443
-  uuid: xxxxxxx
+  uuid: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
   alterId: 0
   cipher: auto
   skip-cert-verify: true
   udp: true
   tls: true
-  servername: xxxxxxx
+  servername: xxxxxxxxxxxxxxxxxxxxx
   network: ws
   ws-opts:
     path: "/vmess-ws"
     headers:
-      Host: xxxxxxx
+      Host: xxxxxxxxxxxxxxxxxxxxx
   interface-name: wwan0
