@@ -1,5 +1,5 @@
 #!/bin/sh
-# Seed profil/proxy/akun bawaan HANYA SEKALI di awal (1.39.0-r1).
+# Seed profil/proxy/akun bawaan HANYA SEKALI di awal (1.40.0-r1).
 # Sesudah itu milik user sepenuhnya seperti Nikki: bebas edit/hapus,
 # TIDAK dibuat ulang sendiri. Marker .seeded-awal menandainya.
 ROOT=${IPKG_INSTROOT:-}

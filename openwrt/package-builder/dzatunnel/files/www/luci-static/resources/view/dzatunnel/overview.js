@@ -79,8 +79,8 @@ var DZ_LANG = (function() {
 })();
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.39.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.39.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.40.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.40.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -115,7 +115,7 @@ var DZ_ID = {
 	'Save Account':'Simpan Akun','Delete account':'Hapus akun','Proxy Groups':'Grup Proxy',
 	'Save Proxy Groups':'Simpan Grup Proxy','Profile name':'Nama profil','New profile':'Profil baru',
 	'Create profile':'Buat profil','Profile Editor':'Editor Profil','Save Profile':'Simpan Profil',
-	'Rename':'Ganti nama','Delete profile':'Hapus profil','Automatic (default route)':'Otomatis (default route)',
+	'Rename':'Ganti nama','Delete profile':'Hapus profil','Unmodified':'Tidak diubah','Outbound Interface':'Interface Keluar',
 	'wired':'kabel','Parental Rules':'Rule Parental','hours':'jam','Saving settings…':'Menyimpan Setting…',
 	'Settings saved.':'Setting tersimpan.','Settings applied.':'Setting ter-apply.',
 	'Total lines':'Total baris','Blocked (REJECT)':'Terblokir (REJECT)','Search loaded log…':'Cari di log…',
@@ -356,7 +356,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.39.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.40.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -372,7 +372,7 @@ return view.extend({
 		var head = el('div', { 'class': 'dz-head' });
 		head.appendChild(el('h2', {}, '🛡️ DzaTunnel'));
 		head.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.39.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.40.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -421,7 +421,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.39.0-r1). */
+		   Core Status + tombol sebaris (1.40.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -431,7 +431,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.39.0-r1';
+			coreApp.textContent = st.version || '1.40.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -1159,7 +1159,7 @@ return view.extend({
 					[ 'Mode', function() { return enumSelect('mode', 'rule', [ [ 'rule', 'Rule Mode' ], [ 'global', 'Global Mode' ], [ 'direct', 'Direct Mode' ] ]); } ],
 					[ 'Match Process', function() { return enumSelect('match_process', 'off', [ [ 'off', 'off' ], [ 'strict', 'strict' ], [ 'always', 'always' ] ]); } ],
 					[ 'Outbound Interface', function() { return textField('outbound_interface', ''); } ],
-					[ 'Modem / Upstream Interface', function() { return enumSelect('modem_interface', 'auto', [ [ 'auto', 'Automatic (default route)' ], [ 'usb0', 'usb0 (USB tethering/modem)' ], [ 'wwan0', 'wwan0 (modem)' ], [ 'wlan0', 'wlan0 (Wi-Fi client)' ], [ 'eth0', 'eth0 (wired)' ] ]); } ],
+					[ 'Outbound Interface', function() { return enumSelect('modem_interface', 'unmodified', [ [ 'unmodified', 'Unmodified' ], [ 'usb0', 'usb0 (USB tethering/modem)' ], [ 'wwan0', 'wwan0 (modem)' ], [ 'wlan0', 'wlan0 (Wi-Fi client)' ], [ 'eth0', 'eth0 (wired)' ] ]); } ],
 					[ 'IPv6', function() { return boolSelect('ipv6', true); } ],
 					[ 'Unify Delay', function() { return boolSelect('unify_delay', true); } ],
 					[ 'TCP Concurrent', function() { return boolSelect('tcp_concurrent', true); } ],
@@ -1500,7 +1500,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.39.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.40.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {

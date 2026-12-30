@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.39.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.40.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.39.0-r1', 'PKG_VERSION:=1.39.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.40.0-r1', 'PKG_VERSION:=1.40.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -59,5 +59,17 @@ check('Log Profil khusus terpisah',
       and 'profile) LOGFILE=$PROFILE_LOG' in rpcd
       and 'Test Profile failed:' in rpcd
       and "makeLogSection('profile'" in js and 'Profile Log' in js)
+cfg = (PB / 'dzatunnel/files/etc/config/dzatunnel').read_text()
+check('Outbound Interface default Unmodified seperti Nikki',
+      cfg.count("option modem_interface 'unmodified'") == 2
+      and 'modem_interface|enum|unmodified|unmodified,usb0,wwan0,wlan0,eth0' in rpcd
+      and "'Outbound Interface'" in js and "'Unmodified'" in js
+      and 'Automatic (default route)' not in js
+      and '.migrasi-1.40.0' in mk)
+check('generator tidak timpa interface-name saat unmodified',
+      'detect_default_iface' not in gen
+      and 'unmodified|auto|' in gen
+      and 'cp "$af" "$RUN/providers/proxy/$(basename "$af")"' in gen
+      and '[ "$MODEM_IFACE" = "unmodified" ] || sed -i -E' in gen)
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generator profil mihomo dzatunnel (paket uji sandbox) 1.39.0-r1.
+# Generator profil mihomo dzatunnel (paket uji sandbox) 1.40.0-r1.
 # : Proxy sendiri (akun VPN + grup), Profil sendiri
 # (yaml per profil), Setting Mixin + Proxy Config dari UCI
 # dzatunnel.setting diterapkan generator di atas profil.
@@ -9,21 +9,19 @@ set -u
 BASE=${DZ_BASE:-/etc/dzatunnel}
 RUN=${DZ_RUN:-$BASE/run}
 mkdir -p "$RUN/ui"
-# Interface modem/upstream (1.3.0): pilihan Setting
-# modem_interface (auto/usb0/wwan0/wlan0/eth0). auto = interface
-# default route asli perangkat (di Farid usb0 tethering, bukan
-# wwan0). Profil modem-only, Direct-Modem, dialer proxy, dan akun
-# VPN yang interface-name-nya usb0/wwan0 mengikuti pilihan ini,
-# tidak dikunci wwan0.
-detect_default_iface() {
-  ip route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}'
-}
+# Outbound Interface (1.40.0-r1, seperti Nikki): default
+# unmodified = generator TIDAK menimpa interface-name profil,
+# Direct-Modem/dialer, maupun akun VPN; jalur persis seperti
+# ditulis user (mis. akun wwan0 tetap keluar modem). auto lama
+# diperlakukan unmodified: dulu auto mengambil default route
+# pertama (wlan0 metric 10) lalu mengganti wwan0 jadi wlan0,
+# speedtest ketahan di WiFi. Hanya pilihan eksplisit
+# usb0/wwan0/wlan0/eth0 yang mengarahkan interface-name
+# usb0/wwan0 ke pilihan itu.
 MODEM_IFACE=${DZ_MODEM_INTERFACE:-$(uci -q get dzatunnel.setting.modem_interface)}
 case "$MODEM_IFACE" in
-  auto|'') MODEM_IFACE=$(detect_default_iface) ;;
-esac
-case "$MODEM_IFACE" in
-  ''|*[!A-Za-z0-9_.-]*) MODEM_IFACE=usb0 ;;
+  unmodified|auto|'') MODEM_IFACE=unmodified ;;
+  *[!A-Za-z0-9_.-]*) MODEM_IFACE=unmodified ;;
 esac
 # Provider kategori disalin (bukan symlink) supaya salinan akun
 # proxy bisa diarahkan interface modemnya tanpa mengubah file
@@ -37,7 +35,11 @@ for pf in "$BASE"/providers/*.yaml; do
 done
 for af in "$BASE"/providers/proxy/*.yaml; do
   [ -f "$af" ] || continue
-  sed -E "s/^([[:space:]]*interface-name:[[:space:]]*)['\"]?(usb0|wwan0)['\"]?[[:space:]]*$/\1$MODEM_IFACE/" "$af" > "$RUN/providers/proxy/$(basename "$af")"
+  if [ "$MODEM_IFACE" = "unmodified" ]; then
+    cp "$af" "$RUN/providers/proxy/$(basename "$af")"
+  else
+    sed -E "s/^([[:space:]]*interface-name:[[:space:]]*)['\"]?(usb0|wwan0)['\"]?[[:space:]]*$/\1$MODEM_IFACE/" "$af" > "$RUN/providers/proxy/$(basename "$af")"
+  fi
   chmod 600 "$RUN/providers/proxy/$(basename "$af")" 2>/dev/null
 done
 OUT=$RUN/config.yaml.tmp
@@ -125,6 +127,9 @@ awk -v ow_hosts="$overwrite_hosts" '
   echo "tcp-concurrent: $(sbool tcp_concurrent 1)"
   echo "find-process-mode: $(sq "$(sget match_process off)")"
   outbound=$(sget outbound_interface '')
+  # Unmodified: interface-name atas profil user dipertahankan
+  # persis; hanya outbound_interface eksplisit yang menimpanya.
+  [ -n "$outbound" ] || outbound=$(sed -n "s/^interface-name:[[:space:]]*['\"]\{0,1\}\([A-Za-z0-9_.-]*\).*/\1/p" "$PFILE" | head -1)
   [ -n "$outbound" ] && echo "interface-name: $(sq "$outbound")"
   echo "disable-keep-alive: $(sbool disable_tcp_keep_alive 1)"
   echo "keep-alive-idle: $(sget tcp_keep_alive_idle 600)"
@@ -400,7 +405,7 @@ done
 # semua trafik jatuh ke MATCH Parental-Umum.
 if has_section "$PFILE" rule-providers; then
   # Provider kategori hasil generator tidak diduplikat saat profil
-  # final permanen disimpan ulang (idempoten, 1.39.0-r1).
+  # final permanen disimpan ulang (idempoten, 1.40.0-r1).
   gen_providers=$(for p in "$BASE"/providers/*.yaml; do basename "$p" .yaml; done | tr '\n' ' ')
   extract_section "$PFILE" rule-providers | tail -n +2 | awk -v gen="$gen_providers" '
     BEGIN{n=split(gen,a," "); for(i=1;i<=n;i++) seen[a[i]]=1}
@@ -441,7 +446,7 @@ while uci -q get dzatunnel.@device[$idx] >/dev/null; do
       done
     done
     # QUIC ditahan HANYA untuk kategori yang sedang diblokir
-    # (1.39.0-r1): rule lama menolak semua QUIC perangkat
+    # (1.40.0-r1): rule lama menolak semua QUIC perangkat
     # terfilter, jadi YouTube yang blokirnya dilepas tetap
     # offline karena QUIC-nya masih REJECT. Sekarang QUIC
     # kategori terblokir jatuh ke TCP dan kena rule parental,
@@ -469,7 +474,7 @@ if [ "$anti" = "1" ]; then
   done
   echo "  - 'RULE-SET,antiiklan,REJECT'" >> "$OUT"
 fi
-# Adult Block global (1.39.0-r1, diagnosis hardware Farid):
+# Adult Block global (1.40.0-r1, diagnosis hardware Farid):
 # web_porn=1 berlaku untuk semua client, bukan hanya perangkat
 # terfilter. Perangkat bebas dikecualikan lewat Parental-Umum,
 # sama seperti Anti Iklan global. Whitelist di atas tetap menang.
@@ -502,9 +507,10 @@ if has_section "$PFILE" rules; then
 fi
 echo "  - $(sq "MATCH,$(sget final_match Parental-Umum)")" >> "$OUT"
 echo "# === RULE PARENTAL HASIL GENERATOR SELESAI ===" >> "$OUT"
-# Direct-Modem/dialer/akun di config hasil generator mengikuti
-# interface modem terpilih; Direct-WiFi (wlan0) tidak diubah.
-# REJECT di Proxies dihapus (1.39.0-r1): blokir lewat Control.
+# Unmodified (default): interface-name profil/akun tidak diubah
+# sama sekali. Pilihan eksplisit: Direct-Modem/dialer/akun
+# mengikuti interface terpilih; Direct-WiFi (wlan0) tidak diubah.
+# REJECT di Proxies dihapus (1.40.0-r1): blokir lewat Control.
 awk '
   /^  - name: .*Anti Iklan[[:space:]]*$/ {skip=1; next}
   /^  - name: .*18\+[[:space:]]*$/ {skip=1; next}
@@ -513,6 +519,6 @@ awk '
   !skip {print}
 ' "$OUT" > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
 sed -i -E '/^[[:space:]]*-[[:space:]]*REJECT[[:space:]]*$/d; s/, REJECT\]/]/g; s/\[REJECT, /[/g' "$OUT"
-sed -i -E "s/^([[:space:]]*interface-name:[[:space:]]*)['\"]?(usb0|wwan0)['\"]?[[:space:]]*$/\1$MODEM_IFACE/" "$OUT"
+[ "$MODEM_IFACE" = "unmodified" ] || sed -i -E "s/^([[:space:]]*interface-name:[[:space:]]*)['\"]?(usb0|wwan0)['\"]?[[:space:]]*$/\1$MODEM_IFACE/" "$OUT"
 mv "$OUT" "$RUN/config.yaml"
-echo "Profil '$profile' (mode $mode) ditulis ke $RUN/config.yaml (interface modem=$MODEM_IFACE)"
+echo "Profil '$profile' (mode $mode) ditulis ke $RUN/config.yaml (outbound interface=$MODEM_IFACE)"
