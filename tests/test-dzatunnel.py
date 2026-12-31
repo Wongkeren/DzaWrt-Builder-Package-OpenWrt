@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.55.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.56.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.55.0-r1', 'PKG_VERSION:=1.55.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.56.0-r1', 'PKG_VERSION:=1.56.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -108,6 +108,7 @@ check('grafik trafik realtime per client, riwayat /tmp',
 check('tombol Delete client terdeteksi di Control',
       'delete_client' in rpcd and 'deleted-clients' in rpcd
       and 'callDeleteClient' in js and '🗑️ Delete' in js)
+check('auto-detect IP+MAC+trafik 1.56', 'traffic_ips' in rpcd and 'sourceIP' in rpcd and 'already added in Control' in rpcd)
 check('nama Setting Inggris profesional',
       all(n in js for n in ['Core Options','Proxy Settings','General','Controller','Inbound','Geo Data','Custom Config','LAN Clients','Advanced'])
       and 'Mixin Option' not in js and 'Proxy Config' not in js and 'General Config' not in js)
@@ -134,7 +135,7 @@ check('rombak UI glass + navigasi samping, aturan tidak berubah',
       and '.dz-shell{display:grid;grid-template-columns:196px' in js
       and '@media (max-width:860px){.dz-shell{grid-template-columns:1fr}' in js
       and 'dzMain.appendChild(settingPage)' in js)
-check('UI HP rapi 1.55: logo SVG kiri, badge wrap, tanpa overflow',
+check('UI HP rapi 1.56: logo SVG kiri, badge wrap, tanpa overflow',
       'dzLogo.innerHTML' in js and '<svg viewBox=' in js
       and 'max-width:min(1180px,100%)' in js and 'overflow-x:hidden' in js
       and '.dz-badges{flex:1 1 100%;order:3' in js

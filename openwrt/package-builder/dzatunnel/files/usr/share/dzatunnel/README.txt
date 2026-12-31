@@ -1,3 +1,3 @@
-DzaTunnel 1.55.0-r1
+DzaTunnel 1.56.0-r1
 Parental control with built-in Mihomo rules.
 Open LuCI > Services > DzaTunnel, select a profile, then Save & Apply.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 1.55.0-r1: hanya mihomo milik DzaTunnel (cmdline path
+# 1.56.0-r1: hanya mihomo milik DzaTunnel (cmdline path
 # dzatunnel/dzaparental-mihomo lama). Nikki/OpenClash tidak disentuh.
 dz_mihomo_pids() {
   for _dzd in ${DZ_PROC:-/proc}/[0-9]*; do
@@ -12,7 +12,7 @@ dz_mihomo_pids() {
   done
 }
 dz_mihomo_running() { [ -n "$(dz_mihomo_pids)" ]; }
-# Stop/Disable sinkron terverifikasi (1.55.0-r1).
+# Stop/Disable sinkron terverifikasi (1.56.0-r1).
 # Diagnosis hardware 1.10.0-r1: worker async menggantung di
 # "timeout 3 init stop" (init stop menunggu procd, TERM dari
 # timeout tidak membunuh ash yang menunggu anaknya), health.sh
@@ -49,7 +49,7 @@ kill_workers() {
 }
 kill_workers
 # Stop procd normal , berbatas keras: instance
-# dihentikan procd dulu. Tanpa ubus service delete (1.55.0-r1):
+# dihentikan procd dulu. Tanpa ubus service delete (1.56.0-r1):
 # menghapus definisi service saat instance berhenti membuat
 # start berikutnya menggantung dan pesan Not found membingungkan.
 timeout -k 1 3 "$INIT" stop >/dev/null 2>&1
@@ -75,11 +75,11 @@ fi
 kill_workers
 [ -x "${DZ_DNSMASQ:-/usr/lib/dzatunnel/dnsmasq.sh}" ] && "${DZ_DNSMASQ:-/usr/lib/dzatunnel/dnsmasq.sh}" down >/dev/null 2>&1
 [ -x "$FW" ] && DZ_SVC_LOG="$SVC_LOG" "$FW" down >/dev/null 2>&1
-# 1.55.0-r1: link TUN dibersihkan mihomo sendiri saat exit;
+# 1.56.0-r1: link TUN dibersihkan mihomo sendiri saat exit;
 # hapus manual memicu spam "read tun: not pollable" di start
 # berikutnya. Proses sudah terverifikasi mati di atas.
 timeout -k 1 3 "$INIT" disable >/dev/null 2>&1
-# Bersihkan instance procd lama + lock rc.common (1.55.0-r1):
+# Bersihkan instance procd lama + lock rc.common (1.56.0-r1):
 # instance running=false yang tertinggal dan lock procd yang
 # dipegang anak sleep yatim membuat init start berikutnya
 # menggantung tanpa log start_service (diagnosis Farid).
