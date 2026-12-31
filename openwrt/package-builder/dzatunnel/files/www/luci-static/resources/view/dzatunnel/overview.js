@@ -78,8 +78,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.54.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.54.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.55.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.55.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -160,7 +160,7 @@ function dzTranslate(root) {
 	walk(root);
 }
 
-/* Color themes (1.54.0-r1): DzaTunnel carries its own colors.
+/* Color themes (1.55.0-r1): DzaTunnel carries its own colors.
    The OpenWrt/LuCI theme cannot recolor this page: every surface,
    text and input color below comes from these variables. */
 var DZ_THEMES = [ 'ocean', 'emerald', 'sunset', 'violet', 'rose', 'amber', 'teal', 'midnight', 'light' ];
@@ -170,7 +170,7 @@ function dzApplyTheme(root, name) {
 	root.setAttribute('data-dz-theme', name);
 }
 
-/* Pictured banner backgrounds (1.54.0-r1): many built-in scenes
+/* Pictured banner backgrounds (1.55.0-r1): many built-in scenes
    drawn with CSS gradients (no heavy assets), plus the user's own
    uploaded image. Applied as the page + header background, always
    with DzaTunnel's own colors on top, so the OpenWrt/LuCI theme
@@ -395,7 +395,7 @@ var CSS = [
 '.dz-preview{height:140px;border-radius:16px;padding:18px}.dz-preview b{font-size:24px}',
 '@media (max-width:860px){.dz-shell{grid-template-columns:1fr}.dz-side{flex-direction:row;overflow-x:auto;position:static;padding:8px}.dz-side .dz-tab{width:auto;flex:none;text-align:center}.dz-head{min-height:0;padding:14px}.dz-logo{width:46px;height:46px;font-size:26px}.dz-headtext h2{font-size:21px}.dz-badges{justify-content:flex-start}}',
 '@media (prefers-reduced-motion:reduce){.dz-card,.dz-badge.ok,.dz-head,.dz-loading,.dz-loading::before,.dz-loading::after,.dz-tab.on{animation:none}}',
-'/* 1.54.0-r1 mobile tidy + lighter UI, look only, rules unchanged */',
+'/* 1.55.0-r1 mobile tidy + lighter UI, look only, rules unchanged */',
 '.dz-root{width:100%;max-width:min(1180px,100%);overflow-x:hidden}',
 '.dz-root *{box-sizing:border-box}',
 '.dz-shell,.dz-main,.dz-card,.dz-head,.dz-headtext{min-width:0;max-width:100%}',
@@ -516,7 +516,7 @@ return view.extend({
 				kategori_diblokir: (d.kategori_diblokir || []).slice(),
 				performa_game: (d.performa_game || []).slice() };
 		});
-		/* 1.54.0-r1: UCI kosong (bug Save lama menghapus perangkat)
+		/* 1.55.0-r1: UCI kosong (bug Save lama menghapus perangkat)
 		   tetap menampilkan tepat 1 contoh perangkat tanpa kategori
 		   diblokir, supaya daftar game tidak hilang. Contoh ini
 		   tersimpan saat Save / Save & Apply. */
@@ -545,7 +545,7 @@ return view.extend({
 		dzHeadText.appendChild(el('h2', {}, 'DzaTunnel'));
 		head.appendChild(dzHeadText);
 		dzHeadText.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.54.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.55.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -598,7 +598,7 @@ return view.extend({
 		/* Dashboard */
 		var dash = el('div', {});
 		/* Status memanjang rapi: App Version | Core Version |
-		   Core Status + tombol sebaris (1.54.0-r1). */
+		   Core Status + tombol sebaris (1.55.0-r1). */
 		var coreApp = el('div', { 'class': 'dz-coreval' }, '');
 		var coreVer = el('div', { 'class': 'dz-coreval' }, '');
 		var coreStatus = el('div', { 'class': 'dz-coreval status' }, '');
@@ -608,7 +608,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.54.0-r1';
+			coreApp.textContent = st.version || '1.55.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -631,9 +631,10 @@ return view.extend({
 			if (v === '' || v === null || v === undefined) return '— (stopped)';
 			var n = Number(v);
 			if (!isFinite(n)) return '—';
+			if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + ' TB';
 			if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
 			if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
-			/* Dashboard smallest unit is MB (no KB/B). */
+			/* Dashboard units MB-GB-TB only (no KB/B). */
 			return (n / 1048576).toFixed(2) + ' MB';
 		}
 		function fmtUptime(v) {
@@ -977,7 +978,7 @@ return view.extend({
 		]), '#f59e0b'));
 		var devBox = el('div', {});
 
-		/* Realtime traffic per client (1.54.0-r1): small YACD-like
+		/* Realtime traffic per client (1.55.0-r1): small YACD-like
 		   graph, history only in /tmp on the router, polled every
 		   3 seconds only while the Control tab is open. */
 		var trafficData = {}, trafficWidgets = [], trafficTimer = null;
@@ -1425,7 +1426,7 @@ return view.extend({
 			settingInputs[key] = function() { return lines(ta.value); };
 			return ta;
 		}
-		/* Appearance (1.54.0-r1): khusus tema — warna + banner
+		/* Appearance (1.55.0-r1): khusus tema — warna + banner
 		   bergambar background, pilihan banyak, upload sendiri,
 		   preview. Hanya tampilan; aturan tidak berubah. */
 		var selectedBanner = sVal('banner', 'ocean');
@@ -1863,7 +1864,7 @@ return view.extend({
 			var apply = function() {
 				return serviceAction(callApplyProfile, [ chosenProfile ].concat(startOptions()), 'Applying configuration changes…', 'running');
 			};
-			/* 1.54.0-r1: pilihan Control/Game disimpan dulu sebelum
+			/* 1.55.0-r1: pilihan Control/Game disimpan dulu sebelum
 			   apply+reload halaman, supaya tidak hilang. */
 			if (!devicesDirty && activeTab !== 1 && activeTab !== 2) return apply();
 			return saveControlDevices().then(function(r) {
