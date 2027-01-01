@@ -728,7 +728,7 @@ call)
     elif [ -n "$profile" ]; then state=stopped
     else state=not_applied; fi
     json_init
-    json_add_string version "1.56.0-r1"
+    json_add_string version "1.57.0-r1"
     json_add_string panel "$(uci -q get dzatunnel.main.panel || echo yacd)"
     json_add_int start_delay "$(uci -q get dzatunnel.main.start_delay | grep -E '^[0-9]+$' || echo 0)"
     json_add_boolean test_profile "$([ "$(uci -q get dzatunnel.main.test_profile)" = "0" ] && echo 0 || echo 1)"

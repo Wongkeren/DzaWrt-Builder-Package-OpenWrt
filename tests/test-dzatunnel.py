@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.56.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.57.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.56.0-r1', 'PKG_VERSION:=1.56.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.57.0-r1', 'PKG_VERSION:=1.57.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -157,5 +157,16 @@ check('chip Game Performance aktif jelas (gradien+centang+ring, tidak tertimpa t
       '.dz-chip.on{opacity:1;background:linear-gradient(120deg,transparent,rgba(0,0,0,.5)),var(--c,#2563eb)!important' in js
       and '.dz-chip.on::before{content:"✓ "}' in js
       and 'aria-pressed' in js and '.dz-chip{opacity:.68}' in js)
+check('create/delete/rename tetap di tab Proxy/Profiles 1.57',
+      'dzReloadStay(3' in js and 'dzReloadStay(4' in js
+      and 'dzTakeReturn' in js and 'sessionStorage' in js
+      and js.count('window.location.reload()') == 1
+      and 'i === activeTab' in js)
+check('fast Web UI 1.57: editor + game lazy, bukan beban awal',
+      'dzEnsureAccount' in js and 'dzEnsureProfile' in js
+      and 'if (activeTab === 3) dzEnsureAccount()' in js
+      and 'if (activeTab === 4) dzEnsureProfile()' in js
+      and 'game chips built on first Game tab open' in js
+      and 'callGetProxy().then' in js and 'callGetProxy().catch' not in js.split('render: function')[0])
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)

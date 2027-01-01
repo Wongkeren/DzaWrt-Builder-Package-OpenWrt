@@ -2,7 +2,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzatunnel
-PKG_VERSION:=1.56.0
+PKG_VERSION:=1.57.0
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=Farid
@@ -277,7 +277,7 @@ if [ -z "$$ROOT" ]; then
     fi
   fi
   rm -rf /tmp/dzatunnel-action.lock /tmp/dzatunnel-init.lock /tmp/dzatunnel-stop.lock /tmp/dzatunnel-health.lock /tmp/dzatunnel-delay.lock 2>/dev/null
-  echo 'DzaTunnel 1.56.0-r1 installed. Open LuCI Services > DzaTunnel, select a profile, then Save & Apply.'
+  echo 'DzaTunnel 1.57.0-r1 installed. Open LuCI Services > DzaTunnel, select a profile, then Save & Apply.'
 fi
 exit 0
 endef

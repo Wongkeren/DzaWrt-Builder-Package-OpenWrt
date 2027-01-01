@@ -78,8 +78,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.56.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.56.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.57.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.57.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -495,20 +495,40 @@ function area(value, rows, cls) {
 	return t;
 }
 
+/* 1.57.0-r1: create/delete/rename reloads the page to refresh
+   lists, but must stay on the Proxy/Profiles tab with the new
+   item open in its editor instead of bouncing to Dashboard. */
+var DZ_RETURN_KEY = 'dzatunnel-return';
+function dzSlug(name) {
+	var id = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+	return id || 'item';
+}
+function dzReloadStay(tab, id) {
+	try { sessionStorage.setItem(DZ_RETURN_KEY, JSON.stringify({ tab: tab, id: id || '' })); } catch (e) {}
+	window.location.reload();
+}
+function dzTakeReturn() {
+	try {
+		var v = sessionStorage.getItem(DZ_RETURN_KEY);
+		sessionStorage.removeItem(DZ_RETURN_KEY);
+		var o = v ? JSON.parse(v) : null;
+		return (o && (o.tab === 3 || o.tab === 4)) ? o : null;
+	} catch (e) { return null; }
+}
+
 return view.extend({
 	load: function() {
 		return Promise.all([
 			callStatus().catch(function() { return { backend_error: true }; }),
 			callConfig().catch(function() { return { devices: [] }; }),
 			callProfiles().catch(function() { return { profiles: [] }; }),
-			callGetProxy().catch(function() { return { content: '' }; }),
 			callAccounts().catch(function() { return { accounts: [] }; }),
 			Promise.resolve({ clients: [] }), /* detect lazily on Control tab: lighter first load */
 			callSettings().catch(function() { return { settings: {}, mixin_content: '' }; })
 		]);
 	},
 	render: function(data) {
-		var status = data[0] || {}, config = data[1] || {}, profilesData = data[2] || {}, proxyData = data[3] || {}, accountsData = data[4] || {}, detected = (data[5] && data[5].clients) || [], settingsData = data[6] || {};
+		var status = data[0] || {}, config = data[1] || {}, profilesData = data[2] || {}, accountsData = data[3] || {}, detected = (data[4] && data[4].clients) || [], settingsData = data[5] || {};
 		DZ_LANG = ((settingsData.settings || {}).language === 'id') ? 'id' : 'en';
 		var profiles = (profilesData.profiles && profilesData.profiles.length) ? profilesData.profiles : FALLBACK_PROFILES;
 		var devices = (config.devices || []).map(function(d) {
@@ -524,8 +544,11 @@ return view.extend({
 			devices.push({ name: 'Example device', ip: '192.168.1.50', mac: '',
 				mode: 'filter', kategori_diblokir: [], performa_game: [] });
 		var devicesDirty = false;
-		var activeTab = 0;
+		var dzReturn = dzTakeReturn();
+		var activeTab = dzReturn ? dzReturn.tab : 0;
 		var renderGame = function() {};
+		var dzEnsureAccount = function() {};
+		var dzEnsureProfile = function() {};
 		var root = el('div', { 'class': 'dz-root' });
 		dzApplyTheme(root, (settingsData.settings || {}).theme);
 	var dzSavedBanner = (settingsData.settings || {}).banner || 'ocean';
@@ -545,7 +568,7 @@ return view.extend({
 		dzHeadText.appendChild(el('h2', {}, 'DzaTunnel'));
 		head.appendChild(dzHeadText);
 		dzHeadText.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.56.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.57.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -580,11 +603,11 @@ return view.extend({
 		var tabBar = el('div', { 'class': 'dz-tabs' });
 		var pages = [], tabBtns = [];
 		TABS.forEach(function(tab, i) {
-			var b = el('button', { 'class': 'dz-tab' + (i === 0 ? ' on' : '') }, tab[0]);
+			var b = el('button', { 'class': 'dz-tab' + (i === activeTab ? ' on' : '') }, tab[0]);
 			b.style.setProperty('--c', tab[1]);
 			b.addEventListener('click', function(ev) {
 				ev.preventDefault();
-				activeTab = i; pages.forEach(function(p, j) { p.style.display = i === j ? '' : 'none'; }); if (i === 2) renderGame(); if (i === 1 && window.__dzStartTraffic) window.__dzStartTraffic(); if (i === 1 && !window.__dzDetectedLoaded) { window.__dzDetectedLoaded = true; callDetectClients().then(function(r) { detected = (r && r.clients) || []; renderDetected(); }).catch(function() {}); }
+				activeTab = i; pages.forEach(function(p, j) { p.style.display = i === j ? '' : 'none'; }); if (i === 2) renderGame(); if (i === 3) dzEnsureAccount(); if (i === 4) dzEnsureProfile(); if (i === 1 && window.__dzStartTraffic) window.__dzStartTraffic(); if (i === 1 && !window.__dzDetectedLoaded) { window.__dzDetectedLoaded = true; callDetectClients().then(function(r) { detected = (r && r.clients) || []; renderDetected(); }).catch(function() {}); }
 				tabBtns.forEach(function(x, j) { x.className = 'dz-tab' + (i === j ? ' on' : ''); });
 			});
 			tabBtns.push(b); tabBar.appendChild(b);
@@ -608,7 +631,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.56.0-r1';
+			coreApp.textContent = st.version || '1.57.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -1212,7 +1235,7 @@ return view.extend({
 					+ (d.ip ? ' — ' + d.ip : ''), box, '#22c55e'));
 			});
 		};
-		renderGame();
+		/* Fast UI 1.57: game chips built on first Game tab open. */
 		game.appendChild(gameBox);
 		game.appendChild(button('💾 Save game performance', function() {
 			return saveDevicesOnly()
@@ -1224,7 +1247,7 @@ return view.extend({
 		var proxyPage = el('div', {});
 		var accounts = (accountsData.accounts && accountsData.accounts.length) ? accountsData.accounts
 			: [ { id: 'account-1', name: 'account-1', builtin: true }, { id: 'account-2', name: 'account-2', builtin: true } ];
-		var editAccountId = accounts[0].id;
+		var editAccountId = (dzReturn && dzReturn.tab === 3 && accounts.some(function(ac) { return ac.id === dzReturn.id; })) ? dzReturn.id : accounts[0].id;
 		var accountSelect = el('select', {});
 		accounts.forEach(function(ac) {
 			var o = el('option', { value: ac.id }, 'File:' + ac.id + '.yaml');
@@ -1255,7 +1278,7 @@ return view.extend({
 				return callCreateAccount(newAccountName.value.trim()).then(function(r) {
 					notify(r);
 					if (r && r.error) showError(r.error, r.detail);
-					else window.location.reload();
+					else dzReloadStay(3, (r && r.id) || dzSlug(newAccountName.value.trim()));
 				}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 			}, '#16a34a')
 		]), '#0891b2'));
@@ -1272,10 +1295,12 @@ return view.extend({
 			return callDeleteAccount(editAccountId).then(function(r) {
 				notify(r);
 				if (r && r.error) showError(r.error, r.detail);
-				else window.location.reload();
+				else dzReloadStay(3, '');
 			}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 		}, '#e11d48', true));
-		var proxyArea = area(proxyData.content || '', 24, 'dz-editor');
+		var proxyArea = area('Loading proxy groups…', 24, 'dz-editor');
+		var dzProxyDirty = false;
+		proxyArea.addEventListener('input', function() { dzProxyDirty = true; });
 		proxyPage.appendChild(card('🧭 Proxy Groups', el('div', {}, [
 			note('Direct routes and proxy groups. Parental-Umum is required.'),
 			proxyArea
@@ -1286,11 +1311,22 @@ return view.extend({
 			}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 		}, '#0e7490'));
 		pages.push(proxyPage); dzMain.appendChild(proxyPage);
-		loadAccountEditor(editAccountId);
+		/* Fast UI 1.57: account YAML fetched on first Proxy tab open,
+		   not during Dashboard first load. */
+		var dzAccountLoaded = false;
+		dzEnsureAccount = function() {
+			if (dzAccountLoaded) return;
+			dzAccountLoaded = true;
+			loadAccountEditor(editAccountId);
+			callGetProxy().then(function(r) {
+				if (!dzProxyDirty) proxyArea.value = (r && r.content) || '';
+			}).catch(function() { if (!dzProxyDirty) proxyArea.value = ''; });
+		};
+		if (activeTab === 3) dzEnsureAccount();
 
 		/* Profil: yaml sendiri per profil, bisa banyak */
 		var profilePage = el('div', {});
-		var editId = chosenProfile;
+		var editId = (dzReturn && dzReturn.tab === 4 && profiles.some(function(pr) { return pr.id === dzReturn.id; })) ? dzReturn.id : chosenProfile;
 		var profileList = el('div', { 'class': 'dz-profiles' });
 		var profileNameInput = textInput('', 'Profile name');
 		var profileArea = area('', 28, 'dz-editor');
@@ -1329,7 +1365,7 @@ return view.extend({
 				return callCreateProfile(newProfileName.value.trim()).then(function(r) {
 					notify(r);
 					if (r && r.error) showError(r.error, r.detail);
-					else window.location.reload();
+					else dzReloadStay(4, (r && r.id) || dzSlug(newProfileName.value.trim()));
 				}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 			}, '#16a34a')
 		]), '#8b5cf6'));
@@ -1349,18 +1385,26 @@ return view.extend({
 			return callRenameProfile(editId, profileNameInput.value.trim()).then(function(r) {
 				notify(r);
 				if (r && r.error) showError(r.error, r.detail);
-				else window.location.reload();
+				else dzReloadStay(4, editId);
 			}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 		}, '#8b5cf6', true));
 		profilePage.appendChild(button('🗑️ Delete profile', function() {
 			return callDeleteProfile(editId).then(function(r) {
 				notify(r);
 				if (r && r.error) showError(r.error, r.detail);
-				else window.location.reload();
+				else dzReloadStay(4, '');
 			}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 		}, '#e11d48', true));
 		pages.push(profilePage); dzMain.appendChild(profilePage);
-		loadProfileEditor(editId);
+		/* Fast UI 1.57: profile YAML fetched on first Profiles tab
+		   open, not during Dashboard first load. */
+		var dzProfileLoaded = false;
+		dzEnsureProfile = function() {
+			if (dzProfileLoaded) return;
+			dzProfileLoaded = true;
+			loadProfileEditor(editId);
+		};
+		if (activeTab === 4) dzEnsureProfile();
 
 
 		/* Settings: Core Options + Proxy Settings.
@@ -1853,7 +1897,7 @@ return view.extend({
 		logPage.appendChild(profileSection);
 		pages.push(logPage); dzMain.appendChild(logPage);
 
-		pages.forEach(function(p, i) { p.style.display = i === 0 ? '' : 'none'; });
+		pages.forEach(function(p, i) { p.style.display = i === activeTab ? '' : 'none'; });
 		/* Bar global semua tab: SAVE & APPLY menerapkan semua,
 		   SAVE menyimpan sementara, RESET bawaan default. */
 		var globalBar = el('div', { 'class': 'dz-savebar dz-globalbar' });
