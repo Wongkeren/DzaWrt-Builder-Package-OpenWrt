@@ -49,7 +49,7 @@ case "$profile" in
   user|editor|parental|proxy|modem) profile=contoh ;;
 esac
 case "$profile" in
-  ''|*[!a-z0-9_-]*)
+  ''|.|..|*/*|*\\*)
     echo "Profil belum dipilih atau id profil tidak valid: '$profile'" >&2
     rm -f "$OUT"; exit 1 ;;
 esac
@@ -358,11 +358,12 @@ else
     for ppf in "$PFILE" "$PROXY"; do
       has_section "$ppf" proxy-providers || continue
       extract_section "$ppf" proxy-providers | tail -n +2 | awk -v seen="$pp_seen" '
-        BEGIN{n=split(seen,a," "); for(i=1;i<=n;i++) s[a[i]]=1}
-        /^  [A-Za-z0-9_.-]+:/{key=$0; sub(/^  /,"",key); sub(/:.*/,"",key); skip=(key in s); if(!skip) print key > "/dev/stderr"}
+        BEGIN{n=split(seen,a,"\n"); for(i=1;i<=n;i++) s[a[i]]=1}
+        /^  [^[:space:]]/{key=$0; sub(/^  /,"",key); sub(/:[[:space:]]*$/,"",key); skip=(key in s); if(!skip) print key > "/dev/stderr"}
         !skip{print}
       ' >> "$OUT" 2>/tmp/dz-pp-keys.$$
-      pp_seen="$pp_seen $(cat /tmp/dz-pp-keys.$$ 2>/dev/null | tr '\n' ' ')"
+      pp_seen="$pp_seen
+$(cat /tmp/dz-pp-keys.$$ 2>/dev/null)"
       rm -f /tmp/dz-pp-keys.$$
     done
   fi
@@ -406,10 +407,10 @@ done
 if has_section "$PFILE" rule-providers; then
   # Provider kategori hasil generator tidak diduplikat saat profil
   # final permanen disimpan ulang (idempoten, 1.56.0-r1).
-  gen_providers=$(for p in "$BASE"/providers/*.yaml; do basename "$p" .yaml; done | tr '\n' ' ')
+  gen_providers=$(for p in "$BASE"/providers/*.yaml; do basename "$p" .yaml; done)
   extract_section "$PFILE" rule-providers | tail -n +2 | awk -v gen="$gen_providers" '
-    BEGIN{n=split(gen,a," "); for(i=1;i<=n;i++) seen[a[i]]=1}
-    /^  [A-Za-z0-9_.-]+:/{key=$0; sub(/^  /,"",key); sub(/:.*/,"",key); skip=(key in seen)}
+    BEGIN{n=split(gen,a,"\n"); for(i=1;i<=n;i++) seen[a[i]]=1}
+    /^  [^[:space:]]/{key=$0; sub(/^  /,"",key); sub(/:[[:space:]]*$/,"",key); skip=(key in seen)}
     !skip{print}
   ' >> "$OUT"
 fi

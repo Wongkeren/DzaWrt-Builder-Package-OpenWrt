@@ -12,6 +12,7 @@ var callAccounts = rpc.declare({ object: 'dzatunnel', method: 'list_accounts' })
 var callGetAccount = rpc.declare({ object: 'dzatunnel', method: 'get_account', params: [ 'id' ] });
 var callCreateAccount = rpc.declare({ object: 'dzatunnel', method: 'create_account', params: [ 'name' ] });
 var callDeleteAccount = rpc.declare({ object: 'dzatunnel', method: 'delete_account', params: [ 'id' ] });
+var callRenameAccount = rpc.declare({ object: 'dzatunnel', method: 'rename_account', params: [ 'id', 'name' ] });
 var callSetAccount = rpc.declare({ object: 'dzatunnel', method: 'set_account', params: [ 'id', 'content' ] });
 var callLog = rpc.declare({ object: 'dzatunnel', method: 'log', params: [ 'offset', 'limit', 'kind' ] });
 var callClearLog = rpc.declare({ object: 'dzatunnel', method: 'clear_log', params: [ 'kind' ] });
@@ -78,8 +79,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.58.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.58.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.59.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.59.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -495,7 +496,7 @@ function area(value, rows, cls) {
 	return t;
 }
 
-/* 1.58.0-r1: create/delete/rename reloads the page to refresh
+/* 1.59.0-r1: create/delete/rename reloads the page to refresh
    lists, but must stay on the Proxy/Profiles tab with the new
    item open in its editor instead of bouncing to Dashboard. */
 var DZ_RETURN_KEY = 'dzatunnel-return';
@@ -568,7 +569,7 @@ return view.extend({
 		dzHeadText.appendChild(el('h2', {}, 'DzaTunnel'));
 		head.appendChild(dzHeadText);
 		dzHeadText.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.58.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.59.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -631,7 +632,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.58.0-r1';
+			coreApp.textContent = st.version || '1.59.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -948,7 +949,7 @@ return view.extend({
 		coreBtns.appendChild(button('UPDATE DASHBOARD', function() { return serviceAction(callUpdateYacd, [], 'Updating dashboard…'); }, '#2563eb'));
 		coreBtns.appendChild(button('OPEN DASHBOARD', function() {
 			if (!status.running) { showError('Dashboard opens only while the service is running.'); return; }
-			window.open('http://' + window.location.hostname + ':7090/ui', '_blank');
+			window.open('http://' + window.location.hostname + ':7090/ui/', '_blank');
 		}, '#475569'));
 
 		var updateInfo = note(status.mihomo_pkg
@@ -1245,9 +1246,11 @@ return view.extend({
 
 		/* Proxy accounts */
 		var proxyPage = el('div', {});
-		var accounts = (accountsData.accounts && accountsData.accounts.length) ? accountsData.accounts
-			: [ { id: 'account-1', name: 'account-1', builtin: true }, { id: 'account-2', name: 'account-2', builtin: true } ];
-		var editAccountId = (dzReturn && dzReturn.tab === 3 && accounts.some(function(ac) { return ac.id === dzReturn.id; })) ? dzReturn.id : accounts[0].id;
+		/* 1.59.0-r1: daftar akun hanya dari file sumber sebenarnya.
+		   Akun yang sudah dihapus tidak dimunculkan lagi sebagai
+		   contoh account-1/account-2 hantu. */
+		var accounts = accountsData.accounts || [];
+		var editAccountId = (dzReturn && dzReturn.tab === 3 && accounts.some(function(ac) { return ac.id === dzReturn.id; })) ? dzReturn.id : (accounts.length ? accounts[0].id : '');
 		var accountSelect = el('select', {});
 		accounts.forEach(function(ac) {
 			var o = el('option', { value: ac.id }, 'File:' + ac.id + '.yaml');
@@ -1258,6 +1261,7 @@ return view.extend({
 		var accountArea = area('', 26, 'dz-editor');
 		function loadAccountEditor(id) {
 			editAccountId = id;
+			if (!id) { accountInfo.textContent = 'No account file yet. Create an account above.'; accountArea.value = ''; return; }
 			accountInfo.textContent = 'Loading ' + id + '.yaml…';
 			callGetAccount(id).then(function(r) {
 				if (r && r.error) { showError(r.error, r.detail); accountInfo.textContent = r.error; return; }
@@ -1278,7 +1282,7 @@ return view.extend({
 				return callCreateAccount(newAccountName.value.trim()).then(function(r) {
 					notify(r);
 					if (r && r.error) showError(r.error, r.detail);
-					else dzReloadStay(3, (r && r.id) || dzSlug(newAccountName.value.trim()));
+					else dzReloadStay(3, (r && r.id) || newAccountName.value.trim());
 				}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 			}, '#16a34a')
 		]), '#0891b2'));
@@ -1298,6 +1302,14 @@ return view.extend({
 				else dzReloadStay(3, '');
 			}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 		}, '#e11d48', true));
+		proxyPage.appendChild(button('✏️ Rename account to the name above', function() {
+			if (!newAccountName.value.trim()) { showError('Type the new account name in the New account field first. It is used exactly as typed.'); return; }
+			return callRenameAccount(editAccountId, newAccountName.value.trim()).then(function(r) {
+				notify(r);
+				if (r && r.error) showError(r.error, r.detail);
+				else dzReloadStay(3, (r && r.id) || newAccountName.value.trim());
+			}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
+		}, '#7c3aed', true));
 		var proxyArea = area('Loading proxy groups…', 24, 'dz-editor');
 		var dzProxyDirty = false;
 		proxyArea.addEventListener('input', function() { dzProxyDirty = true; });
@@ -1365,7 +1377,7 @@ return view.extend({
 				return callCreateProfile(newProfileName.value.trim()).then(function(r) {
 					notify(r);
 					if (r && r.error) showError(r.error, r.detail);
-					else dzReloadStay(4, (r && r.id) || dzSlug(newProfileName.value.trim()));
+					else dzReloadStay(4, (r && r.id) || newProfileName.value.trim());
 				}).catch(function(e) { showError('Backend not responding: ' + (e && e.message ? e.message : e)); });
 			}, '#16a34a')
 		]), '#8b5cf6'));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.58.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.59.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.58.0-r1', 'PKG_VERSION:=1.58.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.59.0-r1', 'PKG_VERSION:=1.59.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -168,5 +168,102 @@ check('fast Web UI 1.57: editor + game lazy, bukan beban awal',
       and 'if (activeTab === 4) dzEnsureProfile()' in js
       and 'game chips built on first Game tab open' in js
       and 'callGetProxy().then' in js and 'callGetProxy().catch' not in js.split('render: function')[0])
+# --- 1.59: sinkron akun/provider/secret/pending/watcher ---
+sync = (PB / 'dzatunnel/files/usr/lib/dzatunnel/sync.sh').read_text()
+watch = (PB / 'dzatunnel/files/usr/lib/dzatunnel/watch.sh').read_text()
+check('akun case-sensitive apa adanya, tanpa akun hantu di UI',
+      'valid_account_id()' in rpcd and 'valid_account_id "$id"' in rpcd
+      and 'accountsData.accounts || []' in js
+      and "builtin: true }, { id: 'account-2'" not in js)
+check('Save akun/proxy/profil menandai pending, bukan pending=0',
+      rpcd.count('mark_pending') >= 8
+      and 'providers_drift()' in rpcd and '! providers_drift' in rpcd)
+check('sync mirror + hapus sisa + secret profil, dipakai rpcd+init',
+      'mirror_dir providers/proxy proxy' in sync
+      and 'check_referenced' in sync and 'sync_secret' in sync
+      and 'sync_run "$1"' in rpcd and 'sync.sh} all "$pf"' in init)
+check('reload gagal tampil HTTP jelas, YACD /ui/',
+      'Reload failed: controller HTTP' in init
+      and "':7090/ui/'" in js and 'err_detail "Reload failed' in rpcd)
+check('watcher TinyFM procd, uji config, anti-loop snapshot',
+      'procd_open_instance watcher' in init and 'watch.sh' in init
+      and 'snapshot()' in watch and '"$bin" -t -d "$RUN"' in watch
+      and 'anti-loop' in watch)
+# Sandbox transisi nyata: rename huruf besar, hapus sumber,
+# secret UCI kosong, watcher edit akun.
+import tempfile, os, subprocess, stat
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td); base = td/'etc/dzatunnel'; run = base/'run'
+    (base/'providers/proxy').mkdir(parents=True); (base/'profiles').mkdir(parents=True)
+    (run/'providers/proxy').mkdir(parents=True)
+    (base/'providers/proxy/Akun-1.yaml').write_text('proxies:\n  - name: Baru\n')
+    (run/'providers/proxy/account-1.yaml').write_text('proxies:\n  - name: xxxxxxxxxxxx\n')
+    (run/'providers/proxy/account-2.yaml').write_text('proxies:\n  - name: xxxxxxxxxxxx\n')
+    prof = base/'profiles/wifi.yaml'
+    prof.write_text("# dz-final: 1\nsecret: 'rahasia-uji'\nproxy-providers:\n  account-1:\n    type: file\n    path: ./providers/proxy/Akun-1.yaml\n")
+    fakebin = td/'bin'; fakebin.mkdir()
+    store = td/'uci.txt'; store.write_text('')
+    (fakebin/'uci').write_text('#!/bin/sh\ncase "$*" in\n *get*api_secret*) cat "%s";;\n *set*api_secret=*) printf %%s "${2#*=}" > "%s";;\n *get*main.profile*) echo wifi;;\n *get*main.applied*) echo 1;;\n *get*main.enabled*) echo 1;;\n *get*main.binary*) echo "%s/mihomo";;\nesac\nexit 0\n' % (store, store, fakebin))
+    (fakebin/'mihomo').write_text('#!/bin/sh\nexit 0\n')
+    (fakebin/'init').write_text('#!/bin/sh\necho reloaded >> "%s"\nexit 0\n' % (td/'init.log'))
+    for f in fakebin.iterdir(): f.chmod(0o755)
+    env = dict(os.environ, PATH=f"{fakebin}:{os.environ['PATH']}", DZ_BASE=str(base),
+               DZ_RUN=str(run), DZ_SVC_LOG=str(td/'svc.log'))
+    r = subprocess.run(['sh', str(PB/'dzatunnel/files/usr/lib/dzatunnel/sync.sh'), 'all', str(prof)],
+                       env=env, capture_output=True, text=True)
+    check('sandbox sync: Akun-1 masuk run, contoh terhapus bersih, secret UCI terisi',
+          r.returncode == 0
+          and 'Baru' in (run/'providers/proxy/Akun-1.yaml').read_text()
+          and not (run/'providers/proxy/account-1.yaml').exists()
+          and not (run/'providers/proxy/account-2.yaml').exists()
+          and store.read_text() == 'rahasia-uji')
+    # Watcher: ubah akun sumber, satu siklus harus reload.
+    (base/'proxy.yaml').write_text('proxies: []\nproxy-groups: []\n')
+    wenv = dict(env, DZ_WATCH_ONCE='1', DZ_WATCH_INTERVAL='0', DZ_WATCH_DEBOUNCE='0',
+                DZ_INIT=str(fakebin/'init'),
+                DZ_SYNC=str(PB/'dzatunnel/files/usr/lib/dzatunnel/sync.sh'),
+                DZ_GENERATE=str(PB/'dzatunnel/files/usr/lib/dzatunnel/generate.sh'), DZ_ACTION_LOCK=str(td/'action.lock'))
+    # Snapshot awal watcher diambil saat start; edit harus terjadi
+    # sesudahnya, jadi jalankan watcher latar lalu ubah file.
+    proc = subprocess.Popen(['sh', str(PB/'dzatunnel/files/usr/lib/dzatunnel/watch.sh')],
+                            env=dict(wenv, DZ_WATCH_ONCE='', DZ_WATCH_INTERVAL='1'),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        import time; time.sleep(1.5)
+        (base/'providers/proxy/Akun-1.yaml').write_text('proxies:\n  - name: EditTinyFM\n')
+        for _ in range(20):
+            time.sleep(0.5)
+            if (td/'init.log').exists() and 'reloaded' in (td/'init.log').read_text(): break
+    finally:
+        proc.terminate()
+    check('sandbox watcher: edit TinyFM akun ter-reload, run ikut baru',
+          (td/'init.log').exists() and 'reloaded' in (td/'init.log').read_text()
+          and 'EditTinyFM' in (run/'providers/proxy/Akun-1.yaml').read_text())
+
+check('nama bebas huruf besar/spasi/simbol, tolak jelas tanpa rename diam-diam',
+      'valid_name()' in rpcd and 'id=$name' in rpcd
+      and 'already exists. Choose another name; nothing was renamed' in rpcd
+      and 'yaml_sq()' in rpcd and 'rename_account' in rpcd
+      and 'callRenameAccount' in js and 'dzSlug(newAccountName' not in js)
+# Sandbox simbol: akun+profil spasi/simbol/emoji, path quoted.
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td); base = td/'etc/dzatunnel'; run = base/'run'
+    (base/'providers/proxy').mkdir(parents=True); (base/'profiles').mkdir(parents=True)
+    (run/'providers/proxy').mkdir(parents=True)
+    acc = 'Akun Saya #1 🚀'
+    (base/f'providers/proxy/{acc}.yaml').write_text("proxies:\n  - name: 'Proxy Saya #1 🚀'\n")
+    prof = base/'profiles/Profil Saya #1.yaml'
+    prof.write_text("# dz-final: 1\nsecret: 'rahasia-uji'\nproxy-providers:\n  'Akun Saya #1 🚀':\n    type: file\n    path: './providers/proxy/Akun Saya #1 🚀.yaml'\n")
+    fakebin = td/'bin'; fakebin.mkdir(); store = td/'uci.txt'; store.write_text('')
+    (fakebin/'uci').write_text('#!/bin/sh\ncase "$*" in\n *get*api_secret*) cat "%s";;\n *set*api_secret=*) printf %%s "${2#*=}" > "%s";;\nesac\nexit 0\n' % (store, store))
+    (fakebin/'uci').chmod(0o755)
+    env = dict(os.environ, PATH=f"{fakebin}:{os.environ['PATH']}", DZ_BASE=str(base),
+               DZ_RUN=str(run), DZ_SVC_LOG=str(td/'svc.log'))
+    r = subprocess.run(['sh', str(PB/'dzatunnel/files/usr/lib/dzatunnel/sync.sh'), 'all', str(prof)],
+                       env=env, capture_output=True, text=True)
+    check('sandbox simbol: file spasi/simbol/emoji tersinkron apa adanya',
+          r.returncode == 0 and (run/f'providers/proxy/{acc}.yaml').exists()
+          and 'Proxy Saya #1' in (run/f'providers/proxy/{acc}.yaml').read_text())
+
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)

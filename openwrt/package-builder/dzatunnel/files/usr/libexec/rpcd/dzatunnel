@@ -46,7 +46,20 @@ err() { json_init; json_add_string error "$1"; json_dump; exit 0; }
 ok() { json_init; json_add_boolean ok 1; [ -n "$1" ] && json_add_string message "$1"; json_dump; }
 valid_domain() { echo "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'; }
 valid_ip() { echo "$1" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; }
-valid_name() { echo "$1" | grep -Eq '^[A-Za-z0-9 _.-]{1,64}$'; }
+# Nama bebas (1.59.0-r1): huruf besar, spasi, simbol, emoji boleh
+# apa adanya. Ditolak jelas hanya yang tidak aman filesystem:
+# kosong, >64, slash/backslash, kontrol, titik tunggal/ganda,
+# spasi di awal/akhir. Nama tidak pernah diubah diam-diam.
+valid_name() {
+  [ -n "$1" ] && [ "${#1}" -le 64 ] || return 1
+  case "$1" in
+    .|..|' '*|*' '|*/*|*\\*) return 1 ;;
+  esac
+  printf %s "$1" | grep -q '[[:cntrl:]]' && return 1
+  return 0
+}
+valid_file_id() { valid_name "$1"; }
+yaml_sq() { printf "'%s'" "$(printf %s "$1" | sed "s/'/''/g")"; }
 in_list() { case " $2 " in *" $1 "*) return 0;; *) return 1;; esac; }
 find_binary() {
   b=$(uci -q get dzatunnel.main.binary)
@@ -201,6 +214,7 @@ use_stored_config() { # $1=profil
   fi
   mkdir -p "$BASE/run" 2>/dev/null
   cp "$(profile_file "$1")" "$BASE/run/config.yaml" 2>/dev/null || return 1
+  sync_run "$1"
   svc_log "Profile $1 loaded"
   profile_log "Profile $1 loaded"
   return 0
@@ -247,7 +261,7 @@ hard_stop() {
   return 0
 }
 profile_file() { echo "$BASE/profiles/$1.yaml"; }
-valid_profile_id() { echo "$1" | grep -Eq '^[a-z0-9][a-z0-9_-]{0,63}$'; }
+valid_profile_id() { valid_file_id "$1"; }
 profile_name() {
   echo "$1"
 }
@@ -266,6 +280,30 @@ ensure_seed() {
   fi
 }
 account_file() { echo "$BASE/providers/proxy/$1.yaml"; }
+# ID akun case-sensitive apa adanya (1.59.0-r1): file hasil rename
+# TinyFM seperti Akun-1.yaml wajib tampil dan bisa diedit, bukan
+# disaring validasi huruf kecil lalu diganti contoh account-1.
+valid_account_id() { valid_file_id "$1"; }
+# Sinkron provider+secret ke run (sync.sh): mirror case-sensitive,
+# hapus sisa run yang sumbernya terhapus, secret UCI dari profil.
+sync_run() { # $1=profil
+  DZ_BASE="$BASE" DZ_RUN="$BASE/run" sh ${DZ_SYNC:-/usr/lib/dzatunnel/sync.sh} all "$(profile_file "$1")" >>"$SVC_LOG" 2>&1
+}
+# Drift sumber vs run (edit TinyFM yang belum ter-reload): Apply
+# tidak boleh menjawab Already running bila file berubah.
+providers_drift() {
+  for f in "$BASE"/providers/proxy/*.yaml "$BASE"/providers/*.yaml; do
+    [ -f "$f" ] || continue
+    rel=${f#$BASE/}
+    cmp -s "$f" "$BASE/run/$rel" 2>/dev/null || return 0
+  done
+  for f in "$BASE"/run/providers/proxy/*.yaml "$BASE"/run/providers/*.yaml; do
+    [ -f "$f" ] || continue
+    rel=${f#$BASE/run/}
+    [ -f "$BASE/$rel" ] || return 0
+  done
+  return 1
+}
 account_name() {
   echo "$1"
 }
@@ -273,13 +311,14 @@ account_name() {
 # ditambah ke tiap daftar use: grup, supaya langsung dipakai.
 register_account() {
   id=$1; f="$BASE/proxy.yaml"
-  grep -q "^  $id:" "$f" && return 0
+  qid=$(yaml_sq "$id"); qpath=$(yaml_sq "./providers/proxy/$id.yaml"); qgroup=$(yaml_sq "🚀 $id")
+  grep -Fq "  $qid:" "$f" && return 0
   cp "$f" "$f.regbak" 2>/dev/null
-  awk -v id="$id" '
+  awk -v qid="$qid" -v qpath="$qpath" '
     /^proxy-providers:/ && !done {
-      print; print "  " id ":";
+      print; print "  " qid ":";
       print "    type: file";
-      print "    path: ./providers/proxy/" id ".yaml";
+      print "    path: " qpath;
       print "    health-check:";
       print "      enable: true";
       print "      url: https://www.gstatic.com/generate_204";
@@ -287,9 +326,9 @@ register_account() {
       done=1; next }
     /^proxy-groups:/ && !done {
       print "proxy-providers:";
-      print "  " id ":";
+      print "  " qid ":";
       print "    type: file";
-      print "    path: ./providers/proxy/" id ".yaml";
+      print "    path: " qpath;
       print "    health-check:";
       print "      enable: true";
       print "      url: https://www.gstatic.com/generate_204";
@@ -297,18 +336,16 @@ register_account() {
       done=1; print; next }
     { print }
   ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
-  # Grup sendiri per akun (seperti Proxy-1/Proxy-2), lalu grup itu
-  # dimasukkan ke grup gabungan yang memuat Proxy-1.
-  if ! grep -q "name: 🚀 $id" "$f"; then
-    awk -v id="$id" '
+  if ! grep -Fq "name: $qgroup" "$f"; then
+    awk -v qgroup="$qgroup" '
       /proxies: \[.*Proxy-1/ && /\][[:space:]]*$/ {
-        sub(/\][[:space:]]*$/, ", 🚀 " id "]"); print; next }
+        sub(/\][[:space:]]*$/, ", " qgroup "]"); print; next }
       { print }
     ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
     cat >> "$f" <<GEOF
-  - name: 🚀 $id
+  - name: $qgroup
     type: load-balance
-    use: [$id]
+    use: [$qid]
     url: https://www.gstatic.com/generate_204
     interval: 300
 GEOF
@@ -317,21 +354,19 @@ GEOF
 }
 unregister_account() {
   id=$1; f="$BASE/proxy.yaml"
+  qid=$(yaml_sq "$id"); qgroup=$(yaml_sq "🚀 $id")
   cp "$f" "$f.regbak" 2>/dev/null
-  awk -v id="$id" '
+  awk -v qid="$qid" -v qgroup="$qgroup" '
     /^proxy-providers:/ { inp=1; print; next }
-    inp && $0 ~ "^  " id ":" { skip=1; next }
-    inp && /^  [A-Za-z0-9_-]+:/ { skip=0 }
+    inp && index($0, "  " qid ":") == 1 { skip=1; next }
+    inp && /^  [^[:space:]]/ { skip=0 }
     inp && /^[^[:space:]]/ { inp=0; skip=0 }
     skip { next }
-    { print }
-  ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
-  awk -v id="$id" '
     /^proxy-groups:/ { ing=1 }
-    ing && $0 ~ "^  - name: 🚀 " id "[[:space:]]*$" { skip=1; next }
-    skip && /^  - name:/ { skip=0 }
-    skip { next }
-    { gsub(", 🚀 " id, ""); print }
+    ing && index($0, "  - name: " qgroup) == 1 { gskip=1; next }
+    gskip && /^  - name:/ { gskip=0 }
+    gskip { next }
+    { gsub(", " qgroup, ""); print }
   ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
   chmod 600 "$f" 2>/dev/null
 }
@@ -595,13 +630,13 @@ skip_auth_prefixes|list||'
 case "$1" in
 list)
   cat <<'EOF'
-{"status":{},"get_config":{},"list_profiles":{},"get_profile":{"id":"contoh"},"get_proxy":{},"list_accounts":{},"get_account":{"id":"account-1"},"create_account":{"name":"New account"},"delete_account":{"id":""},"set_account":{"id":"","content":""},"get_editor":{},"get_proxy_editor":{},"detect_clients":{},"delete_client":{"ip":"","mac":""},"client_traffic":{},"log":{"offset":0,"limit":200,"kind":"running"},"clear_log":{"kind":"running"},"set_control":{"anti_iklan":true,"web_porn":true,"whitelist":[],"blocklist":[]},"set_devices":{"devices":[]},"create_profile":{"name":"New profile"},"delete_profile":{"id":""},"rename_profile":{"id":"","name":""},"set_profile":{"id":"","content":""},"set_proxy":{"content":""},"set_editor":{"content":""},"set_proxy_editor":{"content":""},"select_group":{"group":"Parental-Umum","proxy":"DIRECT"},"apply_profile":{"profile":"contoh","start_delay":0,"test_profile":true},"save_profile_selection":{"profile":"contoh","start_delay":0,"test_profile":true},"stop_service":{},"restart_service":{},"reload_service":{},"check_update":{},"update_mihomo":{},"update_yacd":{},"update_rules":{},"update_rules_status":{},"set_panel":{"panel":"yacd"},"reset_defaults":{},"set_enabled":{"enabled":true,"profile":"contoh"},"get_settings":{},"set_settings":{"settings":{},"mixin_content":""},"get_banner_image":{},"set_banner_image":{"data":""}}
+{"status":{},"get_config":{},"list_profiles":{},"get_profile":{"id":"contoh"},"get_proxy":{},"list_accounts":{},"get_account":{"id":"account-1"},"create_account":{"name":"New account"},"delete_account":{"id":""},"rename_account":{"id":"","name":""},"set_account":{"id":"","content":""},"get_editor":{},"get_proxy_editor":{},"detect_clients":{},"delete_client":{"ip":"","mac":""},"client_traffic":{},"log":{"offset":0,"limit":200,"kind":"running"},"clear_log":{"kind":"running"},"set_control":{"anti_iklan":true,"web_porn":true,"whitelist":[],"blocklist":[]},"set_devices":{"devices":[]},"create_profile":{"name":"New profile"},"delete_profile":{"id":""},"rename_profile":{"id":"","name":""},"set_profile":{"id":"","content":""},"set_proxy":{"content":""},"set_editor":{"content":""},"set_proxy_editor":{"content":""},"select_group":{"group":"Parental-Umum","proxy":"DIRECT"},"apply_profile":{"profile":"contoh","start_delay":0,"test_profile":true},"save_profile_selection":{"profile":"contoh","start_delay":0,"test_profile":true},"stop_service":{},"restart_service":{},"reload_service":{},"check_update":{},"update_mihomo":{},"update_yacd":{},"update_rules":{},"update_rules_status":{},"set_panel":{"panel":"yacd"},"reset_defaults":{},"set_enabled":{"enabled":true,"profile":"contoh"},"get_settings":{},"set_settings":{"settings":{},"mixin_content":""},"get_banner_image":{},"set_banner_image":{"data":""}}
 EOF
   ;;
 call)
   input=$(cat)
   case "$2" in
-  apply_profile|stop_service|restart_service|reload_service|set_enabled|set_control|set_devices|set_settings|set_profile|set_proxy|set_editor|set_proxy_editor|create_profile|delete_profile|rename_profile|create_account|delete_account|set_account|delete_client|set_banner_image)
+  apply_profile|stop_service|restart_service|reload_service|set_enabled|set_control|set_devices|set_settings|set_profile|set_proxy|set_editor|set_proxy_editor|create_profile|delete_profile|rename_profile|create_account|delete_account|rename_account|set_account|delete_client|set_banner_image)
     if ! acquire_action_lock "$2"; then
       svc_log "Action rejected: another action is running"
       err "Another action is running. Wait, then try again."
@@ -616,6 +651,7 @@ call)
     selected=""; delay=""; mihomo_version=""; connections=""; down_total=""; up_total=""; public_ip=""
     if [ "$running" = "1" ]; then
       api_secret=$(uci -q get dzatunnel.setting.api_secret)
+      DZ_BASE="$BASE" DZ_RUN="$BASE/run" sh ${DZ_SYNC:-/usr/lib/dzatunnel/sync.sh} secret "$(profile_file "$(uci -q get dzatunnel.main.profile)")" >/dev/null 2>&1
       # Controller dibaca pakai curl (dependensi paket), wget
       # hanya cadangan. Header Authorization hanya bila secret ada.
       ctrl_get() {
@@ -728,7 +764,7 @@ call)
     elif [ -n "$profile" ]; then state=stopped
     else state=not_applied; fi
     json_init
-    json_add_string version "1.58.0-r1"
+    json_add_string version "1.59.0-r1"
     json_add_string panel "$(uci -q get dzatunnel.main.panel || echo yacd)"
     json_add_int start_delay "$(uci -q get dzatunnel.main.start_delay | grep -E '^[0-9]+$' || echo 0)"
     json_add_boolean test_profile "$([ "$(uci -q get dzatunnel.main.test_profile)" = "0" ] && echo 0 || echo 1)"
@@ -1121,19 +1157,18 @@ $deleted
     ;;
   create_profile)
     name=$(printf %s "$input" | jsonfilter -e '@.name')
-    valid_name "$name" || err "Invalid profile name (letters, numbers, spaces; max 64)"
-    id=$(echo "$name" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-60)
-    [ -n "$id" ] || id=profil
-    base_id=$id; n=2
-    while [ -f "$(profile_file "$id")" ]; do id="$base_id-$n"; n=$((n+1)); done
+    valid_name "$name" || err "Invalid profile name: use 1-64 characters, no slash, backslash or control characters, no leading/trailing space. The name is used exactly as typed."
+    id=$name
+    [ -f "$(profile_file "$id")" ] && err "Profile '$name' already exists. Choose another name; nothing was renamed."
     mkdir -p "$BASE/profiles"
     tpl=${DZ_TEMPLATES:-/usr/share/dzatunnel/templates}/profiles/contoh.yaml
     if [ -f "$tpl" ]; then
-      sed "s/^# Nama:.*/# Nama: $name/" "$tpl" > "$(profile_file "$id")"
+      awk -v n="$name" '/^# Nama:/ && !done {print "# Nama: " n; done=1; next} {print}' "$tpl" > "$(profile_file "$id")"
     else
       printf '# Nama: %s\n# dz-mode: proxy\nmixed-port: 6890\nexternal-controller: 127.0.0.1:7090\n' "$name" > "$(profile_file "$id")"
     fi
     chmod 644 "$(profile_file "$id")" 2>/dev/null
+    mark_pending
     svc_log "Profile created: $id"
     profile_log "Profile created: $id"
     json_init; json_add_boolean ok 1; json_add_string id "$id"
@@ -1144,26 +1179,34 @@ $deleted
     id=$(printf %s "$input" | jsonfilter -e '@.id')
     name=$(printf %s "$input" | jsonfilter -e '@.name')
     valid_profile_id "$id" || err "Invalid profile ID"
-    valid_name "$name" || err "Invalid profile name"
+    valid_name "$name" || err "Invalid profile name: use 1-64 characters, no slash, backslash or control characters, no leading/trailing space. The name is used exactly as typed."
     f=$(profile_file "$id"); [ -f "$f" ] || err "Profil '$id' not found"
-    if grep -q '^# Nama:' "$f"; then
-      sed -i "s/^# Nama:.*/# Nama: $name/" "$f"
-    else
-      sed -i "1i # Nama: $name" "$f"
+    if [ "$name" != "$id" ]; then
+      [ -f "$(profile_file "$name")" ] && err "Profile '$name' already exists. Choose another name; nothing was renamed."
+      mv "$f" "$(profile_file "$name")" || err "Profile could not be renamed."
+      [ -f "$BASE/generated/$id.yaml" ] && mv "$BASE/generated/$id.yaml" "$BASE/generated/$name.yaml" 2>/dev/null
+      if [ "$(uci -q get dzatunnel.main.profile)" = "$id" ]; then
+        uci set dzatunnel.main.profile="$name"; uci commit dzatunnel
+      fi
+      id=$name; f=$(profile_file "$id")
     fi
+    awk -v n="$name" 'NR==1 && /^# Nama:/ {print "# Nama: " n; next} NR==1 {print "# Nama: " n} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    mark_pending
     svc_log "Profile renamed: $id"
     profile_log "Profile renamed: $id"
-    ok "Profile renamed to '$name'."
+    json_init; json_add_boolean ok 1; json_add_string id "$id"
+    json_add_string message "Profile renamed to '$name' exactly as typed."
+    json_dump
     ;;
   delete_profile)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
     valid_profile_id "$id" || err "Invalid profile ID"
-    case "$id" in contoh|dzawrt-1-modem-only-wwan0|dzawrt-nikki-proxy-wifi-modem-dns-netral-turbo-wwan0) err "Built-in profiles cannot be deleted, but can be renamed and edited.";; esac
     [ -f "$(profile_file "$id")" ] || err "Profil '$id' not found"
     if [ "$(uci -q get dzatunnel.main.profile)" = "$id" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ]; then
       err "This profile is currently applied. Stop it or apply another profile before deleting."
     fi
     rm -f "$(profile_file "$id")" "$BASE/generated/$id.yaml"
+    mark_pending
     svc_log "Profile deleted: $id"
     profile_log "Profile deleted: $id"
     ok "Profile '$id' deleted."
@@ -1202,7 +1245,7 @@ $deleted
       err_detail "Profile YAML '$id' failed the config test. The previous profile was kept." "$TEST_DETAIL"
     fi
     rm -f "$(profile_file "$id").bak"
-    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    mark_pending
     svc_log "Profile $id saved"
     profile_log "Profile $id saved"
     ok "Profile '$(profile_name "$id")' saved as the permanent final profile. Save & Apply runs it without regenerating."
@@ -1214,7 +1257,7 @@ $deleted
     for f in "$BASE"/providers/proxy/*.yaml; do
       [ -f "$f" ] || continue
       id=$(basename "$f" .yaml)
-      valid_profile_id "$id" || continue
+      valid_account_id "$id" || continue
       json_add_object ""
       json_add_string id "$id"
       json_add_string name "$(account_name "$id")"
@@ -1227,7 +1270,7 @@ $deleted
   get_account)
     ensure_seed
     id=$(printf %s "$input" | jsonfilter -e '@.id')
-    valid_profile_id "$id" || err "Invalid account ID"
+    valid_account_id "$id" || err "Invalid account ID"
     [ -f "$(account_file "$id")" ] || err "Akun '$id' not found"
     json_init
     json_add_string id "$id"
@@ -1238,11 +1281,9 @@ $deleted
   create_account)
     ensure_seed
     name=$(printf %s "$input" | jsonfilter -e '@.name')
-    valid_name "$name" || err "Invalid account name (letters, numbers, spaces; max 64)"
-    id=$(echo "$name" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-60)
-    [ -n "$id" ] || id=akun
-    base_id=$id; n=2
-    while [ -f "$(account_file "$id")" ]; do id="$base_id-$n"; n=$((n+1)); done
+    valid_name "$name" || err "Invalid account name: use 1-64 characters, no slash, backslash or control characters, no leading/trailing space. The name is used exactly as typed."
+    id=$name
+    [ -f "$(account_file "$id")" ] && err "Account '$name' already exists. Choose another name; nothing was renamed."
     mkdir -p "$BASE/providers/proxy"
     cat > "$(account_file "$id")" <<AEOF
 # Nama: $name
@@ -1268,7 +1309,7 @@ AEOF
       err_detail "Account '$name' could not be created: the combined config test failed." "$TEST_DETAIL"
     fi
     rm -f "$BASE/proxy.yaml.regbak"
-    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    mark_pending
     svc_log "Account created: $id"
     json_init; json_add_boolean ok 1; json_add_string id "$id"
     json_add_string message "Account '$name' created and registered in the Proxy groups. Select File:$id.yaml, enter the VPN account, then Save Account."
@@ -1276,8 +1317,7 @@ AEOF
     ;;
   delete_account)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
-    valid_profile_id "$id" || err "Invalid account ID"
-    case "$id" in account-1|account-2) err "Built-in accounts cannot be deleted, but their YAML can be edited.";; esac
+    valid_account_id "$id" || err "Invalid account ID"
     [ -f "$(account_file "$id")" ] || err "Akun '$id' not found"
     cp "$(account_file "$id")" "$(account_file "$id").bak" 2>/dev/null
     unregister_account "$id"
@@ -1291,14 +1331,43 @@ AEOF
       err_detail "Account '$id' could not be deleted: the combined config test failed. The account was kept." "$TEST_DETAIL"
     fi
     rm -f "$(account_file "$id").bak" "$BASE/proxy.yaml.regbak"
-    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    sync_run "$test_id"
+    mark_pending
     svc_log "Account deleted: $id"
     ok "Account '$id' deleted and removed from the Proxy groups."
+    ;;
+  rename_account)
+    id=$(printf %s "$input" | jsonfilter -e '@.id')
+    name=$(printf %s "$input" | jsonfilter -e '@.name')
+    valid_account_id "$id" || err "Invalid account ID"
+    valid_name "$name" || err "Invalid account name: use 1-64 characters, no slash, backslash or control characters, no leading/trailing space. The name is used exactly as typed."
+    [ -f "$(account_file "$id")" ] || err "Akun '$id' not found"
+    if [ "$name" = "$id" ]; then ok "Account name unchanged."; exit 0; fi
+    [ -f "$(account_file "$name")" ] && err "Account '$name' already exists. Choose another name; nothing was renamed."
+    cp "$BASE/proxy.yaml" "$BASE/proxy.yaml.regbak" 2>/dev/null
+    mv "$(account_file "$id")" "$(account_file "$name")" || err "Account could not be renamed."
+    unregister_account "$id"
+    register_account "$name"
+    test_id=$(uci -q get dzatunnel.main.profile)
+    case "$test_id" in user|editor|parental|proxy|modem|'') test_id=contoh;; esac
+    [ -f "$(profile_file "$test_id")" ] || test_id=contoh
+    if ! test_combined "$test_id"; then
+      mv "$(account_file "$name")" "$(account_file "$id")" 2>/dev/null
+      [ -f "$BASE/proxy.yaml.regbak" ] && mv "$BASE/proxy.yaml.regbak" "$BASE/proxy.yaml"
+      err_detail "Account rename to '$name' failed the combined config test. The previous name was kept." "$TEST_DETAIL"
+    fi
+    rm -f "$BASE/proxy.yaml.regbak"
+    sync_run "$test_id"
+    mark_pending
+    svc_log "Account renamed: $id -> $name"
+    json_init; json_add_boolean ok 1; json_add_string id "$name"
+    json_add_string message "Account renamed to '$name' exactly as typed. Save & Apply or Reload runs it; YACD follows."
+    json_dump
     ;;
   set_account)
     id=$(printf %s "$input" | jsonfilter -e '@.id')
     content=$(printf %s "$input" | jsonfilter -e '@.content')
-    valid_profile_id "$id" || err "Invalid account ID"
+    valid_account_id "$id" || err "Invalid account ID"
     [ -f "$(account_file "$id")" ] || err "Akun '$id' not found"
     [ "${#content}" -le 262144 ] || err "Account YAML is too large"
     echo "$content" | grep -q '^proxies:' || err "The proxies: section is missing in this account"
@@ -1319,7 +1388,7 @@ AEOF
       err_detail "Account YAML '$id' failed the combined config test (profile '$test_id' + account + parental rules). The previous account was kept." "$TEST_DETAIL"
     fi
     rm -f "$(account_file "$id").bak"
-    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    mark_pending
     svc_log "Account $id saved"
     ok "Account '$(account_name "$id")' saved and passed the config test. Save & Apply runs it without regenerating."
     ;;
@@ -1355,7 +1424,7 @@ AEOF
       err_detail "Proxy YAML failed the combined config test (profile '$test_id' + proxy + parental rules). The previous proxy was kept." "$TEST_DETAIL"
     fi
     rm -f "$BASE/proxy.yaml.bak"
-    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    mark_pending
     svc_log "Proxy saved"
     ok "Proxy saved and passed the config test. These accounts are used by every profile; Save & Apply runs them without regenerating."
     ;;
@@ -1416,7 +1485,7 @@ AEOF
     # Cepat  (1.56.0-r1): profil sama, sudah
     # ter-apply, tidak ada perubahan pending, tunnel jalan ->
     # tidak perlu generate/uji/restart ulang belasan detik.
-    if [ "$(uci -q get dzatunnel.main.profile)" = "$profile" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ] && [ "$(uci -q get dzatunnel.main.pending)" != "1" ] && dz_mihomo_running; then
+    if [ "$(uci -q get dzatunnel.main.profile)" = "$profile" ] && [ "$(uci -q get dzatunnel.main.applied)" = "1" ] && [ "$(uci -q get dzatunnel.main.pending)" != "1" ] && dz_mihomo_running && ! providers_drift; then
       svc_log "Already running: $profile"; profile_log "Apply already running: $profile"
       ok "Profile $(profile_label "$profile") is already running unchanged. Tunnel, parental blocking, dashboard and query log remain active."
       exit 0
@@ -1522,7 +1591,7 @@ AEOF
     if ! profile_final "$profile"; then
       generate_stored "$profile" || err_detail "Profile selection saved but config generation failed." "$GEN_DETAIL"
     fi
-    uci set dzatunnel.main.pending=0; uci commit dzatunnel
+    mark_pending
     svc_log "Profile selection saved: $profile"
     profile_log "Profile selection saved: $profile"
     ok "Profile selection $(profile_label "$profile") saved as the permanent final profile. SAVE & APPLY runs it without regenerating."
@@ -1616,7 +1685,7 @@ AEOF
     else
       svc_log "Reload failed: $profile"
       profile_log "Reload failed: $profile"
-      err "Reload failed. The running profile was left as it was; try Restart Service."
+      err_detail "Reload failed. The running profile was left as it was; try Restart Service." "$(tail -n 5 "$SVC_LOG" 2>/dev/null)"
     fi
     ;;
   set_enabled)

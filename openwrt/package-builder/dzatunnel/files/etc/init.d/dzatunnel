@@ -73,6 +73,9 @@ load_profile_final() { # $1=profil
     } > "$pf.tmp" && mv "$pf.tmp" "$pf" && chmod 600 "$pf" 2>/dev/null
     cp "$pf" "$BASE/run/config.yaml" 2>/dev/null
   fi
+  # Sinkron provider+secret (1.59.0-r1): jalur final tanpa
+  # generate wajib tetap mengambil akun terbaru apa adanya.
+  DZ_BASE="$BASE" DZ_RUN="$BASE/run" sh ${DZ_SYNC:-/usr/lib/dzatunnel/sync.sh} all "$pf" >>"$SVC_LOG" 2>&1
   svc_log "Profile $1 loaded"
   return 0
 }
@@ -155,6 +158,14 @@ start_service() {
   procd_set_param stdout 1
   procd_set_param stderr 1
   procd_close_instance
+  # Watcher edit TinyFM (1.59.0-r1): instance procd sendiri,
+  # memantau mtime file sumber akun/proxy/profil.
+  procd_open_instance watcher
+  procd_set_param command /bin/sh "${DZ_WATCH:-/usr/lib/dzatunnel/watch.sh}"
+  procd_set_param term_timeout 2
+  procd_set_param stdout 1
+  procd_set_param stderr 1
+  procd_close_instance
   svc_log "Health check scheduled"
   # 1.56.0-r1: dnsmasq router dibelokkan ke DNS mihomo
   # sesudah TUN siap (latar, fd ekstra ditutup seperti waiter
@@ -186,17 +197,30 @@ reload_service() {
       return 1; }
   fi
   api_secret=$(uci -q get dzatunnel.setting.api_secret)
-  if command -v curl >/dev/null && curl -fsS -m 3 -X PUT -H 'Content-Type: application/json' \
-      -H "Authorization: Bearer $api_secret" \
-      --data "{\"path\":\"$BASE/run/config.yaml\"}" \
-      "http://127.0.0.1:7090/configs?force=true" >/dev/null 2>&1; then
-    svc_log "Reloaded: $profile"
-    return 0
+  http_code=""
+  if command -v curl >/dev/null; then
+    if [ -n "$api_secret" ]; then
+      http_code=$(curl -s -o /dev/null -w '%{http_code}' -m 3 -X PUT -H 'Content-Type: application/json' \
+        -H "Authorization: Bearer $api_secret" \
+        --data "{\"path\":\"$BASE/run/config.yaml\"}" \
+        "http://127.0.0.1:7090/configs?force=true" 2>/dev/null)
+    else
+      http_code=$(curl -s -o /dev/null -w '%{http_code}' -m 3 -X PUT -H 'Content-Type: application/json' \
+        --data "{\"path\":\"$BASE/run/config.yaml\"}" \
+        "http://127.0.0.1:7090/configs?force=true" 2>/dev/null)
+    fi
   fi
-  pid=$(dz_mihomo_pids)
+  case "$http_code" in
+    2*)
+      svc_log "Reloaded: $profile"
+      return 0 ;;
+    *)
+      svc_log "Reload failed: controller HTTP ${http_code:-no-response} (secret mismatch or controller unreachable)" ;;
+  esac
+  pid=$(dz_mihomo_pids)  pid=$(dz_mihomo_pids)
   if [ -n "$pid" ]; then
     kill -HUP $pid 2>/dev/null && {
-      svc_log "Reloaded: $profile"
+      svc_log "Reloaded via HUP fallback: $profile"
       return 0; }
   fi
   svc_log "Reload failed"
