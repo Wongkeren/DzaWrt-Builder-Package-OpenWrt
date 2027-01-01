@@ -1,10 +1,10 @@
 # DzaWrt Builder Package OpenWrt
 
-Builder package OpenWrt profesional, dikembangkan dan dikelola secara mandiri oleh **DzaWrt** — spesialis OpenWrt dan manajemen router rumahan.
+Builder package OpenWrt, dikembangkan secara mandiri oleh **DzaWrt** untuk OpenWrt dan manajemen router rumahan.
 
 Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format tidak dicampur, dan hasil siap unduh dari Release terbaru per versi.
 
-## Keahlian
+## Fitur utama
 
 - Pengembangan package OpenWrt gaya resmi (engine + aplikasi LuCI)
 - Remote manajemen router lokal dan jarak jauh
