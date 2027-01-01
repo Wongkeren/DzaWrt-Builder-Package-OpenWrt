@@ -24,6 +24,9 @@ var callRestart = rpc.declare({ object: 'dzatunnel', method: 'restart_service' }
 var callReload = rpc.declare({ object: 'dzatunnel', method: 'reload_service' });
 var callCheckUpdate = rpc.declare({ object: 'dzatunnel', method: 'check_update' });
 var callUpdateMihomo = rpc.declare({ object: 'dzatunnel', method: 'update_mihomo' });
+var callCheckSelfUpdate = rpc.declare({ object: 'dzatunnel', method: 'check_self_update', params: [ 'force' ] });
+var callUpdateDzatunnel = rpc.declare({ object: 'dzatunnel', method: 'update_dzatunnel' });
+var callSelfUpdateStatus = rpc.declare({ object: 'dzatunnel', method: 'self_update_status' });
 var callUpdateYacd = rpc.declare({ object: 'dzatunnel', method: 'update_yacd' });
 var callUpdateRules = rpc.declare({ object: 'dzatunnel', method: 'update_rules' });
 var callUpdateRulesStatus = rpc.declare({ object: 'dzatunnel', method: 'update_rules_status' });
@@ -79,8 +82,8 @@ var FALLBACK_PROFILES = [
 var DZ_LANG = 'en';
 var DZ_ID = {
 	'Control':'Kontrol','Game Performance':'Performa Game','Profiles':'Profil','Social Media':'Sosial Media',
-	'Parental control with built-in Mihomo rules. Version 1.59.0-r1. Select a profile, then Save & Apply.':
-		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.59.0-r1. Pilih profil, lalu Save & Apply.',
+	'Parental control with built-in Mihomo rules. Version 1.60.0-r1. Select a profile, then Save & Apply.':
+		'Kontrol orang tua dengan rule Mihomo bawaan. Versi 1.60.0-r1. Pilih profil, lalu Save & Apply.',
 	'RUNNING':'BERJALAN','APPLIED, NOT RUNNING':'TER-APPLY, TIDAK JALAN','STOPPED':'BERHENTI','NOT APPLIED':'BELUM DI-APPLY',
 	'Profile:':'Profil:','not selected':'belum dipilih','stopped':'berhenti','Running':'Berjalan','Stopped':'Berhenti',
 	'applied, not running':'ter-apply, tidak jalan','Not applied':'Belum di-apply','Not selected':'Belum dipilih',
@@ -103,6 +106,8 @@ var DZ_ID = {
 	'Test profile before starting':'Tes Profil sebelum service jalan','Saving…':'Menyimpan…','Open YACD':'Buka YACD',
 	'Installed:':'Terpasang:','up to date':'sudah terbaru','update available:':'update tersedia:',
 	'Check for updates':'Cek Update','Checking for updates…':'Mengecek update…',
+	'Update DzaTunnel':'Update DzaTunnel','New version available':'Versi baru tersedia',
+	'Nothing updates without your click. Accounts, profiles and rules are preserved.':'Tidak ada update tanpa klikmu. Akun, profil dan aturan dipertahankan.',
 	'Ad Block':'Anti Iklan','Adult Block':'Blokir Web Porn','Global rules':'Aturan global',
 	'Whitelist (one domain per line)':'Whitelist (satu domain per baris)',
 	'Blocklist (one domain per line)':'Blocklist (satu domain per baris)',
@@ -496,7 +501,7 @@ function area(value, rows, cls) {
 	return t;
 }
 
-/* 1.59.0-r1: create/delete/rename reloads the page to refresh
+/* 1.60.0-r1: create/delete/rename reloads the page to refresh
    lists, but must stay on the Proxy/Profiles tab with the new
    item open in its editor instead of bouncing to Dashboard. */
 var DZ_RETURN_KEY = 'dzatunnel-return';
@@ -569,7 +574,7 @@ return view.extend({
 		dzHeadText.appendChild(el('h2', {}, 'DzaTunnel'));
 		head.appendChild(dzHeadText);
 		dzHeadText.appendChild(el('div', { 'class': 'dz-headsub' },
-			'Parental control with built-in Mihomo rules. Version 1.59.0-r1. Select a profile, then Save & Apply.'));
+			'Parental control with built-in Mihomo rules. Version 1.60.0-r1. Select a profile, then Save & Apply.'));
 		var badges = el('div', { 'class': 'dz-badges' });
 		var stateBadge = el('span', { 'class': 'dz-badge' }, '');
 		var profileBadge = el('span', { 'class': 'dz-badge' }, '');
@@ -584,6 +589,10 @@ return view.extend({
 		badges.appendChild(stateBadge);
 		badges.appendChild(profileBadge);
 		badges.appendChild(el('span', { 'class': 'dz-badge' }, 'Port 6890 / 6453 / 7090'));
+		var updateBadge = el('span', { 'class': 'dz-badge warn' }, '');
+		updateBadge.style.display = status.update_available ? '' : 'none';
+		updateBadge.textContent = '⬆️ New version available' + (status.update_latest ? ': ' + status.update_latest : '');
+		badges.appendChild(updateBadge);
 		head.appendChild(badges);
 		root.appendChild(head);
 		if (status.backend_error || !status.version) {
@@ -632,7 +641,7 @@ return view.extend({
 				el('div', { 'class': 'dz-corelabel' }, label), value ]);
 		}
 		function syncCore(st) {
-			coreApp.textContent = st.version || '1.59.0-r1';
+			coreApp.textContent = st.version || '1.60.0-r1';
 			coreVer.textContent = st.mihomo_version
 				|| (st.mihomo_pkg_version ? 'v' + String(st.mihomo_pkg_version).replace(/^v/, '') : '')
 				|| 'Mihomo not detected';
@@ -974,6 +983,72 @@ return view.extend({
 				updateResult.textContent = msg; showError(msg);
 			});
 		}
+
+		/* Update DzaTunnel sendiri (1.60.0-r1): deteksi berkala
+		   (cache backend 6 jam + cron harian) dan manual, badge
+		   versi baru, changelog ringkas. Memasang update hanya
+		   sesudah klik pengguna, tidak pernah otomatis. */
+		var selfInfo = note('Installed: ' + (status.version || '?'));
+		var selfResult = note('');
+		var selfLog = el('pre', { 'class': 'dz-logtext' }, '');
+		selfLog.style.whiteSpace = 'pre-wrap';
+		selfLog.style.display = 'none';
+		var selfUpdateBtn = button('⬆️ Update DzaTunnel', function() {
+			selfResult.textContent = 'Updating DzaTunnel… do not power off.';
+			return callUpdateDzatunnel().then(function(r) {
+				notify(r); pollSelfUpdate(0);
+			}).catch(function() { pollSelfUpdate(0); });
+		}, '#16a34a');
+		selfUpdateBtn.disabled = true;
+		var selfRestartBtn = button('RESTART SERVICE', function() {
+			return serviceAction(callRestart, [], 'Restarting service…', 'running');
+		}, '#e11d48');
+		selfRestartBtn.style.display = 'none';
+		function showSelfCheck(r) {
+			if (!r) return;
+			selfInfo.textContent = 'Installed: ' + (r.installed_version || '?')
+				+ ' · Latest: ' + (r.latest_version || '?')
+				+ (r.source ? ' (' + r.source + ')' : '');
+			selfResult.textContent = r.message || '';
+			if (r.changelog) selfResult.textContent += '\n' + r.changelog;
+			selfUpdateBtn.disabled = !r.update_available;
+			updateBadge.style.display = r.update_available ? '' : 'none';
+			if (r.update_available)
+				updateBadge.textContent = '⬆️ New version available: ' + r.latest_version;
+		}
+		function pollSelfUpdate(tries) {
+			callSelfUpdateStatus().then(function(st) {
+				if (st && st.message) selfResult.textContent = st.message;
+				if (st && st.log_tail) { selfLog.style.display = ''; selfLog.textContent = st.log_tail; }
+				if (st && st.state === 'done') {
+					selfUpdateBtn.disabled = true;
+					selfRestartBtn.style.display = '';
+					refreshDashboard();
+					return;
+				}
+				if (st && st.state === 'failed') { showError(st.message || 'DzaTunnel update failed.'); return; }
+				if (tries < 300) window.setTimeout(function() { pollSelfUpdate(tries + 1); }, 2000);
+			}).catch(function() {
+				/* rpcd restart saat postinst: lanjut polling. */
+				if (tries < 300) window.setTimeout(function() { pollSelfUpdate(tries + 1); }, 2000);
+			});
+		}
+		dash.appendChild(card('⬆️ Update DzaTunnel', el('div', {}, [
+			selfInfo, selfResult, selfLog,
+			button('🔍 Check for updates', function() {
+				selfResult.textContent = 'Checking for updates…';
+				return callCheckSelfUpdate(true).then(showSelfCheck).catch(function(e) {
+					selfResult.textContent = 'Update check failed (' + (e && e.message ? e.message : e) + '). Nothing was changed.';
+				});
+			}, '#06b6d4', true),
+			selfUpdateBtn, selfRestartBtn,
+			note('Nothing updates without your click. Accounts, profiles and rules are preserved.')
+		]), '#16a34a'));
+		callCheckSelfUpdate(false).then(showSelfCheck).catch(function() {});
+		window.setInterval(function() {
+			callCheckSelfUpdate(false).then(showSelfCheck).catch(function() {});
+		}, 6 * 60 * 60 * 1000);
+
 		dash.appendChild(card('⬆️ Update Mihomo', el('div', {}, [
 			updateInfo, updateResult,
 			button('🔍 Check for updates', function() {
@@ -1246,7 +1321,7 @@ return view.extend({
 
 		/* Proxy accounts */
 		var proxyPage = el('div', {});
-		/* 1.59.0-r1: daftar akun hanya dari file sumber sebenarnya.
+		/* 1.60.0-r1: daftar akun hanya dari file sumber sebenarnya.
 		   Akun yang sudah dihapus tidak dimunculkan lagi sebagai
 		   contoh account-1/account-2 hantu. */
 		var accounts = accountsData.accounts || [];

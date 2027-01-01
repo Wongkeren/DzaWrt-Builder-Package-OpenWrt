@@ -2,7 +2,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzatunnel
-PKG_VERSION:=1.59.0
+PKG_VERSION:=1.60.0
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=Farid
@@ -246,6 +246,9 @@ if [ -z "$$ROOT" ] && command -v uci >/dev/null 2>&1; then
   sed -i '/dzaparental-mihomo/d' "$$CRON_FILE" 2>/dev/null
   grep -q 'dzatunnel/panel-fetch.sh' "$$CRON_FILE" 2>/dev/null || echo '23 3 * * * /usr/lib/dzatunnel/panel-fetch.sh >/dev/null 2>&1 # dzatunnel panel daily' >> "$$CRON_FILE"
   grep -q 'dzatunnel/rules-update.sh' "$$CRON_FILE" 2>/dev/null || echo '17 3 * * * /usr/lib/dzatunnel/rules-update.sh >/dev/null 2>&1 # dzatunnel rules daily' >> "$$CRON_FILE"
+  # Cek update DzaTunnel sehari sekali, deteksi saja (1.60.0-r1):
+  # tidak pernah memasang update tanpa klik pengguna di LuCI.
+  grep -q 'dzatunnel/self-update.sh' "$$CRON_FILE" 2>/dev/null || echo '41 3 * * * /usr/lib/dzatunnel/self-update.sh --check-only >/dev/null 2>&1 # dzatunnel update check daily' >> "$$CRON_FILE"
   [ -x /etc/init.d/cron ] && /etc/init.d/cron restart >/dev/null 2>&1
   # 1.18.0: delay start reboot + Tes Profil, default aman.
   [ -n "$$(uci -q get dzatunnel.main.start_delay)" ] || uci set dzatunnel.main.start_delay=0
@@ -277,7 +280,7 @@ if [ -z "$$ROOT" ]; then
     fi
   fi
   rm -rf /tmp/dzatunnel-action.lock /tmp/dzatunnel-init.lock /tmp/dzatunnel-stop.lock /tmp/dzatunnel-health.lock /tmp/dzatunnel-delay.lock 2>/dev/null
-  echo 'DzaTunnel 1.59.0-r1 installed. Open LuCI Services > DzaTunnel, select a profile, then Save & Apply.'
+  echo 'DzaTunnel 1.60.0-r1 installed. Open LuCI Services > DzaTunnel, select a profile, then Save & Apply.'
 fi
 exit 0
 endef

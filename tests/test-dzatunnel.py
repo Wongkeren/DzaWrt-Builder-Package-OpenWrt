@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzatunnel 1.59.0-r1 + feed DzaWrt sendiri di package builder."""
+"""dzatunnel 1.60.0-r1 + feed DzaWrt sendiri di package builder."""
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PB = ROOT / 'openwrt/package-builder'
@@ -11,7 +11,7 @@ def check(name, ok):
 mk = (PB / 'dzatunnel/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
-check('versi dzatunnel 1.59.0-r1', 'PKG_VERSION:=1.59.0' in mk and 'PKG_RELEASE:=1' in mk)
+check('versi dzatunnel 1.60.0-r1', 'PKG_VERSION:=1.60.0' in mk and 'PKG_RELEASE:=1' in mk)
 check('dependensi mihomo + luci-base', '+mihomo' in mk and '+luci-base' in mk and '+kmod-tun' in mk)
 tpl = PB / 'dzatunnel/files/usr/share/dzatunnel/templates'
 check('hanya profil contoh', [p.name for p in (tpl/'profiles').glob('*.yaml')] == ['contoh.yaml'])
@@ -264,6 +264,54 @@ with tempfile.TemporaryDirectory() as td:
     check('sandbox simbol: file spasi/simbol/emoji tersinkron apa adanya',
           r.returncode == 0 and (run/f'providers/proxy/{acc}.yaml').exists()
           and 'Proxy Saya #1' in (run/f'providers/proxy/{acc}.yaml').read_text())
+
+# --- 1.60: tombol Update + deteksi versi baru ---
+upd = (PB / 'dzatunnel/files/usr/lib/dzatunnel/update.sh').read_text()
+selfupd = (PB / 'dzatunnel/files/usr/lib/dzatunnel/self-update.sh').read_text()
+acl = (PB / 'dzatunnel/files/usr/share/rpcd/acl.d/luci-app-dzatunnel.json').read_text()
+check('update: metode rpcd + ACL + badge + tombol, tanpa auto-update',
+      all(m in rpcd for m in ['check_self_update','update_dzatunnel','self_update_status'])
+      and all(m in acl for m in ['check_self_update','update_dzatunnel','self_update_status'])
+      and 'updateBadge' in js and 'callUpdateDzatunnel' in js
+      and 'Nothing updates without your click' in js
+      and '--check-only' in mk and 'self-update.sh --check-only' in mk
+      and 'add --upgrade dzatunnel' not in upd)
+check('update: 25 feed bertanda tangan, 24 release ipk, progress/log, restart ditawarkan',
+      'dzawrt-feed-25.12' in upd and 'package-24' in upd and 'opkg' in upd
+      and 'log_tail' in rpcd and 'selfRestartBtn' in js and 'pollSelfUpdate' in js
+      and 'Accounts, profiles and rules preserved' in selfupd)
+# Sandbox deteksi: newer/same/older/offline/gagal, apk + opkg.
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td); fakebin = td/'bin'; fakebin.mkdir()
+    def stub(name, body):
+        f = fakebin/name; f.write_text('#!/bin/sh\n' + body); f.chmod(0o755); return str(f)
+    def run_check(env_extra):
+        env = dict(os.environ, DZ_SELF_CACHE=str(td/'cache'), **env_extra)
+        r = subprocess.run(['sh','-c',
+            '. "$1"; dz_check_self_update 1; echo "STATE=$DZ_UP_STATE LATEST=$DZ_UP_LATEST"',
+            'sh', str(PB/'dzatunnel/files/usr/lib/dzatunnel/update.sh')],
+            env=env, capture_output=True, text=True)
+        return r.stdout + r.stderr
+    # apk: terpasang 1.60, feed 1.61 -> newer; feed sama -> same;
+    # feed lebih lama -> older; apk update gagal -> offline.
+    for latest, want in [('1.61.0-r1','newer'), ('1.60.0-r1','same'), ('1.59.0-r1','older')]:
+        apk = stub('apk', 'case "$1" in update) exit 0;; list) case "$2" in -I) echo "dzatunnel-1.60.0-r1 noarch";; *) echo "dzatunnel-%s noarch";; esac;; esac\n' % latest)
+        wget = stub('wget', 'echo "en: DzaTunnel %s catatan uji"\n' % latest)
+        out = run_check(dict(DZ_PM='apk', DZ_APK=apk, DZ_WGET=wget,
+                             CUSTOMFEEDS_LIST=str(td/'feeds'), DZAWRT_KEY_FILE=str(td/'key')))
+        check(f'sandbox update apk {want}', f'STATE={want}' in out)
+    apk = stub('apk', 'case "$1" in update) exit 1;; list) echo "dzatunnel-1.60.0-r1 noarch";; esac\n')
+    out = run_check(dict(DZ_PM='apk', DZ_APK=apk, DZ_WGET=stub('wget','exit 1\n'),
+                         CUSTOMFEEDS_LIST=str(td/'feeds'), DZAWRT_KEY_FILE=str(td/'key')))
+    check('sandbox update offline', 'STATE=offline' in out)
+    # opkg 24.x: release ipk lebih baru; JSON rusak -> failed.
+    opkg = stub('opkg', 'echo "dzatunnel - 1.60.0-r1"\n')
+    wget = stub('wget', "printf '%s' '{\"browser_download_url\": \"https://github.com/Wongkeren/DzaWrt-Builder-Package-OpenWrt/releases/download/package-24.10.8-x/dzatunnel_1.61.0-r1_all.ipk\"}'\n")
+    out = run_check(dict(DZ_PM='opkg', DZ_OPKG=opkg, DZ_WGET=wget))
+    check('sandbox update opkg newer dari release 24', 'STATE=newer' in out and 'LATEST=1.61.0-r1' in out)
+    out = run_check(dict(DZ_PM='opkg', DZ_OPKG=opkg, DZ_WGET=stub('wget','echo rusak\n')))
+    check('sandbox update gagal parse', 'STATE=failed' in out)
+
 
 print(f"\n{fails} gagal")
 raise SystemExit(1 if fails else 0)

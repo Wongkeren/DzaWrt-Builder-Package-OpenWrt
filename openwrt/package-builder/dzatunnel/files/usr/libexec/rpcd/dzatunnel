@@ -41,6 +41,10 @@ ARP_FILE=${DZ_ARP_FILE:-/proc/net/arp}
 LAN_IFACE=${DZ_LAN_IFACE:-br-lan}
 DELETED_CLIENTS=${DZ_DELETED_CLIENTS:-/etc/dzatunnel/deleted-clients}
 BANNER_FILE=${DZ_BANNER_FILE:-$BASE/banner-image}
+SELF_STATUS=${DZ_SELF_STATUS:-/tmp/dzatunnel-self-update.status}
+SELF_LOG=${DZ_SELF_LOG:-/tmp/dzatunnel-self-update.log}
+SELF_CACHE=${DZ_SELF_CACHE:-/tmp/dzatunnel-self-update.cache}
+[ -f "${DZ_UPDATE_LIB:-/usr/lib/dzatunnel/update.sh}" ] && . "${DZ_UPDATE_LIB:-/usr/lib/dzatunnel/update.sh}"
 
 err() { json_init; json_add_string error "$1"; json_dump; exit 0; }
 ok() { json_init; json_add_boolean ok 1; [ -n "$1" ] && json_add_string message "$1"; json_dump; }
@@ -630,7 +634,7 @@ skip_auth_prefixes|list||'
 case "$1" in
 list)
   cat <<'EOF'
-{"status":{},"get_config":{},"list_profiles":{},"get_profile":{"id":"contoh"},"get_proxy":{},"list_accounts":{},"get_account":{"id":"account-1"},"create_account":{"name":"New account"},"delete_account":{"id":""},"rename_account":{"id":"","name":""},"set_account":{"id":"","content":""},"get_editor":{},"get_proxy_editor":{},"detect_clients":{},"delete_client":{"ip":"","mac":""},"client_traffic":{},"log":{"offset":0,"limit":200,"kind":"running"},"clear_log":{"kind":"running"},"set_control":{"anti_iklan":true,"web_porn":true,"whitelist":[],"blocklist":[]},"set_devices":{"devices":[]},"create_profile":{"name":"New profile"},"delete_profile":{"id":""},"rename_profile":{"id":"","name":""},"set_profile":{"id":"","content":""},"set_proxy":{"content":""},"set_editor":{"content":""},"set_proxy_editor":{"content":""},"select_group":{"group":"Parental-Umum","proxy":"DIRECT"},"apply_profile":{"profile":"contoh","start_delay":0,"test_profile":true},"save_profile_selection":{"profile":"contoh","start_delay":0,"test_profile":true},"stop_service":{},"restart_service":{},"reload_service":{},"check_update":{},"update_mihomo":{},"update_yacd":{},"update_rules":{},"update_rules_status":{},"set_panel":{"panel":"yacd"},"reset_defaults":{},"set_enabled":{"enabled":true,"profile":"contoh"},"get_settings":{},"set_settings":{"settings":{},"mixin_content":""},"get_banner_image":{},"set_banner_image":{"data":""}}
+{"status":{},"get_config":{},"list_profiles":{},"get_profile":{"id":"contoh"},"get_proxy":{},"list_accounts":{},"get_account":{"id":"account-1"},"create_account":{"name":"New account"},"delete_account":{"id":""},"rename_account":{"id":"","name":""},"set_account":{"id":"","content":""},"get_editor":{},"get_proxy_editor":{},"detect_clients":{},"delete_client":{"ip":"","mac":""},"client_traffic":{},"log":{"offset":0,"limit":200,"kind":"running"},"clear_log":{"kind":"running"},"set_control":{"anti_iklan":true,"web_porn":true,"whitelist":[],"blocklist":[]},"set_devices":{"devices":[]},"create_profile":{"name":"New profile"},"delete_profile":{"id":""},"rename_profile":{"id":"","name":""},"set_profile":{"id":"","content":""},"set_proxy":{"content":""},"set_editor":{"content":""},"set_proxy_editor":{"content":""},"select_group":{"group":"Parental-Umum","proxy":"DIRECT"},"apply_profile":{"profile":"contoh","start_delay":0,"test_profile":true},"save_profile_selection":{"profile":"contoh","start_delay":0,"test_profile":true},"stop_service":{},"restart_service":{},"reload_service":{},"check_update":{},"update_mihomo":{},"check_self_update":{"force":false},"update_dzatunnel":{},"self_update_status":{},"update_yacd":{},"update_rules":{},"update_rules_status":{},"set_panel":{"panel":"yacd"},"reset_defaults":{},"set_enabled":{"enabled":true,"profile":"contoh"},"get_settings":{},"set_settings":{"settings":{},"mixin_content":""},"get_banner_image":{},"set_banner_image":{"data":""}}
 EOF
   ;;
 call)
@@ -764,7 +768,7 @@ call)
     elif [ -n "$profile" ]; then state=stopped
     else state=not_applied; fi
     json_init
-    json_add_string version "1.59.0-r1"
+    json_add_string version "1.60.0-r1"
     json_add_string panel "$(uci -q get dzatunnel.main.panel || echo yacd)"
     json_add_int start_delay "$(uci -q get dzatunnel.main.start_delay | grep -E '^[0-9]+$' || echo 0)"
     json_add_boolean test_profile "$([ "$(uci -q get dzatunnel.main.test_profile)" = "0" ] && echo 0 || echo 1)"
@@ -800,6 +804,9 @@ call)
     json_add_string game_perf_active "$(echo $perf_active)"
     json_add_boolean anti_iklan "$([ "$(uci -q get dzatunnel.main.anti_iklan)" = "1" ] && echo 1 || echo 0)"
     json_add_boolean web_porn "$([ "$(uci -q get dzatunnel.main.web_porn)" = "1" ] && echo 1 || echo 0)"
+    _up_state=$(sed -n 's/^state=//p' "$SELF_CACHE" 2>/dev/null | head -1)
+    json_add_boolean update_available "$([ "$_up_state" = newer ] && echo 1 || echo 0)"
+    json_add_string update_latest "$(sed -n 's/^latest=//p' "$SELF_CACHE" 2>/dev/null | head -1)"
     json_dump
     ;;
   get_config)
@@ -1894,6 +1901,48 @@ AEOF
     else
       ok "Mihomo updated: $pkg $installed -> ${new_version:-$available}. Profile, rules and ports unchanged; service was not running, so it was not started."
     fi
+    ;;
+  check_self_update)
+    force=$(printf %s "$input" | jsonfilter -e '@.force' 2>/dev/null)
+    [ "$force" = "true" ] && force=1 || force=0
+    dz_check_self_update "$force"; _rc=$?
+    json_init
+    json_add_boolean ok "$([ "$_rc" = 0 ] && echo 1 || echo 0)"
+    json_add_string state "$DZ_UP_STATE"
+    json_add_string installed_version "$DZ_UP_INSTALLED"
+    json_add_string latest_version "$DZ_UP_LATEST"
+    json_add_string source "$DZ_UP_SOURCE"
+    json_add_boolean update_available "$([ "$DZ_UP_STATE" = newer ] && echo 1 || echo 0)"
+    json_add_string changelog "$DZ_UP_CHANGELOG"
+    json_add_int checked_at "${DZ_UP_CHECKED_AT:-0}"
+    case "$DZ_UP_STATE" in
+      newer) json_add_string message "DzaTunnel $DZ_UP_LATEST is available (installed $DZ_UP_INSTALLED). Press Update DzaTunnel to install it; nothing updates without your click.";;
+      same) json_add_string message "DzaTunnel $DZ_UP_INSTALLED is up to date.";;
+      older) json_add_string message "Installed $DZ_UP_INSTALLED is newer than the published $DZ_UP_LATEST. Nothing to update.";;
+      offline) json_add_string message "Could not check for updates (offline?). Nothing was changed.";;
+      *) json_add_string message "Update check failed. Nothing was changed.";;
+    esac
+    json_dump
+    ;;
+  update_dzatunnel)
+    svc_log "Update DzaTunnel requested from LuCI"
+    if grep -q '^state=running' "$SELF_STATUS" 2>/dev/null; then
+      ok "A DzaTunnel update is already running."
+    else
+      rm -f "$SELF_STATUS"
+      ( setsid /usr/lib/dzatunnel/self-update.sh >/dev/null 2>&1 & ) 2>/dev/null \
+        || ( nohup /usr/lib/dzatunnel/self-update.sh >/dev/null 2>&1 & )
+      ok "Updating DzaTunnel in the background. Watch the progress here; do not power off."
+    fi
+    ;;
+  self_update_status)
+    json_init
+    for k in state step message installed latest; do
+      json_add_string "$k" "$(sed -n "s/^$k=//p" "$SELF_STATUS" 2>/dev/null | head -1)"
+    done
+    json_add_boolean was_running "$([ "$(sed -n 's/^was_running=//p' "$SELF_STATUS" 2>/dev/null | head -1)" = 1 ] && echo 1 || echo 0)"
+    json_add_string log_tail "$(tail -n 40 "$SELF_LOG" 2>/dev/null)"
+    json_dump
     ;;
   get_settings)
     ensure_seed
