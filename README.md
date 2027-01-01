@@ -15,6 +15,7 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
+- **dzatunnel 1.57.0-r1 + mihomo-meta** — mode mihomo gaya Nikki buatan DzaWrt dalam satu menu LuCI Services > DzaTunnel: editor Proxy/Profiles, Control parental, panel YACD/MetaCubeXD, feed bertanda tangan sendiri tanpa tergantung feed Nikki. mihomo-meta dibangun sendiri dari sumber resmi MetaCubeX.
 - **jarviswrt 2.9-r6** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
 - **dzawrt 1.2.9-r7** — panel DzaWrt, postinst/boot ringan tanpa restart layanan sinkron.
 - **optimasi-starlink + luci-app-optimasi-starlink 1.0-r8** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, saklar utama bawaan OFF; DNS Cepat dilewati bila AdGuard Home aktif; apply boot di latar berbatas waktu dan idempotent.
@@ -27,11 +28,13 @@ Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, d
 | 24.10.8 | .ipk | package-24.10.8-<tanggal>-run<id> |
 | 25.12.7 | .apk | package-25.12.7-<tanggal>-run<id> |
 
-Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / jarviswrt / dzawrt / optimasi-starlink / dzaparental.
+Build memakai SDK resmi OpenWrt armsr/armv8 per versi. Pilihan paket: semua / jarviswrt / dzawrt / optimasi-starlink / dzaparental / dzatunnel / mihomo-meta. Pilihan OpenWrt: keduanya (bawaan), 25 saja (.apk + feed DzaWrt), atau 24 saja (.ipk).
+
+Semua .apk OpenWrt 25.x ditandatangani kunci DzaWrt dan diterbitkan juga ke feed bertanda tangan di tag tetap `dzawrt-feed-25.12`, jadi DzaTunnel bisa dipasang/diperbarui dari feed sendiri seperti Nikki, tanpa tergantung feed Nikki.
 
 ## Kompatibilitas hardware
 
-Package DzaWrt bersifat **noarch** (`PKGARCH:=all`): isinya script dan file konfigurasi, bukan binary khusus prosesor. Karena itu package yang sama dapat dipasang di **semua hardware/mesin yang didukung OpenWrt resmi** — router, STB, mini PC, maupun perangkat lain — selama versi OpenWrt-nya cocok dan dependensi resminya tersedia di perangkat tersebut.
+Package DzaWrt umumnya bersifat **noarch** (`PKGARCH:=all`): isinya script dan file konfigurasi, bukan binary khusus prosesor. Pengecualian: `mihomo-meta` adalah binary core mihomo yang mengikuti arsitektur SDK builder ini (armsr/armv8). Karena itu package yang sama dapat dipasang di **semua hardware/mesin yang didukung OpenWrt resmi** — router, STB, mini PC, maupun perangkat lain — selama versi OpenWrt-nya cocok dan dependensi resminya tersedia di perangkat tersebut.
 
 Yang membedakan hanya **versi OpenWrt dan format package-nya**, bukan hardware-nya:
 
@@ -78,13 +81,13 @@ Langkah: pasang package `dzawrt` seperti langkah umum → segarkan LuCI → pane
 ## Cara pakai
 
 1. Buka tab **Actions** → **Builder Package OpenWrt** → **Run workflow**.
-2. Pilih paket yang ingin dibangun.
+2. Pilih paket yang ingin dibangun dan versi OpenWrt-nya (keduanya, 25 saja, atau 24 saja). Dialog GitHub reset ke bawaan tiap Run, jadi pilih ulang sebelum menekan Run.
 3. Unduh hasil dari **Releases** sesuai versi OpenWrt router Anda.
 4. Pasang package sesuai format versi Anda, dan versi package harus sama dengan versi OpenWrt router.
 
 ## Catatan penting
 
-- Package belum ditandatangani feed sendiri; instalasi `.apk` manual mungkin memerlukan opsi `--allow-untrusted`.
+- Package `.apk` 25.x ditandatangani kunci DzaWrt dan feed-nya ada di tag tetap `dzawrt-feed-25.12` (feed ini tidak pernah dihapus dan tidak mengambil status Latest). Perangkat yang sudah ditanami kunci publik DzaWrt menerima package dari feed tanpa `--allow-untrusted`; memasang file `.apk` manual di perangkat yang belum punya kunci itu mungkin memerlukan opsi `--allow-untrusted`.
 - Build yang sukses bukan bukti fungsi di semua hardware. Uji di router Anda, utamanya versi 24.10.8, sebelum dipakai harian.
 - Tiap run menerbitkan Release baru bertag unik per versi; Release lama tetap tersimpan di GitHub; builder tidak pernah menghapus atau menimpa hasil apa pun, penghapusan hanya manual oleh pemilik repo.
 - Cadangkan konfigurasi router sebelum memasang package baru.
