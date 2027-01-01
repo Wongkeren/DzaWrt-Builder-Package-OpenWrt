@@ -46,27 +46,27 @@ def check(notes, version, ext, files):
 
 
 def main():
-    apk = ["dzawrt-1.2.9-r7.apk", "jarviswrt-2.9-r6.apk",
-           "luci-app-optimasi-starlink-1.0-r8.apk", "optimasi-starlink-1.0-r8.apk",
-           "dzaparental-1.0-r3.apk", "luci-app-dzaparental-1.0-r3.apk"]
+    apk = ["dzawrt-1.2.9-r8.apk", "jarviswrt-2.9-r7.apk",
+           "luci-app-optimasi-starlink-1.0-r9.apk", "optimasi-starlink-1.0-r9.apk",
+           "dzaparental-1.0-r4.apk", "luci-app-dzaparental-1.0-r4.apk"]
     notes = render("25.12.7", "apk", "semua", apk)
     check(notes, "25.12.7", "apk", apk)
-    for token in ("dzawrt 1.2.9-r7", "optimasi-starlink 1.0-r8", "jarviswrt 2.9-r6", "dzaparental 1.0-r3"):
+    for token in ("dzawrt 1.2.9-r8", "optimasi-starlink 1.0-r9", "jarviswrt 2.9-r7", "dzaparental 1.0-r4"):
         assert notes.count(token) == 2, f"{token} harus muncul di dua bahasa"
 
-    ipk = ["dzawrt_1.2.9-r7_all.ipk"]
+    ipk = ["dzawrt_1.2.9-r8_all.ipk"]
     notes = render("24.10.8", "ipk", "dzawrt", ipk)
     check(notes, "24.10.8", "ipk", ipk)
     assert "optimasi-starlink" not in notes and "jarviswrt" not in notes
     assert "dzaparental" not in notes
-    assert notes.count("dzawrt 1.2.9-r7") == 2
+    assert notes.count("dzawrt 1.2.9-r8") == 2
     assert "layar HP" in notes  # pembaruan terakhir dzawrt sendiri
 
     # Pilihan dzaparental: hanya pembaruan dzaparental, bukan global.
-    par = ["dzaparental-1.0-r3.apk", "luci-app-dzaparental-1.0-r3.apk"]
+    par = ["dzaparental-1.0-r4.apk", "luci-app-dzaparental-1.0-r4.apk"]
     notes = render("25.12.7", "apk", "dzaparental", par)
     check(notes, "25.12.7", "apk", par)
-    assert notes.count("dzaparental 1.0-r3") == 2
+    assert notes.count("dzaparental 1.0-r4") == 2
     for other in ("dzawrt 1", "jarviswrt", "optimasi-starlink"):
         assert other not in notes, other
 
@@ -93,10 +93,10 @@ def main():
 
     for version in ("24.10.8", "25.12.7"):
         assert title("semua", version) == f"Package OpenWrt {version}"
-        assert title("dzawrt", version) == "dzawrt 1.2.9-r7"
-        assert title("jarviswrt", version) == "jarviswrt 2.9-r6"
-        assert title("optimasi-starlink", version) == "optimasi-starlink 1.0-r8"
-        assert title("dzaparental", version) == "dzaparental 1.0-r3"
+        assert title("dzawrt", version) == "dzawrt 1.2.9-r8"
+        assert title("jarviswrt", version) == "jarviswrt 2.9-r7"
+        assert title("optimasi-starlink", version) == "optimasi-starlink 1.0-r9"
+        assert title("dzaparental", version) == "dzaparental 1.0-r4"
     publish = (ROOT / "scripts/publish-latest.sh").read_text()
     assert '--title "$TITLE"' in publish and "($stamp WIB)" not in publish
     # Release terbaru wajib ditandai Latest secara eksplisit, bukan

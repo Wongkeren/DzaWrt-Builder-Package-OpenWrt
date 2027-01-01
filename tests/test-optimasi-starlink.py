@@ -50,9 +50,9 @@ check('postinst tanpa restart layanan dan tanpa ubus, reload '
 check('build script chmod backend + gerbang staging executable',
       'chmod 755 sdk/package/luci-app-optimasi-starlink/root/usr/libexec/rpcd/optimasi-starlink' in build
       and 'test -x "$backend"' in build)
-check('revisi package naik 1.0-r8',
-      'PKG_RELEASE:=8' in luci_mk and 'PKG_RELEASE:=8' in eng_mk
-      and 'VERSION="1.0-r8"' in
+check('revisi package naik 1.0-r9',
+      'PKG_RELEASE:=9' in luci_mk and 'PKG_RELEASE:=9' in eng_mk
+      and 'VERSION="1.0-r9"' in
       (PB / 'optimasi-starlink/files/optimasi-starlink').read_text())
 acl = json.loads((PB / 'luci-app-optimasi-starlink/root/usr/share/rpcd/acl.d'
                   '/luci-app-optimasi-starlink.json').read_text())
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as td:
         'sed -n "s/.*\\"$2\\":\\"\\([^\\"]*\\)\\".*/\\1/p")"; }\n')
     (td / 'engine').write_text(
         '#!/bin/sh\n[ "$1" = status ] && '
-        'echo \'{"version":"1.0-r8","enabled":false}\'\n')
+        'echo \'{"version":"1.0-r9","enabled":false}\'\n')
     (td / 'engine').chmod(0o755)
     src = (PB / 'luci-app-optimasi-starlink/root/usr/libexec/rpcd'
            '/optimasi-starlink').read_text()
@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory() as td:
     except ValueError:
         status = {}
     check('rpcd call status JSON valid',
-          out.returncode == 0 and status.get('version') == '1.0-r8')
+          out.returncode == 0 and status.get('version') == '1.0-r9')
 
 print('ALL PASS' if not fails else f'GAGAL: {fails}')
 sys.exit(1 if fails else 0)

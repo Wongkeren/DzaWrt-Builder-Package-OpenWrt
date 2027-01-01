@@ -15,11 +15,11 @@ Setiap package dibangun per versi OpenWrt yang benar dengan SDK resmi, format ti
 
 Semua package dibuat oleh **DzaWrt** — kredit pembuat tercantum di metadata, deskripsi, dan tampilan/menu tiap package.
 
-- **dzatunnel 1.57.0-r1 + mihomo-meta** — mode mihomo gaya Nikki buatan DzaWrt dalam satu menu LuCI Services > DzaTunnel: editor Proxy/Profiles, Control parental, panel YACD/MetaCubeXD, feed bertanda tangan sendiri tanpa tergantung feed Nikki. mihomo-meta dibangun sendiri dari sumber resmi MetaCubeX.
-- **jarviswrt 2.9-r6** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
-- **dzawrt 1.2.9-r7** — panel DzaWrt, postinst/boot ringan tanpa restart layanan sinkron.
-- **optimasi-starlink + luci-app-optimasi-starlink 1.0-r8** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, saklar utama bawaan OFF; DNS Cepat dilewati bila AdGuard Home aktif; apply boot di latar berbatas waktu dan idempotent.
-- **dzaparental + luci-app-dzaparental 1.0-r3** — parental control: dnsmasq per grup, nftables, SNI, kategori Games/Sosmed/Streaming, whitelist, blocklist, anti-iklan, Web Porn, jam malam, DoH; saklar utama bawaan OFF.
+- **dzatunnel 1.58.0-r1 + mihomo-meta** — mode mihomo gaya Nikki buatan DzaWrt dalam satu menu LuCI Services > DzaTunnel: editor Proxy/Profiles, Control parental, panel YACD/MetaCubeXD, feed bertanda tangan sendiri tanpa tergantung feed Nikki. mihomo-meta dibangun sendiri dari sumber resmi MetaCubeX.
+- **jarviswrt 2.9-r7** — engine remote OpenWrt lokal/jauh. Remote manual dengan bawaan OFF, sengaja tanpa menu LuCI/ACL/rpcd/init agar boot perangkat tetap aman.
+- **dzawrt 1.2.9-r8** — panel DzaWrt, postinst/boot ringan tanpa restart layanan sinkron.
+- **optimasi-starlink + luci-app-optimasi-starlink 1.0-r9** — optimasi koneksi Starlink, tiap fitur ON/OFF sendiri, saklar utama bawaan OFF; DNS Cepat dilewati bila AdGuard Home aktif; apply boot di latar berbatas waktu dan idempotent.
+- **dzaparental + luci-app-dzaparental 1.0-r4** — parental control: dnsmasq per grup, nftables, SNI, kategori Games/Sosmed/Streaming, whitelist, blocklist, anti-iklan, Web Porn, jam malam, DoH; saklar utama bawaan OFF.
 
 ## Versi dan format
 

@@ -17,8 +17,8 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=jarviswrt
 PKG_VERSION:=2.9
-PKG_RELEASE:=6
-PKG_LICENSE:=GPL-2.0-or-later
+PKG_RELEASE:=7
+PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=DzaWrt
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
@@ -170,7 +170,7 @@ define Package/jarviswrt/postinst
 # tanpa menulis config sistem, tanpa proses menetap.
 echo ""
 echo "============================================================"
-echo " JarvisWrt 2.9-r6 terpasang (mesin saja, tanpa menu LuCI)"
+echo " JarvisWrt 2.9-r7 terpasang (mesin saja, tanpa menu LuCI)"
 echo "============================================================"
 echo " Saklar Remote bawaan OFF (manual, tidak menyala sendiri)."
 echo " STB boot bersih dulu; Jarvis hanya aktif bila dinyalakan."

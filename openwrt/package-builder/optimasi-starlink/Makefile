@@ -3,8 +3,8 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=optimasi-starlink
 PKG_VERSION:=1.0
-PKG_RELEASE:=8
-PKG_LICENSE:=GPL-2.0-or-later
+PKG_RELEASE:=9
+PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=DzaWrt
 
 include $(INCLUDE_DIR)/package.mk
@@ -61,7 +61,7 @@ if [ -n "$$IPKG_INSTROOT" ]; then
 else
 	/etc/init.d/optimasi-starlink enable 2>/dev/null
 fi
-echo "Optimasi Starlink 1.0-r8 - dibuat oleh DzaWrt"
+echo "Optimasi Starlink 1.0-r9 - dibuat oleh DzaWrt"
 echo "Web UI : LuCI > Services > Optimasi Starlink"
 echo "Link   : http://192.168.1.1/cgi-bin/luci/admin/services/optimasi-starlink (port 80, sesuaikan IP router)"
 echo "Enable : nyalakan Saklar Utama di Web UI (bawaan OFF)"

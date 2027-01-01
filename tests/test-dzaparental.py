@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dzaparental + luci-app-dzaparental 1.0-r3 di package builder:
+"""dzaparental + luci-app-dzaparental 1.0-r4 di package builder:
 versi, dependensi dua branch, payload lengkap, pilihan workflow."""
 import json
 from pathlib import Path
@@ -20,11 +20,11 @@ luci_mk = (PB / 'luci-app-dzaparental/Makefile').read_text()
 build = (ROOT / 'scripts/build-packages.sh').read_text()
 workflow = (ROOT / '.github/workflows/package-openwrt.yml').read_text()
 
-check('versi dzaparental 1.0-r3 di kedua Makefile',
+check('versi dzaparental 1.0-r4 di kedua Makefile',
       eng_mk.count('PKG_VERSION:=1.0') == 1
-      and eng_mk.count('PKG_RELEASE:=3') == 1
+      and eng_mk.count('PKG_RELEASE:=4') == 1
       and luci_mk.count('PKG_VERSION:=1.0') == 1
-      and luci_mk.count('PKG_RELEASE:=3') == 1)
+      and luci_mk.count('PKG_RELEASE:=4') == 1)
 check('dependensi mesin lengkap, libustream virtual dua branch',
       all(d in eng_mk for d in (
           '+ca-bundle', '+conntrack', '+coreutils-sha256sum', '+curl',
@@ -163,7 +163,7 @@ check('cache sinkronisasi konfigurasi berbasis hash isi',
 check('hitungan daftar tanpa sha256 per status',
       'count.${_dir##*/}' in sbin)
 
-# --- performa game + ringan 1.0-r3 ---
+# --- performa game + ringan 1.0-r4 ---
 sni = (lib / 'sni.sh').read_text()
 check('menu Performa Game sebelah Kontrol, saklar per sub-game',
       "'Dashboard','Kontrol','Performa Game','Perangkat'" in overview

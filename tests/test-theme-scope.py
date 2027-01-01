@@ -23,6 +23,6 @@ check("Navy LED Auto utuh", "--dz-bg:#0a1628" in panel and "animation:dzled 36s"
 check("kurung CSS seimbang", theme.count("{") == theme.count("}"))
 check("upgrade menulis ulang tema lama dari backup",
       "step_theme >/dev/null 2>&1" in panel and 'cp "$CSS.bak" "$CSS"' in panel)
-check("versi panel 1.2.9-r7", "PKG_RELEASE:=7" in makefile and "1.2.9-r7" in makefile)
+check("versi panel 1.2.9-r8", "PKG_RELEASE:=8" in makefile and "1.2.9-r8" in makefile)
 print(f"\n{len(fails)} gagal")
 raise SystemExit(1 if fails else 0)

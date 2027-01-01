@@ -5,7 +5,7 @@
 # DNS menghormati AdGuard Home: bila aktif,
 # DNS dilewati dan alasannya dilaporkan, tidak dipaksa.
 #
-# Boot-safe (1.0-r8):
+# Boot-safe (1.0-r9):
 # - Apply bersifat idempotent: konfigurasi yang sudah persis seperti
 #   yang diinginkan tidak memicu restart/reload layanan apa pun, jadi
 #   reboot dengan master ON tidak me-restart sqm/dnsmasq/network/
@@ -17,7 +17,7 @@
 #   pengguna sendiri tidak disentuh.
 # - Jalur boot tidak memanggil ubus dan tidak menunggu layanan:
 #   init script menjadwalkan apply-boot di latar (lihat init).
-VERSION="1.0-r8"
+VERSION="1.0-r9"
 UCI="${OS_UCI:-uci}"
 INITD="${OS_INITD:-/etc/init.d}"
 STATE="${OS_STATE:-/etc/optimasi-starlink}"

@@ -3,8 +3,8 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-optimasi-starlink
 PKG_VERSION:=1.0
-PKG_RELEASE:=8
-PKG_LICENSE:=GPL-2.0-or-later
+PKG_RELEASE:=9
+PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=DzaWrt
 
 LUCI_TITLE:=LuCI app Optimasi Starlink (dibuat oleh DzaWrt)
@@ -48,7 +48,7 @@ else
 		done
 	) </dev/null >/dev/null 2>&1 &
 fi
-echo "Optimasi Starlink 1.0-r8 - dibuat oleh DzaWrt"
+echo "Optimasi Starlink 1.0-r9 - dibuat oleh DzaWrt"
 echo "Web UI : LuCI > Services > Optimasi Starlink"
 echo "Link   : http://192.168.1.1/cgi-bin/luci/admin/services/optimasi-starlink (port 80, sesuaikan IP router)"
 echo "Enable : nyalakan Saklar Utama di Web UI (bawaan OFF), lalu segarkan LuCI"

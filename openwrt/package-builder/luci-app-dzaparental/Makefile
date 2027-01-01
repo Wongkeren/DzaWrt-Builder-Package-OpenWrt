@@ -3,8 +3,8 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-dzaparental
 PKG_VERSION:=1.0
-PKG_RELEASE:=3
-PKG_LICENSE:=GPL-2.0-or-later
+PKG_RELEASE:=4
+PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=Farid
 
 LUCI_TITLE:=LuCI app dzaparental — dashboard & kontrol
@@ -44,7 +44,7 @@ else
 		done
 	) </dev/null >/dev/null 2>&1 &
 fi
-echo "DzaParental 1.0-r3 - dibuat oleh DzaWrt"
+echo "DzaParental 1.0-r4 - dibuat oleh DzaWrt"
 echo "Web UI : LuCI > Services > Parental Control"
 echo "Enable : nyalakan Saklar Utama di Web UI (bawaan OFF), lalu segarkan LuCI"
 exit 0

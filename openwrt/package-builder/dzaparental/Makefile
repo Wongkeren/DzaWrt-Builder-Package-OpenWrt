@@ -3,8 +3,8 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dzaparental
 PKG_VERSION:=1.0
-PKG_RELEASE:=3
-PKG_LICENSE:=GPL-2.0-or-later
+PKG_RELEASE:=4
+PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=Farid
 
 include $(INCLUDE_DIR)/package.mk
@@ -93,7 +93,7 @@ define Package/dzaparental/postinst
 	# hotplug iface + sched tiap menit jadi jaring pengaman selama
 	# master aktif dan internet terdeteksi.
 }
-echo "DzaParental 1.0-r3 - dibuat oleh DzaWrt"
+echo "DzaParental 1.0-r4 - dibuat oleh DzaWrt"
 echo "Web UI : LuCI > Services > Parental Control (luci-app-dzaparental)"
 echo "Enable : nyalakan Saklar Utama di Web UI (bawaan OFF)"
 exit 0
