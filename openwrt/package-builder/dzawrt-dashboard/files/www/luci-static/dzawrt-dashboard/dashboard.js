@@ -192,7 +192,7 @@ L.require('rpc').then(function(rpc){
 			var gw='-';(wan.route||[]).forEach(function(r){
 				if((r.target==='0.0.0.0'||r.target==='::')&&r.nexthop)gw=r.nexthop;});
 			var isModem=/wwan|modem|qmi|mbim|ncm/.test((wan.interface||'')+' '+(wan.proto||''));
-			$('dz-nettype').innerHTML=isModem?'4G <small>LTE</small>':'WAN';
+			var starlink=/starlink/i.test((wan.interface||'')+' '+(wan.proto||'')+' '+(wan.device||''));$('dz-nettype').innerHTML=starlink?'🛰 <small>Starlink</small>':(isModem?'4G <small>LTE</small>':'WAN');
 			$('dz-netproto').textContent=(wan.interface||'wan')+' • '+(wan.proto||'-');
 			setPill('dz-wan-pill',wan.up?'Connected':'Offline',!!wan.up);
 			setPill('dz-net-pill',wan.up?'Internet • Online':'Internet • Offline',!!wan.up);

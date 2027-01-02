@@ -1,6 +1,6 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=dzawrt-dashboard
-PKG_VERSION:=6.5
+PKG_VERSION:=6.6
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=Farid
@@ -33,7 +33,7 @@ endef
 define Package/dzawrt-dashboard/postinst
 #!/bin/sh
 [ -n "$$IPKG_INSTROOT" ] || { rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd restart 2>/dev/null; }
-echo "DzaWrt Dashboard 6.5-r1 installed. Open LuCI Status > Dashboard."
+echo "DzaWrt Dashboard 6.6-r1 installed. Open LuCI Status > Dashboard."
 exit 0
 endef
 $(eval $(call BuildPackage,dzawrt-dashboard))
