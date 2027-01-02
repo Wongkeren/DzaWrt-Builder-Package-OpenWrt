@@ -7,7 +7,7 @@ VERSION="${1:?versi wajib}"; SELECT="${2:?pilihan paket wajib, tidak boleh koson
 # Pilihan divalidasi di awal, sebelum unduh SDK: pilihan kosong/salah
 # tidak boleh diam-diam berubah jadi "semua" (run #36 terasa begitu).
 case "$SELECT" in
-  semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental|dzatunnel|mihomo-meta) ;;
+  semua|jarviswrt|dzawrt|optimasi-starlink|dzaparental|dzatunnel|dzawrt-dashboard|mihomo-meta) ;;
   *) echo "Pilihan paket tidak dikenal: $SELECT"; exit 1;;
 esac
 echo "Pilihan paket yang dibangun: $SELECT (OpenWrt $VERSION)"
@@ -77,11 +77,13 @@ cp -a openwrt/package-builder/luci-app-optimasi-starlink sdk/package/
 cp -a openwrt/package-builder/dzaparental sdk/package/
 cp -a openwrt/package-builder/luci-app-dzaparental sdk/package/
 cp -a openwrt/package-builder/dzatunnel sdk/package/
+cp -a openwrt/package-builder/dzawrt-dashboard sdk/package/
 cp -a openwrt/package-builder/mihomo-meta sdk/package/
 # Checkout Actions memberi 644; backend rpcd wajib executable agar
 # objek ubus terdaftar (tanpa ini RPCError Object not found).
 chmod 755 sdk/package/luci-app-optimasi-starlink/root/usr/libexec/rpcd/optimasi-starlink
 chmod 755 sdk/package/luci-app-dzaparental/root/usr/libexec/rpcd/dzaparental
+chmod 755 sdk/package/dzawrt-dashboard/files/usr/libexec/rpcd/dzawrt-dashboard
 chmod 755 sdk/package/dzatunnel/files/usr/libexec/rpcd/dzatunnel sdk/package/dzatunnel/files/etc/init.d/dzatunnel sdk/package/dzatunnel/files/usr/lib/dzatunnel/*.sh
 
 cd sdk
@@ -113,12 +115,12 @@ case "$SELECT" in
 esac
 
 case "$SELECT" in
-  semua) pkgs='jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink dzaparental luci-app-dzaparental mihomo-meta dzatunnel';;
+  semua) pkgs='jarviswrt dzawrt optimasi-starlink luci-app-optimasi-starlink dzaparental luci-app-dzaparental mihomo-meta dzatunnel dzawrt-dashboard';;
   jarviswrt) pkgs='jarviswrt';;
   dzawrt) pkgs='dzawrt';;
   optimasi-starlink) pkgs='optimasi-starlink luci-app-optimasi-starlink';;
   dzaparental) pkgs='dzaparental luci-app-dzaparental';;
-  dzatunnel) pkgs='mihomo-meta dzatunnel';;
+  dzatunnel) pkgs='mihomo-meta dzatunnel dzawrt-dashboard';;
   mihomo-meta) pkgs='mihomo-meta';;
   *) echo "Pilihan paket tidak dikenal: $SELECT"; exit 1;;
 esac
