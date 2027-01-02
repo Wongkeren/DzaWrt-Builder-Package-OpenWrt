@@ -1,0 +1,2 @@
+en: DzaWrt Dashboard 6.5-r1 first release
+id: DzaWrt Dashboard 6.5-r1 rilis pertama

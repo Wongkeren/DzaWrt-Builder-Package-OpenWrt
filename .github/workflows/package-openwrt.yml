@@ -6,7 +6,7 @@ on:
         description: Package yang dibangun, patch terbaru terdeteksi otomatis saat Run (bila 25.12.8 rilis, otomatis memakai 25.12.8 dan tag Release menyebut 25.12.8)
         type: choice
         default: semua
-        options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental, dzatunnel, mihomo-meta]
+        options: [semua, jarviswrt, dzawrt, optimasi-starlink, dzaparental, dzatunnel, dzawrt-dashboard, mihomo-meta]
       openwrt:
         description: Versi OpenWrt yang dibangun — 25 saja (.apk + feed DzaWrt), 24 saja (.ipk), atau keduanya
         type: choice

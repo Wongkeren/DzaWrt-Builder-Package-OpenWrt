@@ -1,0 +1,20 @@
+#!/bin/sh
+case "$1" in
+list) echo '{"modem":{},"wan":{},"temp":{},"hostname":{},"reconnect":{},"tunnel_toggle":{},"sysinfo":{}}';;
+call)
+  if [ "$2" = "sysinfo" ]; then set -- $(df -k /overlay 2>/dev/null | awk 'NR==2{print $2,$3}'); top="mihomo, tailscaled, ModemManager"; printf '{"disk_total":%s,"disk_used":%s,"top":"%s","processes":%s}\n' "${1:-0}" "${2:-0}" "$top" "$(ls -d /proc/[0-9]* 2>/dev/null | wc -l)"; exit 0; fi
+  if [ "$2" = "reconnect" ]; then ifdown wwan; sleep 1; ifup wwan; echo '{"ok":true}'; exit 0; fi
+  if [ "$2" = "tunnel_toggle" ]; then if pidof mihomo >/dev/null; then /etc/init.d/dzatunnel stop; echo '{"on":false}'; else /etc/init.d/dzatunnel start; echo '{"on":true}'; fi; exit 0; fi
+  if [ "$2" = "hostname" ]; then printf '{"hostname":"%s"}\n' "$(uci -q get system.@system[0].hostname)"; exit 0; fi
+  if [ "$2" = "temp" ]; then t=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null); printf '{"temp":%s}\n' "$(( ${t:-0} / 1000 ))"; exit 0; fi
+  if [ "$2" = "wan" ]; then printf '{"devices":['; first=1; awk '$2=="00000000"{print $7, $1}' /proc/net/route | sort -n | awk '{print $2}' | while read dev; do set -- $(awk -v d="$dev:" '$1==d{print $2, $10}' /proc/net/dev); printf '%s{"device":"%s","rx":%s,"tx":%s}' "$([ $first = 1 ] && echo '' || echo ',')" "$dev" "${1:-0}" "${2:-0}"; first=0; done; printf ']}
+'; exit 0; fi
+  op=""; band=""; sig=""
+  if command -v mmcli >/dev/null 2>&1; then
+    out=$(mmcli -m 0 -K 2>/dev/null)
+    op=$(echo "$out" | sed -n 's/.*operator-name[[:space:]]*:[[:space:]]*//p' | head -1)
+    band=$(echo "$out" | sed -n 's/.*current-bands\.value\[[0-9]*\][[:space:]]*:[[:space:]]*//p' | grep eutran | tr '\n' ' ' | sed 's/ $//')
+    sig=$(echo "$out" | sed -n 's/.*signal-quality\.value[[:space:]]*:[[:space:]]*//p' | head -1)
+  fi
+  printf '{"operator":"%s","band":"%s","signal":"%s"}\n' "$op" "$band" "$sig";;
+esac

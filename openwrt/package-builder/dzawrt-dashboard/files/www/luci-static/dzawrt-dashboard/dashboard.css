@@ -1,0 +1,540 @@
+/* DzaWrt theme: Bootstrap fondasi aman, tampilan dashboard mockup di atasnya.
+   Sidebar brand + Overview dashboard utama. Baca-saja, aturan tidak berubah. */
+:root{
+	--dz-bg:#050d1d;--dz-bg2:#0a1830;--dz-side:#071326;
+	--dz-card:linear-gradient(160deg,rgba(18,36,68,.96),rgba(8,20,42,.97));
+	--dz-line:rgba(125,170,255,.20);--dz-text:#eaf2ff;--dz-muted:#93a9cc;
+	--dz-cyan:#22d3ee;--dz-blue:#38bdf8;--dz-violet:#a855f7;
+	--dz-pink:#ec4899;--dz-amber:#f59e0b;--dz-green:#34d399;--dz-red:#fb7185;
+	--dz-grad:linear-gradient(90deg,var(--dz-blue),var(--dz-violet),var(--dz-pink),var(--dz-amber));
+	--dz-side-w:236px;
+}
+*{box-sizing:border-box}
+html{background:var(--dz-bg)}
+body{
+	background:
+		radial-gradient(1000px 520px at 88% -10%,rgba(168,85,247,.24),transparent 60%),
+		radial-gradient(900px 480px at 30% -5%,rgba(34,211,238,.16),transparent 55%),
+		linear-gradient(180deg,var(--dz-bg2),var(--dz-bg) 380px);
+	color:var(--dz-text);
+	font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+	min-height:100vh;
+}
+a{color:#7dd3fc}a:hover{color:#bae6fd;text-decoration:none}
+h1,h2,h3,h4{color:var(--dz-text)}
+
+/* ---------- Sidebar brand (desktop) ---------- */
+@media(min-width:901px){
+	body{padding-left:var(--dz-side-w)}
+	header{
+		position:fixed;top:0;left:200px;right:0;bottom:0 auto 0 0;width:var(--dz-side-w);z-index:1000;
+		background:linear-gradient(180deg,#081831,var(--dz-side))!important;
+		border-right:1px solid var(--dz-line);border-bottom:none;
+		box-shadow:12px 0 34px rgba(0,0,0,.35);overflow-y:auto;overflow-x:hidden;
+	}
+	header .container{
+		width:auto;max-width:none;margin:0;padding:20px 14px 16px;
+		display:flex;flex-direction:column;min-height:100%;
+	}
+}
+header .brand.dz-brand{
+	display:flex;align-items:center;gap:11px;float:none;margin:0 4px 20px;
+	padding:2px 2px 16px;border-bottom:1px solid var(--dz-line);
+	color:var(--dz-text)!important;text-shadow:none;
+}
+.dz-logo{
+	width:44px;height:44px;flex:0 0 44px;border-radius:12px;
+	background:url('/luci-static/dzawrt/logo.svg') center/cover no-repeat;
+	box-shadow:0 8px 22px rgba(168,85,247,.35);
+}
+.dz-brand-text{display:flex;flex-direction:column;line-height:1.05;min-width:0}
+.dz-brand-text strong{
+	font-size:27px;font-weight:850;letter-spacing:.01em;
+	background:linear-gradient(90deg,#fff 30%,var(--dz-blue) 55%,var(--dz-pink));
+	-webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.dz-brand-text small{font-size:10px;letter-spacing:.34em;color:var(--dz-muted);margin-top:3px}
+header .nav{float:none;margin:0;padding:0;list-style:none}
+header .nav>li{float:none;display:block;margin:2px 0}
+header .nav>li>a{
+	display:block;padding:10px 13px;border-radius:11px;color:#c6d7f2!important;
+	font-size:14.5px;font-weight:600;text-shadow:none;white-space:nowrap;
+	overflow:hidden;text-overflow:ellipsis;
+}
+header .nav>li>a:hover,header .nav>li.open>a{
+	background:linear-gradient(90deg,rgba(56,189,248,.30),rgba(168,85,247,.34),rgba(236,72,153,.22));
+	color:#fff!important;
+}
+header .nav .dropdown-menu{
+	position:static;float:none;display:none;margin:2px 0 8px 12px;padding:4px;
+	background:rgba(10,25,52,.85);border:1px solid var(--dz-line);border-radius:12px;
+	box-shadow:none;min-width:0;
+}
+header .nav li.open>.dropdown-menu{display:block}
+header .nav .dropdown-menu a{
+	color:#c6d7f2;padding:7px 10px;border-radius:8px;font-size:13.5px;
+	white-space:normal;overflow-wrap:anywhere;
+}
+header .nav .dropdown-menu a:hover{background:rgba(56,189,248,.18);color:#fff}
+header .pull-right{float:none;margin-top:auto;padding:14px 6px 2px;color:var(--dz-muted);font-size:12.5px}
+header .pull-right a{color:#c6d7f2}
+
+/* ---------- Konten umum LuCI ---------- */
+.cbi-section,.cbi-section-node,.ifacebox,.alert-message,.modal{
+	background:var(--dz-card)!important;border:1px solid var(--dz-line)!important;
+	border-radius:16px!important;box-shadow:0 14px 34px rgba(0,0,0,.32);padding:16px;
+}
+.cbi-section>h3,.cbi-section>legend{border-bottom:1px solid var(--dz-line);padding-bottom:10px}
+table{background:transparent;color:var(--dz-text)}
+th{color:var(--dz-muted);border-bottom:1px solid var(--dz-line)!important}
+td{border-top:1px solid rgba(125,170,255,.12)!important}
+input,select,textarea,.cbi-input-text,.cbi-input-select{
+	background:#0b1a33!important;color:var(--dz-text)!important;
+	border:1px solid var(--dz-line)!important;border-radius:10px!important;max-width:100%;
+}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(34,211,238,.55);outline-offset:1px}
+.btn,.cbi-button,.dz-btn{
+	display:inline-block;border-radius:10px!important;border:1px solid var(--dz-line)!important;
+	background:#14294d!important;color:var(--dz-text)!important;padding:7px 14px;
+	transition:transform .12s ease,filter .12s ease;text-align:center;
+}
+.btn:hover,.cbi-button:hover,.dz-btn:hover{filter:brightness(1.18);transform:translateY(-1px);color:#fff!important}
+.btn.primary,.cbi-button-apply,.cbi-button-save{
+	background:var(--dz-grad)!important;color:#fff!important;border:none!important;font-weight:700;
+}
+.cbi-button-remove,.btn.danger{background:rgba(251,113,133,.16)!important;color:#fecdd3!important}
+.tabs,.cbi-tabmenu{border-bottom:1px solid var(--dz-line)}
+.tabs>li>a,.cbi-tabmenu>li>a{color:var(--dz-muted);border-radius:10px 10px 0 0}
+.tabs>li.active>a,.cbi-tabmenu>li.cbi-tab>a{background:#14294d!important;color:#fff!important;border-color:var(--dz-line)!important}
+.progress,.cbi-progressbar{background:#0b1a33!important;border-radius:999px;overflow:hidden}
+.progress>div,.cbi-progressbar>div{background:var(--dz-grad)!important}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#24406e;border-radius:999px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- Dashboard Overview (mockup) ---------- */
+.dz-dash{margin:0 0 18px}
+.dz-dash-head{
+	display:flex;align-items:flex-end;justify-content:space-between;gap:14px;
+	margin:2px 2px 16px;flex-wrap:wrap;
+}
+.dz-dash-head h2{margin:0;font-size:27px;font-weight:800}
+.dz-dash-head p{margin:4px 0 0;color:var(--dz-muted);font-size:14px}
+.dz-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.dz-card{
+	background:var(--dz-card);border:1px solid var(--dz-line);border-radius:18px;
+	padding:18px;box-shadow:0 16px 38px rgba(0,0,0,.36);min-width:0;overflow:hidden;
+}
+.dz-card>header{
+	position:static;width:auto;background:none!important;border:none;box-shadow:none;
+	display:flex;align-items:center;justify-content:space-between;gap:10px;
+	margin:0 0 14px;padding:0;overflow:visible;
+}
+.dz-card>header h3{margin:0;font-size:16.5px;font-weight:750;display:flex;gap:8px;align-items:center;min-width:0}
+.dz-ico{color:var(--dz-blue);font-size:17px}
+.dz-muted{color:var(--dz-muted);font-size:13px}
+.dz-modem{grid-column:span 4}.dz-system{grid-column:span 4}.dz-traffic{grid-column:span 4}
+.dz-clients{grid-column:span 6}.dz-wifi{grid-column:span 3}.dz-tunnel{grid-column:span 3}
+.dz-pill{
+	display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;
+	padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:700;
+	background:rgba(125,170,255,.12);color:#c6d7f2;border:1px solid var(--dz-line);
+	white-space:nowrap;
+}
+.dz-pill i{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:0 0 8px}
+.dz-pill-ok{background:rgba(52,211,153,.14);color:#6ee7b7;border-color:rgba(52,211,153,.4)}
+.dz-pill-ok i{background:var(--dz-green);box-shadow:0 0 9px var(--dz-green)}
+.dz-pill-bad{background:rgba(251,113,133,.13);color:#fda4af;border-color:rgba(251,113,133,.4)}
+.dz-pill-bad i{background:var(--dz-red);box-shadow:0 0 9px var(--dz-red)}
+
+/* Modem */
+.dz-modem-main{display:grid;grid-template-columns:minmax(118px,.85fr) 1.15fr;gap:16px}
+.dz-nettype{font-size:42px;font-weight:850;line-height:1}
+.dz-nettype small{font-size:19px;color:#c6d7f2}
+.dz-signal{display:flex;align-items:flex-end;gap:4px;height:34px;margin:16px 0 7px}
+.dz-signal i{width:9px;border-radius:3px;background:linear-gradient(180deg,var(--dz-cyan),var(--dz-blue))}
+.dz-signal i:nth-child(1){height:9px}.dz-signal i:nth-child(2){height:15px}
+.dz-signal i:nth-child(3){height:21px}.dz-signal i:nth-child(4){height:27px}
+.dz-signal i:nth-child(5){height:34px;background:linear-gradient(180deg,var(--dz-violet),var(--dz-pink))}
+.dz-signal-off i{background:#334155!important}
+.dz-signal-label{font-weight:700;font-size:13.5px}
+.dz-kv{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.dz-kv>div{display:flex;justify-content:space-between;gap:12px;font-size:13.5px}
+.dz-kv dt{color:var(--dz-muted);flex:0 0 auto}
+.dz-kv dd{margin:0;font-weight:650;text-align:right;overflow-wrap:anywhere;min-width:0}
+.dz-device{
+	margin-top:15px;padding-top:12px;border-top:1px solid var(--dz-line);
+	color:#c6d7f2;font-size:13.5px;overflow-wrap:anywhere;
+}
+
+/* Gauge */
+.dz-gauges{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.dz-gauge-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.dz-gauge{
+	--dz-pct:0;width:104px;height:104px;max-width:100%;aspect-ratio:1;border-radius:50%;
+	display:grid;place-items:center;position:relative;margin-bottom:5px;
+	background:conic-gradient(var(--dz-blue) calc(var(--dz-pct)*1%),rgba(125,170,255,.14) 0);
+}
+.dz-gauge-mem{background:conic-gradient(var(--dz-violet) calc(var(--dz-pct)*1%),rgba(125,170,255,.14) 0)}
+.dz-gauge-swap{background:conic-gradient(var(--dz-pink) calc(var(--dz-pct)*1%),rgba(125,170,255,.14) 0)}
+.dz-gauge:before{content:"";position:absolute;inset:11px;border-radius:50%;background:#0a1a36}
+.dz-gauge span{position:relative;font-size:24px;font-weight:800}
+.dz-gauge-wrap strong{font-size:13.5px}
+.dz-gauge-wrap small{color:var(--dz-muted);font-size:11.5px;overflow-wrap:anywhere}
+.dz-sys-foot{
+	display:flex;justify-content:space-between;gap:14px;margin-top:15px;
+	padding-top:12px;border-top:1px solid var(--dz-line);flex-wrap:wrap;
+}
+.dz-sys-foot span{display:block;color:var(--dz-muted);font-size:12px;margin-bottom:3px}
+.dz-sys-foot strong{font-size:14.5px}
+
+/* Traffic */
+.dz-live{
+	background:linear-gradient(90deg,#2563eb,var(--dz-violet));color:#fff;
+	padding:5px 13px;border-radius:9px;font-size:12.5px;font-weight:750;
+}
+.dz-rates{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:8px}
+.dz-rates>div{color:var(--dz-muted);font-size:13px;min-width:0}
+.dz-rates strong{display:block;color:var(--dz-text);font-size:25px;margin:3px 0 1px;white-space:nowrap}
+.dz-rates small{font-size:12.5px}
+.dz-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+.dz-down{background:var(--dz-blue)}.dz-up{background:var(--dz-pink)}
+#dz-chart{width:100%;height:170px;display:block}
+
+/* Clients */
+.dz-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.dz-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.dz-table th,.dz-table td{padding:9px 8px;text-align:left;white-space:nowrap}
+.dz-table td strong{overflow-wrap:anywhere;white-space:normal}
+.dz-ip{color:#7dd3fc}
+.dz-active{color:#6ee7b7;font-weight:650;display:inline-flex;gap:7px;align-items:center}
+.dz-active i{width:8px;height:8px;border-radius:50%;background:var(--dz-green);box-shadow:0 0 8px var(--dz-green)}
+.dz-more{color:#7dd3fc;font-size:13px;margin-top:9px;text-align:center}
+
+/* WiFi + Tunnel */
+.dz-wifi-list{display:flex;flex-direction:column;gap:11px}
+.dz-wifi-item{
+	display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;
+	background:rgba(11,26,51,.75);border:1px solid rgba(125,170,255,.14);min-width:0;
+}
+.dz-wifi-ico{
+	width:42px;height:42px;flex:0 0 42px;border-radius:50%;display:grid;place-items:center;
+	background:linear-gradient(145deg,#2563eb,var(--dz-violet));color:#fff;font-size:20px;
+}
+.dz-wifi-item>div{flex:1;min-width:0}
+.dz-wifi-item strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dz-wifi-item small,.dz-wifi-meta small{display:block;color:var(--dz-muted);font-size:12px;overflow-wrap:anywhere}
+.dz-wifi-meta{text-align:right;flex:0 0 auto}
+.dz-wifi-meta b{color:#6ee7b7;font-size:12px}
+.dz-tunnel-main{display:flex;align-items:center;gap:13px;margin-bottom:15px}
+.dz-shield{
+	width:54px;height:54px;flex:0 0 54px;border-radius:16px;display:grid;place-items:center;
+	font-size:27px;color:#fff;background:linear-gradient(145deg,var(--dz-blue),var(--dz-violet),var(--dz-pink));
+	box-shadow:0 10px 24px rgba(168,85,247,.35);
+}
+.dz-tunnel-main strong{font-size:17px}
+.dz-tunnel .dz-btn{display:block;margin-top:15px;font-weight:700}
+
+/* Overview bawaan dilipat */
+.dz-stock{
+	background:rgba(10,25,52,.72);border:1px solid var(--dz-line);
+	border-radius:16px;padding:13px 16px;margin:0 0 18px;
+}
+.dz-stock>summary{cursor:pointer;font-weight:700;color:#c6d7f2;padding:3px 0}
+.dz-stock-body{padding-top:13px}
+
+/* ---------- Menengah ---------- */
+@media(max-width:1280px){
+	.dz-modem,.dz-system{grid-column:span 6}
+	.dz-traffic{grid-column:span 12}
+	.dz-clients{grid-column:span 12}
+	.dz-wifi,.dz-tunnel{grid-column:span 6}
+}
+/* ---------- HP / tablet: header atas, menu geser ---------- */
+@media(max-width:900px){
+	body{padding-left:0}
+	header{
+		position:sticky;top:0;z-index:1000;width:auto;
+		background:rgba(7,19,38,.96)!important;border-bottom:1px solid var(--dz-line);
+		backdrop-filter:blur(10px);
+	}
+	header .container{width:auto;max-width:none;margin:0;padding:10px 12px;display:block}
+	header .brand.dz-brand{margin:0 0 8px;padding:0 0 9px}
+	.dz-logo{width:36px;height:36px;flex-basis:36px}
+	.dz-brand-text strong{font-size:22px}
+	header .nav{
+		display:flex;gap:5px;overflow-x:auto;padding-bottom:5px;
+		-webkit-overflow-scrolling:touch;scrollbar-width:none;
+	}
+	header .nav::-webkit-scrollbar{display:none}
+	header .nav>li{flex:0 0 auto;margin:0}
+	header .nav>li>a{padding:8px 12px;font-size:13.5px}
+	header .nav .dropdown-menu{position:absolute;min-width:190px;z-index:1001;background:#0a1934}
+	header .pull-right{margin:5px 0 0;padding:0;font-size:12px}
+	.dz-dash-head h2{font-size:23px}
+	.dz-grid{gap:12px}
+	.dz-modem,.dz-system,.dz-traffic,.dz-clients,.dz-wifi,.dz-tunnel{grid-column:span 12}
+	.dz-card{padding:15px;border-radius:16px}
+	.dz-gauge{width:88px;height:88px}
+	.dz-gauge span{font-size:20px}
+	.dz-nettype{font-size:36px}
+	table{display:block;overflow-x:auto}
+	.dz-table{display:table}
+}
+@media(max-width:460px){
+	.dz-modem-main{grid-template-columns:1fr}
+	.dz-kv>div{font-size:13px}
+	.dz-gauges{gap:6px}
+	.dz-gauge{width:76px;height:76px}
+	.dz-gauge:before{inset:9px}
+	.dz-gauge span{font-size:17px}
+	.dz-rates strong{font-size:21px}
+	.dz-dash-head{align-items:flex-start;flex-direction:column}
+}
+
+/* ---------- Menu sidebar (menu-dzawrt.js) ---------- */
+header .container{justify-content:flex-start}
+header .brand.dz-brand{flex:0 0 auto}
+header #topmenu{display:block}
+header .nav>li{position:relative}
+header .nav>li.active>a{
+	background:linear-gradient(90deg,rgba(56,189,248,.30),rgba(168,85,247,.34),rgba(236,72,153,.22));
+	color:#fff!important;
+}
+header .nav>li>a.menu:after{content:"▾";float:right;opacity:.75;font-size:12px;margin-left:8px}
+header .nav>li.open>a.menu:after{content:"▴"}
+header .nav .dropdown-menu li.active a{background:rgba(56,189,248,.28);color:#fff;font-weight:700}
+@media(max-width:900px){
+	header #topmenu{display:flex}
+	header .nav .dropdown-menu{left:0;top:calc(100% + 4px);max-height:70vh;overflow-y:auto}
+}
+
+/* ---------- 1.3 mockup 100%: sidebar, header, kartu ---------- */
+:root{--dz-side-w:252px}
+header .nav>li{display:flex;flex-wrap:wrap;align-items:center}
+header .nav>li>a.dz-menu-link{flex:1;display:flex;align-items:center;gap:11px;min-width:0}
+.dz-menu-ico{width:20px;flex:0 0 20px;text-align:center;color:#8fb8e8;font-size:16px}
+header .nav>li.active .dz-menu-ico,header .nav>li>a:hover .dz-menu-ico{color:#fff}
+.dz-menu-label{flex:1;overflow:hidden;text-overflow:ellipsis}
+.dz-menu-badge{background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;font-size:10px;
+	font-weight:800;padding:2px 7px;border-radius:6px;letter-spacing:.04em}
+.dz-menu-toggle{background:none;border:none;color:#8fb8e8;cursor:pointer;
+	padding:8px 9px;font-size:12px;border-radius:8px}
+.dz-menu-toggle:hover{color:#fff;background:rgba(56,189,248,.18)}
+header .nav>li>.dropdown-menu{flex-basis:100%}
+.dz-side-card{margin-top:auto;padding:14px;border:1px solid var(--dz-line);border-radius:14px;
+	background:linear-gradient(160deg,rgba(20,41,77,.9),rgba(9,22,45,.95))}
+.dz-side-card-top{display:flex;gap:11px;align-items:center}
+.dz-side-router{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;
+	border-radius:10px;background:linear-gradient(145deg,#1d4ed8,#7c3aed);color:#fff;font-size:19px}
+.dz-side-card strong{display:block;font-size:14.5px}
+.dz-side-card small{display:block;color:var(--dz-muted);font-size:11.5px;margin-top:2px;overflow-wrap:anywhere}
+.dz-side-ok{display:flex;gap:8px;align-items:center;margin-top:11px;color:#fda4af;font-size:12.5px;font-weight:650}
+.dz-side-ok i{width:8px;height:8px;border-radius:50%;background:var(--dz-red);flex:0 0 8px}
+.dz-side-ok-on{color:#6ee7b7}.dz-side-ok-on i{background:var(--dz-green);box-shadow:0 0 9px var(--dz-green)}
+header .pull-right{margin-top:12px}
+.dz-dash-head{align-items:center;border-bottom:1px solid rgba(125,170,255,.12);padding-bottom:14px}
+.dz-dash-title{display:flex;gap:14px;align-items:center;min-width:0}
+.dz-burger{font-size:20px;color:#c6d7f2}
+.dz-dash-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dz-search{display:flex;align-items:center;gap:8px;background:rgba(11,26,51,.85);
+	border:1px solid var(--dz-line);border-radius:11px;padding:6px 10px;color:var(--dz-muted)}
+.dz-search input{background:none!important;border:none!important;outline:none!important;
+	color:var(--dz-text)!important;width:170px;padding:2px;font-size:13.5px}
+.dz-search kbd{background:#16294d;border:1px solid var(--dz-line);border-radius:5px;
+	padding:1px 5px;font-size:11px;color:#c6d7f2}
+.dz-bell{font-size:19px;color:#c6d7f2}
+.dz-admin{display:flex;align-items:center;gap:9px}
+.dz-avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+	background:linear-gradient(145deg,#2563eb,#a855f7);color:#fff;font-weight:800}
+.dz-admin strong{display:block;font-size:13.5px;line-height:1.15}
+.dz-admin small{display:block;color:var(--dz-muted);font-size:11.5px}
+.dz-card-actions{display:flex;gap:10px;margin-top:15px}
+.dz-card-actions .dz-btn{flex:1;font-weight:700}
+.dz-btn-ghost{background:rgba(20,41,77,.7)!important}
+.dz-btn-grad{background:var(--dz-grad)!important;border:none!important;color:#fff!important}
+.dz-btn-wide{display:block;margin-top:13px;font-weight:700}
+.dz-gauge-temp{background:conic-gradient(var(--dz-pink) calc(var(--dz-pct)*1%),rgba(125,170,255,.14) 0)}
+.dz-traffic-tabs{display:flex;gap:13px;align-items:center;color:var(--dz-muted);font-size:12.5px}
+.dz-traffic-tabs span{opacity:.75}
+.dz-client-sub{display:block;color:var(--dz-muted);font-size:11.5px;margin-top:2px}
+.dz-tunnel-name{flex:1;min-width:0}
+.dz-toggle{width:46px;height:26px;flex:0 0 46px;border-radius:999px;position:relative;
+	background:#334155;transition:background .15s}
+.dz-toggle i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+	background:#e2e8f0;transition:left .15s}
+.dz-toggle-on{background:linear-gradient(90deg,#2563eb,#a855f7)}
+.dz-toggle-on i{left:23px;background:#fff}
+.dz-usage{margin-top:14px}
+.dz-usage-bar{height:8px;border-radius:999px;background:rgba(125,170,255,.16);overflow:hidden}
+.dz-usage-bar i{display:block;height:100%;width:0;border-radius:999px;background:var(--dz-grad)}
+.dz-usage-text{color:var(--dz-muted);font-size:12.5px;margin-top:7px}
+.dz-footer-brand{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
+	margin-top:10px;padding-top:10px;border-top:1px solid rgba(125,170,255,.12);font-size:12.5px}
+@media(max-width:900px){
+	.dz-side-card{display:none}
+	header .nav>li{flex-wrap:nowrap}
+	header .nav>li>.dropdown-menu{position:absolute}
+	.dz-search input{width:118px}
+	.dz-admin small{display:none}
+	.dz-dash-tools{gap:9px}
+}
+@media(max-width:560px){
+	.dz-search{order:3;flex-basis:100%}
+	.dz-search input{flex:1;width:auto}
+	.dz-burger{display:none}
+}
+
+/* 1.6: paksa sidebar ringkas mockup, kalahkan injeksi panel lama */
+@media(min-width:901px){
+ body{padding-left:236px!important}
+ header{width:236px!important;max-width:236px!important;pointer-events:auto!important}
+ header .container{width:auto!important;max-width:none!important;padding:18px 12px!important}
+}
+header,header *{pointer-events:auto!important}
+header .nav>li>a{cursor:pointer!important}
+
+/* 1.7 header mandiri */
+@media(min-width:901px){
+ body{padding-left:236px!important}
+ header{left:0!important;top:0!important}
+}
+
+/* 1.8 Overview mockup saja, panel lama disembunyikan khusus tema ini */
+body[data-page^="admin-status-overview"] #dz-dash,
+body[data-page^="admin-status-index"] #dz-dash{display:block!important}
+
+/* 1.9 konten geser penuh, kartu 3 kolom ala mockup */
+@media(min-width:901px){
+ body{padding-left:0!important}
+ header{position:fixed!important;left:0!important;top:0!important;bottom:0!important;width:236px!important;z-index:1000!important}
+ .dz-modem,.dz-system,.dz-traffic{grid-column:span 4!important}
+ .dz-clients{grid-column:span 6!important}.dz-wifi,.dz-tunnel{grid-column:span 3!important}
+ header .brand.dz-brand{display:flex!important;visibility:visible!important;opacity:1!important}
+}
+
+/* 2.0 geser konten melewati sidebar aktual */
+@media(min-width:901px){
+ header{width:260px!important;max-width:260px!important;overflow-x:hidden!important}
+ .dz-brand-text strong{font-size:24px!important}
+ header .container{padding:18px 14px!important}
+}
+
+/* 2.1 sidebar kecil kiri */
+@media(min-width:901px){
+ header{width:220px!important;max-width:220px!important}
+ .dz-brand-text strong{font-size:21px!important}
+ .dz-logo{width:36px!important;height:36px!important;flex-basis:36px!important}
+ header .nav>li>a,header .dz-menu-link{padding:8px 10px!important;font-size:13.5px!important}
+}
+
+/* 2.2 root LuCI juga Overview mockup */
+body.dz-overview-page #dz-dash{display:block!important}
+
+@media(min-width:901px){
+ .dz-card>header{position:static!important;width:auto!important;max-width:none!important;height:auto!important;background:none!important;box-shadow:none!important;overflow:visible!important}
+}
+
+/* 2.5 container sidebar tidak center/overflow */
+@media(min-width:901px){
+}
+
+/* 3.0 tema LuCI DzaWrt mandiri, tanpa acuan Bootstrap/Material */
+*{box-sizing:border-box}html,body{margin:0;padding:0;background:#050d1d;color:#eaf2ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:#7dd3fc;text-decoration:none}a:hover{text-decoration:underline}
+input,select,textarea,button{font:inherit;color:#eaf2ff;background:#0b1d3a;border:1px solid rgba(125,170,255,.35);border-radius:8px;padding:7px 10px}
+.btn,.cbi-button{display:inline-block;background:linear-gradient(90deg,#2563eb,#a855f7);color:#fff!important;border:none;border-radius:9px;padding:8px 14px;cursor:pointer}
+table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid rgba(125,170,255,.15);text-align:left}
+.cbi-section,.cbi-map{background:rgba(10,25,52,.85);border:1px solid rgba(125,170,255,.2);border-radius:16px;padding:18px;margin:0 0 16px}
+.tabs,.cbi-tabmenu{display:flex;gap:6px;flex-wrap:wrap;list-style:none;margin:0 0 14px;padding:0}
+.tabs li,.cbi-tabmenu li{background:#0b1d3a;border:1px solid rgba(125,170,255,.25);border-radius:9px;padding:7px 12px}
+@media(min-width:901px){
+}
+
+/* 3.2 proporsional, tanpa menu dobel */
+#tabmenu{display:none!important}
+h1{font-size:22px!important}h2{font-size:18px!important}h3{font-size:15px!important}
+.ifacebox,.cbi-section{font-size:12.5px!important}
+.ifacebox img{width:22px!important;height:22px!important}
+.cbi-value{display:flex;gap:12px;align-items:flex-start;margin:0 0 10px}
+.cbi-value-title{flex:0 0 180px;text-align:right;padding-top:7px}
+.cbi-value-field{flex:1;min-width:0}
+input,select,textarea{max-width:100%}
+#dz-dashboard-root{width:100%;overflow:hidden}.dz-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}@media(max-width:1100px){.dz-grid{grid-template-columns:1fr}}
+
+/* terminal2: proporsional seperti mockup di dalam Status */
+#dz-dashboard-root{max-width:1500px;margin:0 auto;padding:8px}
+.dz-dash-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.dz-grid{display:grid;grid-template-columns:1.15fr 1fr 1.15fr;gap:16px;align-items:stretch}
+.dz-card{min-height:300px;border-radius:18px;padding:18px;overflow:hidden}
+.dz-clients{grid-column:span 1}
+@media(max-width:1200px){.dz-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.dz-grid{grid-template-columns:1fr}.dz-card{min-height:auto}}
+
+
+/* 1.5 proporsional mockup, tidak kebesaran */
+.dz-dash{font-size:13px}
+.dz-grid{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr))!important;gap:14px!important}
+.dz-card{padding:15px!important}
+.dz-modem,.dz-system,.dz-traffic{grid-column:span 4!important}
+.dz-clients{grid-column:span 6!important}.dz-wifi,.dz-tunnel{grid-column:span 3!important}
+.dz-nettype{font-size:34px!important}.dz-gauge{width:88px!important;height:88px!important}
+.dz-gauge span{font-size:20px!important}#dz-chart{height:140px!important}
+@media(max-width:1100px){.dz-modem,.dz-system{grid-column:span 6!important}.dz-traffic,.dz-clients{grid-column:span 12!important}.dz-wifi,.dz-tunnel{grid-column:span 6!important}}
+@media(max-width:760px){.dz-modem,.dz-system,.dz-traffic,.dz-clients,.dz-wifi,.dz-tunnel{grid-column:span 12!important}}
+
+/* 1.6 isi kartu tidak meluber */
+.dz-dash,.dz-dash *{box-sizing:border-box!important;min-width:0!important}
+.dz-grid{align-items:start!important}
+.dz-card{overflow:hidden!important;height:auto!important}
+.dz-modem-main{grid-template-columns:1fr!important;gap:10px!important}
+.dz-kv>div{font-size:12px!important}
+.dz-gauges{gap:6px!important}.dz-gauge{width:72px!important;height:72px!important}
+.dz-gauge span{font-size:17px!important}.dz-gauge-wrap strong{font-size:12px!important}
+.dz-rates strong{font-size:18px!important;white-space:normal!important}
+.dz-table{font-size:12px!important}.dz-table th,.dz-table td{padding:7px 5px!important}
+.dz-wifi-item{flex-wrap:wrap!important}.dz-wifi-item strong{white-space:normal!important;overflow-wrap:anywhere!important}
+.dz-card>header{flex-wrap:wrap!important}
+
+/* 1.7 lawan CSS Material, isi kartu full kiri */
+.dz-card>*{width:100%!important;margin-left:0!important;margin-right:0!important;float:none!important;position:static!important;left:auto!important}
+.dz-modem-main,.dz-gauges,.dz-rates,.dz-table-wrap,.dz-wifi-list{width:100%!important}
+.dz-kv dd{word-break:break-all!important}
+.dz-wifi-item>div{flex:1 1 auto!important;width:auto!important}
+.dz-table-wrap{overflow-x:auto!important}
+
+/* 1.8 kolom proporsional, zebra gelap */
+.dz-grid{align-items:stretch!important}
+.dz-table tr,.dz-table td,.dz-table th{background:transparent!important;color:var(--dz-text)!important;border-bottom:1px solid rgba(125,170,255,.12)!important}
+.dz-table tbody tr:nth-child(even){background:rgba(125,170,255,.05)!important}
+.dz-modem-main{gap:6px!important}.dz-signal{margin:8px 0 4px!important;height:26px!important}
+.dz-kv{gap:5px!important}.dz-device{margin-top:9px!important;padding-top:8px!important}
+
+/* 2.0 clients scroll, grafik ringkas */
+.dz-table-wrap{max-height:300px!important;overflow-y:auto!important;overflow-x:auto!important}
+#dz-chart{height:110px!important}
+
+#dz-chart{height:80px!important}
+
+#dz-chart{height:140px!important}
+
+.dz-wan-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid rgba(125,170,255,.12);font-size:12.5px}
+.dz-dash{position:fixed;top:0;left:200px;right:0;bottom:0;z-index:999;overflow:auto;padding:18px;background:#081426}
+body>header::-webkit-scrollbar,body>header *::-webkit-scrollbar{width:0;height:0;display:none}
+body>header,body>header *{scrollbar-width:none}
+
+.dz-nettype-row{display:flex;align-items:center;gap:14px}.dz-nettype-row .dz-signal{margin:0!important}
+.dz-sys-extra{margin-top:10px;padding-top:10px;border-top:1px solid rgba(125,170,255,.12);font-size:12.5px;text-align:left}
+.dz-bar-row{grid-template-columns:86px 1fr auto;gap:12px;padding:9px 11px;border-radius:12px;background:linear-gradient(135deg,rgba(124,58,237,.14),rgba(14,165,233,.08));border:1px solid rgba(148,163,184,.16)}
+.dz-bar-row span{font-weight:800;letter-spacing:.08em}
+.dz-bar{height:13px;border-radius:999px;background:rgba(15,23,42,.75);box-shadow:inset 0 1px 3px rgba(0,0,0,.55)}
+.dz-bar i{border-radius:999px;background:linear-gradient(90deg,#8b5cf6,#d946ef,#f472b6);box-shadow:0 0 12px rgba(217,70,239,.55)}
+.dz-bar-storage i{background:linear-gradient(90deg,#0f766e,#14b8a6,#22d3ee);box-shadow:0 0 12px rgba(34,211,238,.5)}
+.dz-bar-row{padding:6px 10px;margin-top:6px}
+.dz-bar i{display:block!important;height:100%!important;min-width:4px}
+.dz-bar{height:6px!important}
+.dz-bar-row{padding:5px 10px}
+.dz-system .dz-gauges{margin-top:-6px}
+.dz-system .dz-sys-foot{margin-top:-4px}
+.dz-grid{margin-top:-8px}
+.dz-clients,.dz-wifi,.dz-tunnel{margin-top:-6px}

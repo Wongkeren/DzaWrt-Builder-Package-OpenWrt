@@ -1,0 +1,1 @@
+{"dzawrt-dashboard":{"description":"DzaWrt Dashboard","read":{"ubus":{"dzawrt-dashboard":["modem","wan","temp","hostname","sysinfo"]}},"write":{"ubus":{"dzawrt-dashboard":["reconnect","tunnel_toggle"]}}}}
